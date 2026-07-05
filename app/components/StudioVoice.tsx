@@ -107,6 +107,8 @@ export default function StudioVoice({ username, isLive, studioStatus }: StudioVo
   const synthRef             = useRef<SpeechSynthesis | null>(null);
   const recognitionRef       = useRef<any>(null);
   const utteranceRef         = useRef<SpeechSynthesisUtterance | null>(null);
+  const voicesRef            = useRef<SpeechSynthesisVoice[]>([]); // pre-loaded voices
+  const resumeTimerRef       = useRef<NodeJS.Timeout | null>(null);  // Chrome resume workaround
   const prevLiveRef          = useRef(isLive);
   const prevStatusRef        = useRef(studioStatus);
   const hasGreetedRef        = useRef(false);
@@ -116,7 +118,22 @@ export default function StudioVoice({ username, isLive, studioStatus }: StudioVo
   // ── Init ───────────────────────────────────────────────────────────────────
   useEffect(() => {
     if (typeof window === 'undefined') return;
-    synthRef.current = window.speechSynthesis;
+    const synth = window.speechSynthesis;
+    synthRef.current = synth;
+
+    // Pre-load voices — Chrome returns [] synchronously, fires voiceschanged when ready
+    const loadVoices = () => {
+      const v = synth.getVoices();
+      if (v.length > 0) voicesRef.current = v;
+    };
+    loadVoices();
+    synth.onvoiceschanged = loadVoices;
+
+    // Chrome bug: speechSynthesis pauses if the page loses focus.
+    // Kick it every 10s to keep it alive.
+    resumeTimerRef.current = setInterval(() => {
+      if (synth.speaking && synth.paused) synth.resume();
+    }, 10000);
 
     const saved = localStorage.getItem(VOICE_OPT_IN_KEY);
     if (saved === 'true') setOptedIn(true);
@@ -140,7 +157,11 @@ export default function StudioVoice({ username, isLive, studioStatus }: StudioVo
       recognitionRef.current = rec;
     }
 
-    return () => { synthRef.current?.cancel(); };
+    return () => {
+      synth.onvoiceschanged = null;
+      if (resumeTimerRef.current) clearInterval(resumeTimerRef.current);
+      synth.cancel();
+    };
   }, []);
 
   // Scroll messages to bottom
@@ -151,28 +172,42 @@ export default function StudioVoice({ username, isLive, studioStatus }: StudioVo
   // ── Speak ──────────────────────────────────────────────────────────────────
   const speak = useCallback((text: string) => {
     if (!synthRef.current || isMuted) return;
-    synthRef.current.cancel();
+    const synth = synthRef.current;
+    synth.cancel();
+
+    // Pick best English voice from pre-loaded list, or fall back to browser default
+    const voices = voicesRef.current.length > 0
+      ? voicesRef.current
+      : synth.getVoices(); // last-resort attempt
+
+    const preferred =
+      voices.find(v => v.name.includes('Samantha')) ||
+      voices.find(v => v.name.includes('Karen')) ||
+      voices.find(v => v.name.includes('Google UK English Female')) ||
+      voices.find(v => v.name.includes('Microsoft Aria')) ||
+      voices.find(v => v.name.includes('Microsoft Zira')) ||
+      voices.find(v => v.lang === 'en-US') ||
+      voices.find(v => v.lang.startsWith('en')) ||
+      voices[0];
+
     const utterance = new SpeechSynthesisUtterance(text);
     utteranceRef.current = utterance;
-
-    const voices = synthRef.current.getVoices();
-    const preferred = voices.find(v =>
-      v.name.includes('Samantha') ||
-      v.name.includes('Karen') ||
-      v.name.includes('Google UK English Female') ||
-      v.name.includes('Microsoft Aria')
-    ) || voices.find(v => v.lang.startsWith('en')) || voices[0];
     if (preferred) utterance.voice = preferred;
-
+    utterance.lang   = 'en-US';
     utterance.rate   = 0.88;
     utterance.pitch  = 1.05;
     utterance.volume = 1;
     utterance.onstart = () => setIsSpeaking(true);
     utterance.onend   = () => setIsSpeaking(false);
-    utterance.onerror = () => setIsSpeaking(false);
+    utterance.onerror = (e) => {
+      console.warn('[TheVoice] TTS error:', e.error);
+      setIsSpeaking(false);
+    };
 
     setMessages(prev => [...prev, { role: 'voice', text }]);
-    synthRef.current.speak(utterance);
+
+    // Small delay avoids a Chrome bug where cancel() + speak() in the same tick fails
+    setTimeout(() => synth.speak(utterance), 50);
   }, [isMuted]);
 
   // ── Open → greet ──────────────────────────────────────────────────────────
