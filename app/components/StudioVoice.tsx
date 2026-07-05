@@ -2,7 +2,7 @@
 
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { X, Mic, MicOff, Volume2, VolumeX } from 'lucide-react';
+import { X, Mic, MicOff, Volume2, VolumeX, Loader2 } from 'lucide-react';
 
 // ── Scripted lines ────────────────────────────────────────────────────────────
 const GREETINGS = [
@@ -12,14 +12,58 @@ const GREETINGS = [
 ];
 
 const STUDIO_CONTEXT_LINES: Record<string, string> = {
-  idle:     "Everything's set. Go live whenever you're ready, or just chill here.",
   live:     "You're live right now. The audience is watching — stay focused.",
-  onTheLine:"Your calls are open. Someone could knock any moment.",
-  chilling: "Chilling mode is on. You're visible but not taking calls. Perfect for a breather.",
-  offline:  "You're offline. No one can reach you right now. Rest up.",
+  endLive:  "Stream's off. Good session.",
+  chilling: "Chilling mode. You're visible but not taking calls. Breathe.",
+  offline:  "You're offline. No one can reach you right now.",
+  online:   "Your calls are open. Someone could knock any moment.",
 };
 
 const VOICE_OPT_IN_KEY = 'supertime:voice:opted-in';
+
+// ── Decode Gemini PCM base64 → AudioBuffer and play ─────────────────────────
+// Gemini TTS returns raw 16-bit signed PCM @ 24kHz, mono
+async function playPCMBase64(
+  base64: string,
+  audioCtxRef: React.MutableRefObject<AudioContext | null>,
+  onStart: () => void,
+  onEnd: () => void,
+  isMuted: boolean
+) {
+  if (isMuted) return;
+
+  try {
+    if (!audioCtxRef.current || audioCtxRef.current.state === 'closed') {
+      audioCtxRef.current = new AudioContext({ sampleRate: 24000 });
+    }
+    const ctx = audioCtxRef.current;
+    if (ctx.state === 'suspended') await ctx.resume();
+
+    // Decode base64 → Uint8Array
+    const binary = atob(base64);
+    const bytes = new Uint8Array(binary.length);
+    for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+
+    // Convert 16-bit LE PCM → float32 samples
+    const samples = bytes.length / 2;
+    const buffer = ctx.createBuffer(1, samples, 24000);
+    const channelData = buffer.getChannelData(0);
+    const view = new DataView(bytes.buffer);
+    for (let i = 0; i < samples; i++) {
+      channelData[i] = view.getInt16(i * 2, true) / 32768;
+    }
+
+    const source = ctx.createBufferSource();
+    source.buffer = buffer;
+    source.connect(ctx.destination);
+    source.onended = onEnd;
+    onStart();
+    source.start();
+  } catch (e) {
+    console.warn('[TheVoice] Audio playback error:', e);
+    onEnd();
+  }
+}
 
 // ── Waveform bars ─────────────────────────────────────────────────────────────
 function VoiceWaveform({ active }: { active: boolean }) {
@@ -42,9 +86,10 @@ function VoiceWaveform({ active }: { active: boolean }) {
   );
 }
 
-// ── Orb ───────────────────────────────────────────────────────────────────────
-function VoiceOrb({ isSpeaking, onClick, isOpen }: {
+// ── Orb ──────────────────────────────────────────────────────────────────────
+function VoiceOrb({ isSpeaking, isLoading, onClick, isOpen }: {
   isSpeaking: boolean;
+  isLoading: boolean;
   isOpen: boolean;
   onClick: () => void;
 }) {
@@ -57,37 +102,36 @@ function VoiceOrb({ isSpeaking, onClick, isOpen }: {
       className="relative w-10 h-10 rounded-full flex items-center justify-center focus:outline-none"
       aria-label="Open The Voice guide"
     >
-      {/* Speaking pulse ring */}
       <AnimatePresence>
         {isSpeaking && (
           <motion.div
             key="glow"
             initial={{ opacity: 0, scale: 0.8 }}
-            animate={{ opacity: [0.3, 0.5, 0.3], scale: [1, 1.4, 1] }}
+            animate={{ opacity: [0.2, 0.4, 0.2], scale: [1, 1.5, 1] }}
             exit={{ opacity: 0 }}
-            transition={{ duration: 1.8, repeat: Infinity, ease: 'easeInOut' }}
+            transition={{ duration: 1.6, repeat: Infinity, ease: 'easeInOut' }}
             className="absolute inset-0 rounded-full bg-foreground/20 pointer-events-none"
           />
         )}
       </AnimatePresence>
-
-      {/* Core orb — uses design system only */}
       <div className={`w-9 h-9 rounded-full border flex items-center justify-center transition-all duration-300 ${
-        isOpen
-          ? 'bg-foreground border-foreground'
-          : 'bg-surface border-border hover:border-foreground'
+        isOpen ? 'bg-foreground border-foreground' : 'bg-surface border-border hover:border-foreground'
       }`}>
-        <motion.div
-          animate={isSpeaking ? { scale: [1, 1.2, 1] } : { scale: 1 }}
-          transition={{ duration: 0.8, repeat: Infinity, ease: 'easeInOut' }}
-          className={`w-2.5 h-2.5 rounded-full ${isOpen ? 'bg-background' : 'bg-foreground'}`}
-        />
+        {isLoading ? (
+          <Loader2 className={`w-3.5 h-3.5 animate-spin ${isOpen ? 'text-background' : 'text-muted'}`} />
+        ) : (
+          <motion.div
+            animate={isSpeaking ? { scale: [1, 1.25, 1] } : { scale: 1 }}
+            transition={{ duration: 0.7, repeat: Infinity, ease: 'easeInOut' }}
+            className={`w-2.5 h-2.5 rounded-full ${isOpen ? 'bg-background' : 'bg-foreground'}`}
+          />
+        )}
       </div>
     </motion.button>
   );
 }
 
-// ── Main Component ─────────────────────────────────────────────────────────────
+// ── Main Component ────────────────────────────────────────────────────────────
 interface StudioVoiceProps {
   username: string;
   isLive?: boolean;
@@ -99,41 +143,26 @@ export default function StudioVoice({ username, isLive, studioStatus }: StudioVo
   const [showConsent, setShowConsent] = useState(false);
   const [isOpen, setIsOpen]           = useState(false);
   const [isSpeaking, setIsSpeaking]   = useState(false);
+  const [isLoading, setIsLoading]     = useState(false);
   const [isMuted, setIsMuted]         = useState(false);
   const [isListening, setIsListening] = useState(false);
   const [transcript, setTranscript]   = useState('');
   const [messages, setMessages]       = useState<{ role: 'voice' | 'user'; text: string }[]>([]);
 
-  const synthRef             = useRef<SpeechSynthesis | null>(null);
+  const audioCtxRef          = useRef<AudioContext | null>(null);
   const recognitionRef       = useRef<any>(null);
-  const utteranceRef         = useRef<SpeechSynthesisUtterance | null>(null);
-  const voicesRef            = useRef<SpeechSynthesisVoice[]>([]); // pre-loaded voices
-  const resumeTimerRef       = useRef<NodeJS.Timeout | null>(null);  // Chrome resume workaround
   const prevLiveRef          = useRef(isLive);
   const prevStatusRef        = useRef(studioStatus);
   const hasGreetedRef        = useRef(false);
   const messagesEndRef       = useRef<HTMLDivElement>(null);
+  const isMutedRef           = useRef(isMuted);
   const handleUserMessageRef = useRef<(text: string) => void>(() => {});
 
-  // ── Init ───────────────────────────────────────────────────────────────────
+  useEffect(() => { isMutedRef.current = isMuted; }, [isMuted]);
+
+  // ── Init STT ──────────────────────────────────────────────────────────────
   useEffect(() => {
     if (typeof window === 'undefined') return;
-    const synth = window.speechSynthesis;
-    synthRef.current = synth;
-
-    // Pre-load voices — Chrome returns [] synchronously, fires voiceschanged when ready
-    const loadVoices = () => {
-      const v = synth.getVoices();
-      if (v.length > 0) voicesRef.current = v;
-    };
-    loadVoices();
-    synth.onvoiceschanged = loadVoices;
-
-    // Chrome bug: speechSynthesis pauses if the page loses focus.
-    // Kick it every 10s to keep it alive.
-    resumeTimerRef.current = setInterval(() => {
-      if (synth.speaking && synth.paused) synth.resume();
-    }, 10000);
 
     const saved = localStorage.getItem(VOICE_OPT_IN_KEY);
     if (saved === 'true') setOptedIn(true);
@@ -158,57 +187,49 @@ export default function StudioVoice({ username, isLive, studioStatus }: StudioVo
     }
 
     return () => {
-      synth.onvoiceschanged = null;
-      if (resumeTimerRef.current) clearInterval(resumeTimerRef.current);
-      synth.cancel();
+      audioCtxRef.current?.close();
     };
   }, []);
 
-  // Scroll messages to bottom
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [messages]);
 
-  // ── Speak ──────────────────────────────────────────────────────────────────
-  const speak = useCallback((text: string) => {
-    if (!synthRef.current || isMuted) return;
-    const synth = synthRef.current;
-    synth.cancel();
+  // ── Speak via Gemini TTS ───────────────────────────────────────────────────
+  const speak = useCallback(async (text: string) => {
+    if (isMutedRef.current) {
+      // Still show message even if muted
+      setMessages(prev => [...prev, { role: 'voice', text }]);
+      return;
+    }
 
-    // Pick best English voice from pre-loaded list, or fall back to browser default
-    const voices = voicesRef.current.length > 0
-      ? voicesRef.current
-      : synth.getVoices(); // last-resort attempt
-
-    const preferred =
-      voices.find(v => v.name.includes('Samantha')) ||
-      voices.find(v => v.name.includes('Karen')) ||
-      voices.find(v => v.name.includes('Google UK English Female')) ||
-      voices.find(v => v.name.includes('Microsoft Aria')) ||
-      voices.find(v => v.name.includes('Microsoft Zira')) ||
-      voices.find(v => v.lang === 'en-US') ||
-      voices.find(v => v.lang.startsWith('en')) ||
-      voices[0];
-
-    const utterance = new SpeechSynthesisUtterance(text);
-    utteranceRef.current = utterance;
-    if (preferred) utterance.voice = preferred;
-    utterance.lang   = 'en-US';
-    utterance.rate   = 0.88;
-    utterance.pitch  = 1.05;
-    utterance.volume = 1;
-    utterance.onstart = () => setIsSpeaking(true);
-    utterance.onend   = () => setIsSpeaking(false);
-    utterance.onerror = (e) => {
-      console.warn('[TheVoice] TTS error:', e.error);
-      setIsSpeaking(false);
-    };
-
+    setIsLoading(true);
     setMessages(prev => [...prev, { role: 'voice', text }]);
 
-    // Small delay avoids a Chrome bug where cancel() + speak() in the same tick fails
-    setTimeout(() => synth.speak(utterance), 50);
-  }, [isMuted]);
+    try {
+      const res = await fetch('/api/voice/speak', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ text }),
+      });
+      const data = await res.json();
+
+      if (data.audioBase64) {
+        await playPCMBase64(
+          data.audioBase64,
+          audioCtxRef,
+          () => { setIsLoading(false); setIsSpeaking(true); },
+          () => setIsSpeaking(false),
+          isMutedRef.current
+        );
+      } else {
+        setIsLoading(false);
+      }
+    } catch (e) {
+      console.warn('[TheVoice] speak error:', e);
+      setIsLoading(false);
+    }
+  }, []);
 
   // ── Open → greet ──────────────────────────────────────────────────────────
   const handleOpen = useCallback(() => {
@@ -218,7 +239,7 @@ export default function StudioVoice({ username, isLive, studioStatus }: StudioVo
     if (!hasGreetedRef.current) {
       hasGreetedRef.current = true;
       const greeting = GREETINGS[Math.floor(Math.random() * GREETINGS.length)];
-      setTimeout(() => speak(greeting), 400);
+      speak(greeting);
     }
   }, [optedIn, speak]);
 
@@ -226,14 +247,14 @@ export default function StudioVoice({ username, isLive, studioStatus }: StudioVo
   useEffect(() => {
     if (!optedIn || !isOpen) return;
     if (isLive && !prevLiveRef.current) speak(STUDIO_CONTEXT_LINES.live);
-    if (!isLive && prevLiveRef.current) speak("Stream's off. Good session.");
+    if (!isLive && prevLiveRef.current) speak(STUDIO_CONTEXT_LINES.endLive);
     prevLiveRef.current = isLive;
   }, [isLive, optedIn, isOpen, speak]);
 
   useEffect(() => {
     if (!optedIn || !isOpen) return;
-    if (studioStatus !== prevStatusRef.current) {
-      const line = STUDIO_CONTEXT_LINES[studioStatus || 'idle'];
+    if (studioStatus && studioStatus !== prevStatusRef.current) {
+      const line = STUDIO_CONTEXT_LINES[studioStatus];
       if (line) speak(line);
     }
     prevStatusRef.current = studioStatus;
@@ -242,32 +263,50 @@ export default function StudioVoice({ username, isLive, studioStatus }: StudioVo
   // ── AI response ───────────────────────────────────────────────────────────
   const handleUserMessage = useCallback(async (userText: string) => {
     setMessages(prev => [...prev, { role: 'user', text: userText }]);
+    setIsLoading(true);
+
     try {
       const res = await fetch('/api/voice/chat', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ message: userText, context: { isLive, studioStatus, username } }),
+        body: JSON.stringify({
+          message: userText,
+          context: { isLive, studioStatus, username },
+        }),
       });
-      if (res.ok) { const data = await res.json(); speak(data.reply); return; }
-    } catch {}
-    const fallbacks = [
-      "I hear you. Keep doing what you're doing.",
-      "The studio's here whenever you need it.",
-      "Stay in your zone. You've got this.",
-    ];
-    speak(fallbacks[Math.floor(Math.random() * fallbacks.length)]);
-  }, [isLive, studioStatus, username, speak]);
+
+      const data = await res.json();
+      const reply: string = data.reply || "Stay in your zone.";
+
+      setMessages(prev => [...prev, { role: 'voice', text: reply }]);
+
+      if (data.audioBase64 && !isMutedRef.current) {
+        await playPCMBase64(
+          data.audioBase64,
+          audioCtxRef,
+          () => { setIsLoading(false); setIsSpeaking(true); },
+          () => setIsSpeaking(false),
+          isMutedRef.current
+        );
+      } else {
+        setIsLoading(false);
+      }
+    } catch {
+      setIsLoading(false);
+      setMessages(prev => [...prev, { role: 'voice', text: "Stay in your zone." }]);
+    }
+  }, [isLive, studioStatus, username]);
 
   useEffect(() => { handleUserMessageRef.current = handleUserMessage; }, [handleUserMessage]);
 
-  // ── Consent handlers ───────────────────────────────────────────────────────
+  // ── Consent ───────────────────────────────────────────────────────────────
   const acceptVoice = () => {
     localStorage.setItem(VOICE_OPT_IN_KEY, 'true');
     setOptedIn(true);
     setShowConsent(false);
     setIsOpen(true);
     hasGreetedRef.current = true;
-    setTimeout(() => speak("Hey. I'm The Voice. I'll guide you through the studio whenever you need me."), 500);
+    speak("Hey. I'm The Voice. I'll guide you through the studio whenever you need me.");
   };
 
   const declineVoice = () => {
@@ -276,9 +315,7 @@ export default function StudioVoice({ username, isLive, studioStatus }: StudioVo
     setShowConsent(false);
   };
 
-  const toggleMute = () => {
-    setIsMuted(m => { if (!m) synthRef.current?.cancel(); return !m; });
-  };
+  const toggleMute = () => setIsMuted(m => !m);
 
   const startListening = () => {
     if (!recognitionRef.current || isListening) return;
@@ -291,9 +328,14 @@ export default function StudioVoice({ username, isLive, studioStatus }: StudioVo
 
   return (
     <>
-      {/* ── Floating Orb ── */}
+      {/* ── Orb ── */}
       <div className="relative">
-        <VoiceOrb isSpeaking={isSpeaking} isOpen={isOpen} onClick={handleOpen} />
+        <VoiceOrb
+          isSpeaking={isSpeaking}
+          isLoading={isLoading}
+          isOpen={isOpen}
+          onClick={handleOpen}
+        />
         {optedIn === null && !showConsent && (
           <motion.div
             initial={{ opacity: 0, y: 4 }}
@@ -324,7 +366,6 @@ export default function StudioVoice({ username, isLive, studioStatus }: StudioVo
               className="w-full max-w-sm bg-surface border border-border rounded-3xl p-8 shadow-2xl"
             >
               <div className="flex flex-col items-center text-center gap-6">
-                {/* Orb preview */}
                 <div className="relative">
                   <motion.div
                     animate={{ scale: [1, 1.25, 1], opacity: [0.1, 0.25, 0.1] }}
@@ -340,8 +381,8 @@ export default function StudioVoice({ username, isLive, studioStatus }: StudioVo
                   <p className="text-[10px] font-bold uppercase tracking-[0.2em] text-muted mb-2">New in Studio</p>
                   <h3 className="text-xl font-bold text-foreground tracking-tight mb-2">Meet The Voice</h3>
                   <p className="text-sm text-muted leading-relaxed">
-                    An AI guide that lives in your studio — helps you navigate, reacts to your sessions,
-                    and keeps you in the zone. Stays on every time you come in.
+                    An AI guide that lives in your studio. Reacts to your sessions, answers your questions,
+                    and keeps you in the zone. Powered by Gemini.
                   </p>
                 </div>
 
@@ -380,12 +421,12 @@ export default function StudioVoice({ username, isLive, studioStatus }: StudioVo
               <div className="flex items-center justify-between px-5 py-4 border-b border-border">
                 <div className="flex items-center gap-3">
                   <div className="relative">
-                    <div className="w-7 h-7 rounded-full bg-foreground border border-border flex items-center justify-center">
+                    <div className="w-7 h-7 rounded-full bg-foreground flex items-center justify-center">
                       <div className="w-2 h-2 rounded-full bg-background" />
                     </div>
                     {isSpeaking && (
                       <motion.div
-                        animate={{ scale: [1, 1.5, 1], opacity: [0.4, 0, 0.4] }}
+                        animate={{ scale: [1, 1.6, 1], opacity: [0.3, 0, 0.3] }}
                         transition={{ duration: 1.2, repeat: Infinity }}
                         className="absolute inset-0 rounded-full bg-foreground/30"
                       />
@@ -393,14 +434,19 @@ export default function StudioVoice({ username, isLive, studioStatus }: StudioVo
                   </div>
                   <div>
                     <p className="text-foreground text-sm font-semibold tracking-tight">The Voice</p>
-                    <VoiceWaveform active={isSpeaking} />
+                    <div className="flex items-center gap-2">
+                      <VoiceWaveform active={isSpeaking} />
+                      {isLoading && (
+                        <span className="text-[10px] text-muted">thinking...</span>
+                      )}
+                    </div>
                   </div>
                 </div>
                 <div className="flex items-center gap-2">
                   <button
                     onClick={toggleMute}
                     className={`w-7 h-7 rounded-full flex items-center justify-center transition-colors ${
-                      isMuted ? 'text-foreground bg-surface' : 'text-muted hover:text-foreground'
+                      isMuted ? 'text-foreground' : 'text-muted hover:text-foreground'
                     }`}
                     title={isMuted ? 'Unmute' : 'Mute'}
                   >
@@ -441,7 +487,7 @@ export default function StudioVoice({ username, isLive, studioStatus }: StudioVo
                 <div ref={messagesEndRef} />
               </div>
 
-              {/* Input bar */}
+              {/* Input */}
               <div className="px-4 pb-4 pt-2 border-t border-border">
                 <div className="flex items-center gap-2 bg-background border border-border rounded-2xl px-4 py-2.5 focus-within:border-foreground transition-all">
                   <input
@@ -459,10 +505,9 @@ export default function StudioVoice({ username, isLive, studioStatus }: StudioVo
                   />
                   <button
                     onClick={startListening}
-                    className={`w-7 h-7 rounded-full flex items-center justify-center transition-all flex-shrink-0 ${
-                      isListening
-                        ? 'bg-foreground text-background'
-                        : 'text-muted hover:text-foreground'
+                    disabled={isLoading}
+                    className={`w-7 h-7 rounded-full flex items-center justify-center transition-all flex-shrink-0 disabled:opacity-30 ${
+                      isListening ? 'bg-foreground text-background' : 'text-muted hover:text-foreground'
                     }`}
                     title="Speak"
                   >
