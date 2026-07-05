@@ -2,7 +2,7 @@
 
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { X, Mic, MicOff, Volume2, VolumeX, Loader2 } from 'lucide-react';
+import { X, Mic, MicOff, Volume2, VolumeX, Loader2, Send } from 'lucide-react';
 
 const GREETINGS = [
   "Hey, good to see you in the studio.",
@@ -99,15 +99,14 @@ export default function StudioVoice({ username, isLive, studioStatus }: StudioVo
   const [inputText, setInputText]     = useState('');
   const [messages, setMessages]       = useState<{ role: 'voice' | 'user'; text: string }[]>([]);
 
-  const synthRef     = useRef<SpeechSynthesis | null>(null);
-  const voicesRef    = useRef<SpeechSynthesisVoice[]>([]);
-  const recRef       = useRef<any>(null);
-  const prevLiveRef  = useRef(isLive);
-  const prevStatRef  = useRef(studioStatus);
-  const greetedRef   = useRef(false);
-  const bottomRef    = useRef<HTMLDivElement>(null);
-  const isMutedRef   = useRef(false);
-  const onMsgRef     = useRef<(text: string) => void>(() => {});
+  const activeAudioRef = useRef<HTMLAudioElement | null>(null);
+  const recRef         = useRef<any>(null);
+  const prevLiveRef    = useRef(isLive);
+  const prevStatRef    = useRef(studioStatus);
+  const greetedRef     = useRef(false);
+  const bottomRef      = useRef<HTMLDivElement>(null);
+  const isMutedRef     = useRef(false);
+  const onMsgRef       = useRef<(text: string) => void>(() => {});
 
   useEffect(() => { isMutedRef.current = isMuted; }, [isMuted]);
   useEffect(() => { bottomRef.current?.scrollIntoView({ behavior: 'smooth' }); }, [messages]);
@@ -121,17 +120,6 @@ export default function StudioVoice({ username, isLive, studioStatus }: StudioVo
     if (saved === 'true') setOptedIn(true);
     else if (saved === 'false') setOptedIn(false);
     else setOptedIn(null);
-
-    // Web Speech TTS — pre-load voices
-    if ('speechSynthesis' in window) {
-      synthRef.current = window.speechSynthesis;
-      const load = () => {
-        const v = window.speechSynthesis.getVoices();
-        if (v.length) voicesRef.current = v;
-      };
-      load();
-      window.speechSynthesis.onvoiceschanged = load;
-    }
 
     // STT
     const SR = (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
@@ -149,48 +137,63 @@ export default function StudioVoice({ username, isLive, studioStatus }: StudioVo
       recRef.current = r;
     }
 
-    return () => { synthRef.current?.cancel(); };
+    return () => {
+      if (activeAudioRef.current) {
+        activeAudioRef.current.pause();
+      }
+    };
   }, []);
 
-  // ── Speak (Web Speech API) ─────────────────────────────────────────────────
-  // speechSynthesis.speak() does NOT require a user gesture — safe from any context
-  const speak = useCallback((text: string) => {
-    // Always add to chat
+  // ── Play MP3 Base64 ────────────────────────────────────────────────────────
+  const playAudio = useCallback((base64: string) => {
+    if (isMutedRef.current) return;
+
+    try {
+      if (activeAudioRef.current) {
+        activeAudioRef.current.pause();
+      }
+
+      const audio = new Audio(`data:audio/mpeg;base64,${base64}`);
+      activeAudioRef.current = audio;
+
+      audio.onplay = () => setIsSpeaking(true);
+      audio.onended = () => setIsSpeaking(false);
+      audio.onerror = () => {
+        setIsSpeaking(false);
+        console.error('[TheVoice] HTML5 Audio playback error');
+      };
+
+      audio.play().catch(err => {
+        console.warn('[TheVoice] Auto-play was blocked or failed:', err);
+        setIsSpeaking(false);
+      });
+    } catch (e) {
+      console.error('[TheVoice] Failed to play audio:', e);
+      setIsSpeaking(false);
+    }
+  }, []);
+
+  // ── Fetch Speech & Speak ───────────────────────────────────────────────────
+  const speak = useCallback(async (text: string) => {
+    // Add to chat history
     setMessages(prev => [...prev, { role: 'voice', text }]);
 
-    if (isMutedRef.current || !synthRef.current) return;
+    if (isMutedRef.current) return;
 
-    const synth = synthRef.current;
-
-    // Stop anything currently playing
-    if (synth.speaking) synth.cancel();
-
-    const u = new SpeechSynthesisUtterance(text);
-    u.lang   = 'en-US';
-    u.rate   = 0.9;
-    u.pitch  = 1;
-    u.volume = 1;
-
-    // Pick a voice if loaded
-    const voices = voicesRef.current;
-    const pick =
-      voices.find(v => v.name === 'Google UK English Female') ||
-      voices.find(v => v.name === 'Samantha') ||
-      voices.find(v => v.name === 'Karen') ||
-      voices.find(v => v.name.includes('Female') && v.lang.startsWith('en')) ||
-      voices.find(v => v.lang === 'en-US') ||
-      voices.find(v => v.lang.startsWith('en'));
-    if (pick) u.voice = pick;
-
-    u.onstart = () => setIsSpeaking(true);
-    u.onend   = () => setIsSpeaking(false);
-    u.onerror = (e) => {
-      console.warn('[Voice] TTS error:', e.error);
-      setIsSpeaking(false);
-    };
-
-    synth.speak(u);
-  }, []);
+    try {
+      const res = await fetch('/api/voice/speak', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ text }),
+      });
+      const data = await res.json();
+      if (data.audioBase64) {
+        playAudio(data.audioBase64);
+      }
+    } catch (e) {
+      console.warn('[TheVoice] Fetch TTS error:', e);
+    }
+  }, [playAudio]);
 
   // ── Open / greet ──────────────────────────────────────────────────────────
   const openPanel = useCallback(() => {
@@ -234,13 +237,16 @@ export default function StudioVoice({ username, isLive, studioStatus }: StudioVo
         }),
       });
       const data = await res.json();
-      speak(data.reply || "Stay in your zone.");
+      setMessages(prev => [...prev, { role: 'voice', text: data.reply || "Stay in your zone." }]);
+      if (data.audioBase64) {
+        playAudio(data.audioBase64);
+      }
     } catch {
-      speak("Stay in your zone.");
+      setMessages(prev => [...prev, { role: 'voice', text: "Stay in your zone." }]);
     } finally {
       setIsLoading(false);
     }
-  }, [isLive, studioStatus, username, speak]);
+  }, [isLive, studioStatus, username, playAudio]);
 
   useEffect(() => { onMsgRef.current = handleUserMessage; }, [handleUserMessage]);
 
@@ -414,18 +420,29 @@ export default function StudioVoice({ username, isLive, studioStatus }: StudioVo
                     placeholder="Say something or type..."
                     className="flex-1 bg-transparent text-foreground text-xs outline-none placeholder:text-muted"
                   />
-                  <button
-                    onClick={mic}
-                    disabled={isLoading}
-                    className={`w-7 h-7 rounded-full flex items-center justify-center transition-all flex-shrink-0 disabled:opacity-30 ${
-                      isListening ? 'bg-foreground text-background' : 'text-muted hover:text-foreground'
-                    }`}
-                  >
-                    {isListening
-                      ? <motion.div animate={{ scale: [1, 1.15, 1] }} transition={{ duration: 0.6, repeat: Infinity }}><MicOff className="w-3.5 h-3.5" /></motion.div>
-                      : <Mic className="w-3.5 h-3.5" />
-                    }
-                  </button>
+                  <div className="flex items-center gap-1.5">
+                    {inputText.trim() && (
+                      <button
+                        onClick={send}
+                        disabled={isLoading}
+                        className="w-7 h-7 rounded-full flex items-center justify-center bg-foreground text-background transition-all hover:opacity-90 disabled:opacity-30"
+                      >
+                        <Send className="w-3.5 h-3.5" />
+                      </button>
+                    )}
+                    <button
+                      onClick={mic}
+                      disabled={isLoading}
+                      className={`w-7 h-7 rounded-full flex items-center justify-center transition-all flex-shrink-0 disabled:opacity-30 ${
+                        isListening ? 'bg-foreground text-background' : 'text-muted hover:text-foreground'
+                      }`}
+                    >
+                      {isListening
+                        ? <motion.div animate={{ scale: [1, 1.15, 1] }} transition={{ duration: 0.6, repeat: Infinity }}><MicOff className="w-3.5 h-3.5" /></motion.div>
+                        : <Mic className="w-3.5 h-3.5" />
+                      }
+                    </button>
+                  </div>
                 </div>
               </div>
             </div>
