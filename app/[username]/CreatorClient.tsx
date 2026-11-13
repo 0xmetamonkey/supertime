@@ -4,8 +4,10 @@ import React, { useState, useEffect, useRef } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { motion, AnimatePresence } from 'framer-motion';
 import Script from 'next/script';
+import Link from 'next/link';
 import {
   Zap,
+  Radio,
   Globe,
   Heart,
   Clock,
@@ -1170,6 +1172,35 @@ export default function CreatorClient({
 
         {/* ── Quick Actions ── */}
         <div className="space-y-3 mb-10">
+          {/* ARTIST STUDIO ACCESS CARD */}
+          <Link
+            href={`/${username}/studio`}
+            className="group relative bg-surface border border-border hover:border-foreground/30 rounded-2xl p-4.5 flex items-center justify-between shadow-xs transition-all duration-200 hover:-translate-y-0.5"
+          >
+            <div className="flex items-center gap-3.5">
+              <div className="relative w-10 h-10 rounded-xl bg-foreground text-background flex items-center justify-center shadow-xs">
+                <Radio className="w-5 h-5 text-amber-400" />
+                {isCreatorOnline && (
+                  <span className="absolute -top-1 -right-1 w-3 h-3 bg-emerald-500 border-2 border-surface rounded-full animate-pulse" />
+                )}
+              </div>
+              <div className="text-left">
+                <div className="flex items-center gap-2">
+                  <h3 className="font-bold text-foreground text-sm tracking-tight">Artist Studio</h3>
+                  <span className="px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20 text-[10px] font-bold">
+                    {isCreatorOnline ? 'Live Studio' : 'Open Sanctuary'}
+                  </span>
+                </div>
+                <p className="text-xs text-muted mt-0.5">
+                  Live workspace, believer group chat & ambient sessions
+                </p>
+              </div>
+            </div>
+            <div className="flex items-center gap-1 text-xs font-semibold text-foreground group-hover:translate-x-1 transition-transform">
+              <span>Enter Studio</span>
+              <ArrowRight className="w-4 h-4" />
+            </div>
+          </Link>
           
           {/* Believer Circle / Direct Backing */}
           <div className="bg-surface border border-border rounded-2xl p-5 flex items-center justify-between shadow-sm">

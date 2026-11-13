@@ -28,8 +28,6 @@ export default async function StudioPage({ searchParams }: { searchParams: Promi
 
   const username = resolvedEmail ? await resolveUsername(resolvedEmail) : null;
 
-  // if (!username) return redirect("/"); // Allow callers to enter Studio
-
   interface StudioSettings {
     [key: string]: unknown;
     videoRate: number;
@@ -45,6 +43,12 @@ export default async function StudioPage({ searchParams }: { searchParams: Promi
     roomType?: string;
     isRoomFree?: boolean;
     mode?: string;
+    studioAccessMode?: string;
+    studioNowCreating?: string;
+    studioVibe?: string;
+    allowStudioChat?: boolean;
+    subscriptionPrice?: number;
+    believersCount?: number;
   }
 
   // Fetch Settings (if creator)
@@ -57,6 +61,12 @@ export default async function StudioPage({ searchParams }: { searchParams: Promi
     templates: [],
     availability: {},
     artifacts: [],
+    studioAccessMode: 'believers',
+    studioNowCreating: '',
+    studioVibe: 'calm',
+    allowStudioChat: true,
+    subscriptionPrice: 199,
+    believersCount: 0,
   };
 
   if (resolvedEmail && process.env.KV_URL) {
@@ -73,7 +83,13 @@ export default async function StudioPage({ searchParams }: { searchParams: Promi
       artifacts,
       mode,
       isAcceptingCalls,
-      upiId
+      upiId,
+      studioAccessMode,
+      studioNowCreating,
+      studioVibe,
+      allowStudioChat,
+      subscriptionPrice,
+      believersCount
     ] = await kv.mget<[
       number | null,
       number | null,
@@ -87,7 +103,13 @@ export default async function StudioPage({ searchParams }: { searchParams: Promi
       Array<Record<string, unknown>> | null,
       string | null,
       boolean | null,
-      string | null
+      string | null,
+      string | null,
+      string | null,
+      string | null,
+      boolean | null,
+      number | null,
+      number | null
     ]>(
       `user:${resolvedEmail}:rate:video`,
       `user:${resolvedEmail}:rate:audio`,
@@ -101,14 +123,19 @@ export default async function StudioPage({ searchParams }: { searchParams: Promi
       `user:${resolvedEmail}:artifacts`,
       `user:${resolvedEmail}:mode`,
       `user:${resolvedEmail}:isAcceptingCalls`,
-      `user:${resolvedEmail}:upiId`
+      `user:${resolvedEmail}:upiId`,
+      `user:${resolvedEmail}:studioAccessMode`,
+      `user:${resolvedEmail}:studioNowCreating`,
+      `user:${resolvedEmail}:studioVibe`,
+      `user:${resolvedEmail}:allowStudioChat`,
+      `user:${resolvedEmail}:subscriptionPrice`,
+      username ? `admirers:${username}` : 'dummy'
     );
 
     if (vRate !== null && vRate !== undefined) settings.videoRate = Number(vRate);
     if (aRate !== null && aRate !== undefined) settings.audioRate = Number(aRate);
     if (upiId) settings.upiId = upiId;
     if (socials) {
-      // Normalize twitter to x
       if (socials.twitter && !socials.x) {
         socials.x = socials.twitter;
         delete socials.twitter;
@@ -116,11 +143,8 @@ export default async function StudioPage({ searchParams }: { searchParams: Promi
       settings.socials = { ...settings.socials, ...socials };
     }
     if (profileImage) settings.profileImage = profileImage;
-    // We ALWAYS want to start as "not live" (not broadcasting) on refresh
-    settings.isLive = false;
-    if (isLive !== null && isLive !== undefined) {
-      // Still persist it for future use but start current session as offline
-    }
+    settings.isLive = false; // Always start offline on refresh
+
     if (isAcceptingCalls === null || isAcceptingCalls === undefined) settings.isAcceptingCalls = true;
     else settings.isAcceptingCalls = !!isAcceptingCalls;
 
@@ -130,6 +154,22 @@ export default async function StudioPage({ searchParams }: { searchParams: Promi
     if (availability) settings.availability = availability;
     if (artifacts) settings.artifacts = artifacts || [];
     settings.mode = mode || 'solitude';
+
+    if (studioAccessMode) settings.studioAccessMode = studioAccessMode;
+    if (studioNowCreating) settings.studioNowCreating = studioNowCreating;
+    if (studioVibe) settings.studioVibe = studioVibe;
+    if (allowStudioChat !== null && allowStudioChat !== undefined) settings.allowStudioChat = !!allowStudioChat;
+    if (subscriptionPrice !== null && subscriptionPrice !== undefined) settings.subscriptionPrice = Number(subscriptionPrice);
+  }
+
+  // Fetch believers count if username is resolved
+  if (username && process.env.KV_URL) {
+    try {
+      const count = await kv.scard(`admirers:${username}`);
+      settings.believersCount = count || 0;
+    } catch (e) {
+      console.warn("Could not fetch admirers count", e);
+    }
   }
 
   return (

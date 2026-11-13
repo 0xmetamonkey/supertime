@@ -229,7 +229,12 @@ export async function getCreatorProfileData(ownerEmail: string) {
     fetchedBio,
     fetchedSubPrice,
     fetchedSubBenefits,
-    displayName
+    displayName,
+    studioAccessMode,
+    studioNowCreating,
+    studioVibe,
+    allowStudioChat,
+    studioStreamActive
   ] = await kv.mget<[
     boolean | null,
     Record<string, string> | null,
@@ -246,7 +251,12 @@ export async function getCreatorProfileData(ownerEmail: string) {
     string | null,
     number | null,
     string[] | null,
-    string | null
+    string | null,
+    string | null,
+    string | null,
+    string | null,
+    boolean | null,
+    boolean | null
   ]>(
     `user:${ownerEmail}:verified`,
     `user:${ownerEmail}:socials`,
@@ -263,7 +273,12 @@ export async function getCreatorProfileData(ownerEmail: string) {
     `user:${ownerEmail}:bio`,
     `user:${ownerEmail}:subscriptionPrice`,
     `user:${ownerEmail}:subscriptionBenefits`,
-    `user:${ownerEmail}:displayName`
+    `user:${ownerEmail}:displayName`,
+    `user:${ownerEmail}:studioAccessMode`,
+    `user:${ownerEmail}:studioNowCreating`,
+    `user:${ownerEmail}:studioVibe`,
+    `user:${ownerEmail}:allowStudioChat`,
+    `user:${ownerEmail}:studioStreamActive`
   );
 
   return {
@@ -282,7 +297,12 @@ export async function getCreatorProfileData(ownerEmail: string) {
     bio: fetchedBio || "",
     subscriptionPrice: fetchedSubPrice !== null && fetchedSubPrice !== undefined ? Number(fetchedSubPrice) : 199,
     subscriptionBenefits: fetchedSubBenefits || [],
-    displayName: displayName || ""
+    displayName: displayName || "",
+    studioAccessMode: (studioAccessMode as string) || 'believers',
+    studioNowCreating: (studioNowCreating as string) || '',
+    studioVibe: (studioVibe as string) || 'calm',
+    allowStudioChat: allowStudioChat !== null && allowStudioChat !== undefined ? !!allowStudioChat : true,
+    studioStreamActive: studioStreamActive !== null && studioStreamActive !== undefined ? !!studioStreamActive : false
   };
 }
 

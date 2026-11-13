@@ -27,6 +27,13 @@ export default async function SettingsPage() {
     videoProvider: string;
     isGoogleConnected: boolean;
     isZoomConnected: boolean;
+    subscriptionPrice?: number;
+    upiId?: string;
+    isAcceptingCalls?: boolean;
+    studioAccessMode?: 'solitude' | 'believers' | 'circle' | 'open';
+    studioNowCreating?: string;
+    studioVibe?: string;
+    allowStudioChat?: boolean;
   }
 
   // Fetch all settings from KV
@@ -42,6 +49,13 @@ export default async function SettingsPage() {
     videoProvider: 'supercalls',
     isGoogleConnected: false,
     isZoomConnected: false,
+    subscriptionPrice: 199,
+    upiId: '',
+    isAcceptingCalls: true,
+    studioAccessMode: 'believers',
+    studioNowCreating: '',
+    studioVibe: 'calm',
+    allowStudioChat: true,
   };
 
   if (process.env.KV_URL) {
@@ -56,7 +70,14 @@ export default async function SettingsPage() {
       faqs,
       videoProvider,
       googleTokens,
-      zoomTokens
+      zoomTokens,
+      subPrice,
+      upiId,
+      isAcceptingCalls,
+      studioAccessMode,
+      studioNowCreating,
+      studioVibe,
+      allowStudioChat
     ] = await kv.mget<[
       number | null,
       number | null,
@@ -68,7 +89,14 @@ export default async function SettingsPage() {
       Array<Record<string, unknown>> | null,
       string | null,
       any,
-      any
+      any,
+      number | null,
+      string | null,
+      boolean | null,
+      string | null,
+      string | null,
+      string | null,
+      boolean | null
     ]>(
       `user:${email}:rate:video`,
       `user:${email}:rate:audio`,
@@ -80,7 +108,14 @@ export default async function SettingsPage() {
       `user:${email}:faqs`,
       `user:${email}:videoProvider`,
       `user:${email}:google_tokens`,
-      `user:${email}:zoom_tokens`
+      `user:${email}:zoom_tokens`,
+      `user:${email}:subscriptionPrice`,
+      `user:${email}:upiId`,
+      `user:${email}:isAcceptingCalls`,
+      `user:${email}:studioAccessMode`,
+      `user:${email}:studioNowCreating`,
+      `user:${email}:studioVibe`,
+      `user:${email}:allowStudioChat`
     );
 
     if (vRate !== null && vRate !== undefined) settings.videoRate = Number(vRate);
@@ -100,6 +135,13 @@ export default async function SettingsPage() {
     if (isRoomFree !== null && isRoomFree !== undefined) settings.isRoomFree = !!isRoomFree;
     if (templates) settings.templates = templates;
     if (faqs) settings.faqs = faqs;
+    if (subPrice !== null && subPrice !== undefined) settings.subscriptionPrice = Number(subPrice);
+    if (upiId) settings.upiId = String(upiId);
+    if (isAcceptingCalls !== null && isAcceptingCalls !== undefined) settings.isAcceptingCalls = !!isAcceptingCalls;
+    if (studioAccessMode) settings.studioAccessMode = studioAccessMode as 'solitude' | 'believers' | 'circle' | 'open';
+    if (studioNowCreating) settings.studioNowCreating = String(studioNowCreating);
+    if (studioVibe) settings.studioVibe = String(studioVibe);
+    if (allowStudioChat !== null && allowStudioChat !== undefined) settings.allowStudioChat = !!allowStudioChat;
   }
 
   return <SettingsClient username={username} initialSettings={settings} />;

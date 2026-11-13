@@ -12,7 +12,31 @@ export async function POST(req: NextRequest) {
 
   const email = emailAddr.toLowerCase();
   const requestData = await req.json();
-  const { socials, videoRate, audioRate, isLive, isAcceptingCalls, templates, availability, artifact, roomType, isRoomFree, mode, faqs, upiId, displayName, videoProvider, bio, subscriptionPrice, subscriptionBenefits } = requestData;
+  const {
+    socials,
+    videoRate,
+    audioRate,
+    isLive,
+    isAcceptingCalls,
+    templates,
+    availability,
+    artifact,
+    roomType,
+    isRoomFree,
+    mode,
+    faqs,
+    upiId,
+    displayName,
+    videoProvider,
+    bio,
+    subscriptionPrice,
+    subscriptionBenefits,
+    studioAccessMode,
+    studioNowCreating,
+    studioVibe,
+    allowStudioChat,
+    studioStreamActive,
+  } = requestData;
 
   try {
     if (process.env.KV_URL) {
@@ -49,6 +73,13 @@ export async function POST(req: NextRequest) {
       if (subscriptionPrice !== undefined) await kv.set(`user:${email}:subscriptionPrice`, subscriptionPrice);
       if (subscriptionBenefits !== undefined) await kv.set(`user:${email}:subscriptionBenefits`, subscriptionBenefits);
 
+      // Studio Believer Access & Ambiance
+      if (studioAccessMode !== undefined) await kv.set(`user:${email}:studioAccessMode`, studioAccessMode);
+      if (studioNowCreating !== undefined) await kv.set(`user:${email}:studioNowCreating`, studioNowCreating);
+      if (studioVibe !== undefined) await kv.set(`user:${email}:studioVibe`, studioVibe);
+      if (allowStudioChat !== undefined) await kv.set(`user:${email}:allowStudioChat`, allowStudioChat);
+      if (studioStreamActive !== undefined) await kv.set(`user:${email}:studioStreamActive`, studioStreamActive);
+
       if (artifact) {
         const existingArtifacts = await kv.get(`user:${email}:artifacts`) as any[] || [];
         const newArtifact = {
@@ -67,8 +98,10 @@ export async function POST(req: NextRequest) {
       const creatorUsername = await kv.get(`user:${email}:username`);
       if (creatorUsername) {
         revalidatePath(`/${creatorUsername}`);
+        revalidatePath(`/${creatorUsername}/studio`);
       }
       revalidatePath('/dashboard');
+      revalidatePath('/studio');
     }
 
     return NextResponse.json({ success: true });

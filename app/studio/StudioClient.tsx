@@ -8,6 +8,11 @@ import Link from 'next/link';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
   Zap,
+  Heart,
+  Crown,
+  MessageCircle,
+  Edit2,
+  Share2,
   Settings,
   Video,
   Mic,
@@ -58,6 +63,7 @@ import WaitlistDrawer, { WaitlistUser } from '../components/studio/WaitlistDrawe
 import IncomingCallModal from '../components/studio/IncomingCallModal';
 import RoomEndedSummary from '../components/studio/RoomEndedSummary';
 import ScheduleDrawer from '../components/studio/ScheduleDrawer';
+import StudioGroupChat from '../components/studio/StudioGroupChat';
 
 export default function StudioClient({ username, session, initialSettings }: { username: string | null, session: any, initialSettings?: any }) {
   const router = useRouter();
@@ -117,6 +123,60 @@ export default function StudioClient({ username, session, initialSettings }: { u
 
   const { confirm, ConfirmDialog: ConfirmDialogEl } = useConfirmDialog();
   const { alert: customAlert, AlertDialog } = useAlertDialog();
+
+  // Artist Studio Believer Access & Presence
+  const [studioAccessMode, setStudioAccessMode] = useState<'solitude' | 'believers' | 'circle' | 'open'>(
+    initialSettings?.studioAccessMode || 'believers'
+  );
+  const [studioNowCreating, setStudioNowCreating] = useState<string>(
+    initialSettings?.studioNowCreating || ''
+  );
+  const [isEditingNowCreating, setIsEditingNowCreating] = useState(false);
+  const [tempNowCreating, setTempNowCreating] = useState<string>(
+    initialSettings?.studioNowCreating || ''
+  );
+  const [showStudioChat, setShowStudioChat] = useState(false);
+  const [copiedStudioLink, setCopiedStudioLink] = useState(false);
+  const [isUpdatingStudioAccess, setIsUpdatingStudioAccess] = useState(false);
+  const [believersCount, setBelieversCount] = useState<number>(initialSettings?.believersCount || 0);
+
+  const handleUpdateStudioAccess = async (newMode: 'solitude' | 'believers' | 'circle' | 'open') => {
+    setStudioAccessMode(newMode);
+    setIsUpdatingStudioAccess(true);
+    try {
+      await fetch('/api/studio/update', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ studioAccessMode: newMode }),
+      });
+    } catch (e) {
+      console.error('Failed to update studio access mode', e);
+    } finally {
+      setIsUpdatingStudioAccess(false);
+    }
+  };
+
+  const handleSaveNowCreating = async () => {
+    setStudioNowCreating(tempNowCreating);
+    setIsEditingNowCreating(false);
+    try {
+      await fetch('/api/studio/update', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ studioNowCreating: tempNowCreating }),
+      });
+    } catch (e) {
+      console.error('Failed to update now creating status', e);
+    }
+  };
+
+  const copyStudioKey = () => {
+    if (!effectiveUsername) return;
+    const url = `${window.location.origin}/${effectiveUsername}/studio`;
+    navigator.clipboard.writeText(url);
+    setCopiedStudioLink(true);
+    setTimeout(() => setCopiedStudioLink(false), 2000);
+  };
 
   // TalkTime state
   const [isTalkTimeCreating, setIsTalkTimeCreating] = useState(false);
@@ -579,6 +639,10 @@ export default function StudioClient({ username, session, initialSettings }: { u
 
             <div className="hidden md:flex items-center gap-6">
               <Link href={`/${username}`} className="text-xs text-muted hover:text-foreground transition-colors">Public Profile</Link>
+              <Link href={`/${username}/studio`} target="_blank" className="text-xs text-muted hover:text-foreground transition-colors flex items-center gap-1">
+                <span>Believer Studio</span>
+                <ExternalLink className="w-3 h-3 opacity-60" />
+              </Link>
               <button
                 onClick={() => setShowDashboard(true)}
                 className="text-xs text-muted hover:text-foreground transition-colors"
@@ -687,13 +751,223 @@ export default function StudioClient({ username, session, initialSettings }: { u
       </AnimatePresence>
 
       {/* MODERN STUDIO HERO & ROOM SELECTOR */}
-      <main className="max-w-lg mx-auto px-5 pt-28 pb-32">
+      <main className="max-w-xl mx-auto px-5 pt-28 pb-32">
         {/* Title & Prompt */}
         <div className="mb-6">
           <h1 className="text-2xl font-bold tracking-tight text-foreground">Good evening</h1>
           <p className="text-sm text-neutral-500 dark:text-neutral-400 mt-0.5">
-            What kind of room are you opening?
+            Welcome to your creative sanctuary. What kind of session are you hosting?
           </p>
+        </div>
+
+        {/* ARTIST STUDIO & BELIEVER ACCESS CONTROL CARD */}
+        <div className="mb-8 p-5 sm:p-6 rounded-3xl bg-surface border border-border shadow-md space-y-5 relative overflow-hidden">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-border/70 pb-4">
+            <div className="flex items-center gap-3">
+              <div className="w-10 h-10 rounded-2xl bg-foreground text-background flex items-center justify-center shadow-sm">
+                <Radio className="w-5 h-5 text-amber-400" />
+              </div>
+              <div>
+                <div className="flex items-center gap-2">
+                  <h2 className="text-base font-bold tracking-tight text-foreground">Artist Studio Access</h2>
+                  <span className="px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20 text-[10px] font-bold uppercase tracking-wider">
+                    {studioAccessMode === 'solitude' ? 'Solitude' : 'Doors Open'}
+                  </span>
+                </div>
+                <p className="text-xs text-muted">
+                  Control who enters your studio and joins group chats.
+                </p>
+              </div>
+            </div>
+
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={copyStudioKey}
+                className="px-3 py-1.5 rounded-xl bg-background border border-border hover:border-foreground/30 text-xs font-semibold text-foreground flex items-center gap-1.5 transition-all cursor-pointer"
+                title="Copy link to your believer studio"
+              >
+                {copiedStudioLink ? <Check className="w-3.5 h-3.5 text-green-500" /> : <Copy className="w-3.5 h-3.5" />}
+                <span>{copiedStudioLink ? 'Copied Key' : 'Studio Key'}</span>
+              </button>
+
+              <Link
+                href={`/${effectiveUsername}/studio`}
+                target="_blank"
+                className="p-1.5 rounded-xl bg-background border border-border hover:border-foreground/30 text-muted hover:text-foreground transition-all"
+                title="View studio as believer"
+              >
+                <ExternalLink className="w-4 h-4" />
+              </Link>
+            </div>
+          </div>
+
+          {/* Access Mode Selector */}
+          <div>
+            <div className="flex items-center justify-between mb-2">
+              <span className="text-[10px] font-bold text-foreground uppercase tracking-wider">
+                Believer Access Rule
+              </span>
+              <span className="text-[11px] text-muted">
+                {believersCount} {believersCount === 1 ? 'Believer' : 'Believers'} backing you
+              </span>
+            </div>
+
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+              <button
+                type="button"
+                onClick={() => handleUpdateStudioAccess('believers')}
+                className={`p-2.5 rounded-2xl border text-center transition-all cursor-pointer ${
+                  studioAccessMode === 'believers'
+                    ? 'border-rose-500 bg-rose-500/10 text-rose-600 dark:text-rose-400 font-bold shadow-xs'
+                    : 'border-border text-muted hover:text-foreground hover:bg-background'
+                }`}
+              >
+                <Heart className="w-4 h-4 mx-auto mb-1 fill-current" />
+                <span className="text-xs block">All Believers</span>
+                <span className="text-[9px] font-normal opacity-70">Free Backers</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => handleUpdateStudioAccess('circle')}
+                className={`p-2.5 rounded-2xl border text-center transition-all cursor-pointer ${
+                  studioAccessMode === 'circle'
+                    ? 'border-purple-500 bg-purple-500/10 text-purple-600 dark:text-purple-400 font-bold shadow-xs'
+                    : 'border-border text-muted hover:text-foreground hover:bg-background'
+                }`}
+              >
+                <Crown className="w-4 h-4 mx-auto mb-1 fill-current" />
+                <span className="text-xs block">Artist Circle</span>
+                <span className="text-[9px] font-normal opacity-70">Paid Pass Only</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => handleUpdateStudioAccess('open')}
+                className={`p-2.5 rounded-2xl border text-center transition-all cursor-pointer ${
+                  studioAccessMode === 'open'
+                    ? 'border-emerald-500 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 font-bold shadow-xs'
+                    : 'border-border text-muted hover:text-foreground hover:bg-background'
+                }`}
+              >
+                <Globe className="w-4 h-4 mx-auto mb-1" />
+                <span className="text-xs block">Public</span>
+                <span className="text-[9px] font-normal opacity-70">Open to All</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => handleUpdateStudioAccess('solitude')}
+                className={`p-2.5 rounded-2xl border text-center transition-all cursor-pointer ${
+                  studioAccessMode === 'solitude'
+                    ? 'border-zinc-500 bg-zinc-500/10 text-zinc-700 dark:text-zinc-300 font-bold shadow-xs'
+                    : 'border-border text-muted hover:text-foreground hover:bg-background'
+                }`}
+              >
+                <Lock className="w-4 h-4 mx-auto mb-1" />
+                <span className="text-xs block">Solitude</span>
+                <span className="text-[9px] font-normal opacity-70">Private to You</span>
+              </button>
+            </div>
+          </div>
+
+          {/* Now Creating Status Editor */}
+          <div className="p-3 rounded-2xl bg-background border border-border">
+            {isEditingNowCreating ? (
+              <div className="flex items-center gap-2">
+                <input
+                  type="text"
+                  value={tempNowCreating}
+                  onChange={(e) => setTempNowCreating(e.target.value)}
+                  placeholder="What are you creating right now?"
+                  maxLength={120}
+                  className="flex-1 bg-transparent text-xs text-foreground outline-none font-medium placeholder:text-muted/60"
+                  autoFocus
+                  onKeyDown={(e) => e.key === 'Enter' && handleSaveNowCreating()}
+                />
+                <button
+                  type="button"
+                  onClick={handleSaveNowCreating}
+                  className="px-3 py-1 rounded-xl bg-foreground text-background text-xs font-semibold hover:opacity-90 transition-opacity cursor-pointer"
+                >
+                  Save
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setIsEditingNowCreating(false)}
+                  className="px-2 py-1 text-xs text-muted hover:text-foreground cursor-pointer"
+                >
+                  Cancel
+                </button>
+              </div>
+            ) : (
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-2">
+                  <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
+                  <span className="text-xs text-muted font-medium">Now Creating:</span>
+                  <span className="text-xs text-foreground font-semibold">
+                    {studioNowCreating || 'In flow state — working on art'}
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setTempNowCreating(studioNowCreating);
+                    setIsEditingNowCreating(true);
+                  }}
+                  className="text-xs text-muted hover:text-foreground font-semibold flex items-center gap-1 hover:underline cursor-pointer"
+                >
+                  <Edit2 className="w-3 h-3" /> Edit
+                </button>
+              </div>
+            )}
+          </div>
+
+          {/* Studio Chat Quick Toggle Bar */}
+          <div className="flex items-center justify-between pt-1">
+            <button
+              type="button"
+              onClick={() => setShowStudioChat(!showStudioChat)}
+              className="flex items-center gap-2 text-xs font-semibold text-foreground hover:text-indigo-500 transition-colors cursor-pointer"
+            >
+              <div className="w-7 h-7 rounded-xl bg-indigo-500/10 text-indigo-500 flex items-center justify-center">
+                <MessageCircle className="w-4 h-4" />
+              </div>
+              <span>{showStudioChat ? 'Hide Studio Group Chat' : 'Open Studio Group Chat'}</span>
+            </button>
+
+            <Link
+              href={`/${effectiveUsername}/studio`}
+              target="_blank"
+              className="text-xs text-muted hover:text-foreground flex items-center gap-1 font-medium"
+            >
+              <span>Believer View</span>
+              <ArrowRight className="w-3 h-3" />
+            </Link>
+          </div>
+
+          {/* Embedded Studio Group Chat Dock */}
+          <AnimatePresence>
+            {showStudioChat && effectiveUsername && (
+              <motion.div
+                initial={{ opacity: 0, height: 0 }}
+                animate={{ opacity: 1, height: 'auto' }}
+                exit={{ opacity: 0, height: 0 }}
+                className="overflow-hidden pt-2"
+              >
+                <StudioGroupChat
+                  channelName={`room-${effectiveUsername}`}
+                  currentUsername={effectiveUsername}
+                  creatorUsername={effectiveUsername}
+                  isOwner={true}
+                  allowTips={false}
+                  title="Studio Believer Group Chat"
+                  className="h-[380px]"
+                />
+              </motion.div>
+            )}
+          </AnimatePresence>
         </div>
 
         {/* 3 Core Room Selector Cards */}
@@ -776,15 +1050,28 @@ export default function StudioClient({ username, session, initialSettings }: { u
       </main>
 
       {/* MODERN BOTTOM NAVIGATION BAR */}
-      <div className="fixed bottom-0 left-0 right-0 z-40 bg-surface/90 backdrop-blur-md border-t border-border py-3 px-6 max-w-lg mx-auto">
-        <div className="grid grid-cols-3 gap-2">
+      <div className="fixed bottom-0 left-0 right-0 z-40 bg-surface/90 backdrop-blur-md border-t border-border py-3 px-6 max-w-xl mx-auto">
+        <div className="grid grid-cols-4 gap-2">
           {/* Go Live / Open Room */}
           <button
             onClick={() => setShowPreflight(true)}
-            className="flex flex-col items-center justify-center py-2.5 px-3 rounded-2xl bg-neutral-900 text-white dark:bg-white dark:text-neutral-950 font-semibold text-xs shadow-md transition-all active:scale-95"
+            className="flex flex-col items-center justify-center py-2.5 px-3 rounded-2xl bg-neutral-900 text-white dark:bg-white dark:text-neutral-950 font-semibold text-xs shadow-md transition-all active:scale-95 cursor-pointer"
           >
             <Video className="w-5 h-5 mb-1 stroke-[2]" />
             <span>Go Live</span>
+          </button>
+
+          {/* Studio Chat Toggle */}
+          <button
+            onClick={() => setShowStudioChat(!showStudioChat)}
+            className={`flex flex-col items-center justify-center py-2.5 px-3 rounded-2xl font-semibold text-xs transition-all active:scale-95 cursor-pointer ${
+              showStudioChat
+                ? 'bg-indigo-600 text-white shadow-md'
+                : 'bg-neutral-100 text-neutral-700 hover:bg-neutral-200 dark:bg-neutral-900 dark:text-neutral-300 dark:hover:bg-neutral-800'
+            }`}
+          >
+            <MessageCircle className="w-5 h-5 mb-1 stroke-[2]" />
+            <span>Chat</span>
           </button>
 
           {/* Schedule */}
