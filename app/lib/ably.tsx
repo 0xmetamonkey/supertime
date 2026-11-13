@@ -119,10 +119,20 @@ export function AblyProvider({ children, clientId }: AblyProviderProps) {
   );
 }
 
-export function useAbly() {
+const defaultAblyContext: AblyContextType = {
+  client: null,
+  isConnected: false,
+  subscribe: () => () => {},
+  publish: async () => {},
+  enterPresence: async () => {},
+  leavePresence: async () => {},
+  getPresence: async () => [],
+};
+
+export function useAbly(): AblyContextType {
   const context = useContext(AblyContext);
   if (!context) {
-    throw new Error('useAbly must be used within an AblyProvider');
+    return defaultAblyContext;
   }
   return context;
 }

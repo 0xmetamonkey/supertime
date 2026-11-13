@@ -29,6 +29,7 @@ import {
 import { useClerk } from '@clerk/nextjs';
 import AgoraRTC, { IAgoraRTCClient, IRemoteVideoTrack, IRemoteAudioTrack } from 'agora-rtc-sdk-ng';
 import StudioGroupChat from '@/app/components/studio/StudioGroupChat';
+import { AblyProvider } from '@/app/lib/ably';
 import { useAlertDialog } from '@/app/components/AlertDialog';
 
 interface ArtistStudioClientProps {
@@ -317,9 +318,15 @@ export default function ArtistStudioClient({
   };
 
   const activeVibe = vibeGradients[studioVibe] || vibeGradients.calm;
+  const ablyClientId = (
+    visitor.userId ||
+    visitor.email ||
+    `studio-visitor-${Math.random().toString(36).slice(2, 8)}`
+  ).toLowerCase();
 
   return (
-    <div className={`min-h-screen bg-background text-foreground font-sans selection:bg-rose-500 selection:text-white relative overflow-hidden bg-gradient-to-b ${activeVibe}`}>
+    <AblyProvider clientId={ablyClientId}>
+      <div className={`min-h-screen bg-background text-foreground font-sans selection:bg-rose-500 selection:text-white relative overflow-hidden bg-gradient-to-b ${activeVibe}`}>
       {/* Ambient background blur circles */}
       <div className="absolute top-10 left-1/2 -translate-x-1/2 w-[600px] h-[350px] bg-foreground/5 rounded-full blur-[140px] pointer-events-none" />
 
@@ -669,6 +676,7 @@ export default function ArtistStudioClient({
       </main>
 
       {AlertDialog}
-    </div>
+      </div>
+    </AblyProvider>
   );
 }
