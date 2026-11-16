@@ -46,6 +46,7 @@ import { useAlertDialog } from '../components/AlertDialog';
 import PingModal from '../components/PingModal';
 import ProfileQRModal from '../components/ProfileQRModal';
 import CreatorLinksSheet from '../components/CreatorLinksSheet';
+import ArtGallerySection from '../components/art/ArtGallerySection';
 
 interface CreatorClientProps {
   username: string,
@@ -1416,10 +1417,23 @@ export default function CreatorClient({
 
           {/* PRODUCTS TAB */}
           {profileTab === 'products' && (
-            <div className="space-y-6">
+            <div className="space-y-8">
+              {/* Art Pieces Bidding & Collective Syndicate Gallery */}
+              <ArtGallerySection
+                username={username}
+                isOwner={isOwner}
+                currentViewer={{
+                  email: clerkUser?.primaryEmailAddress?.emailAddress,
+                  username: clerkUser?.username || undefined,
+                  isLoggedIn: !!clerkUser,
+                }}
+              />
+
+              <hr className="border-border my-6" />
+
               <div className="mb-2">
-                <h2 className="text-xl font-semibold text-foreground">Art & Products</h2>
-                <p className="text-sm text-muted">Digital products, art & more.</p>
+                <h2 className="text-xl font-semibold text-foreground">Digital Products & Downloads</h2>
+                <p className="text-sm text-muted">Direct digital products, recordings & presets.</p>
               </div>
 
               <div className="space-y-3">

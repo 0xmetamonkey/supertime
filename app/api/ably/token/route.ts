@@ -58,6 +58,8 @@ export async function GET(req: NextRequest) {
         ['dm:*']: ['subscribe', 'publish', 'presence'],
         // Roulette video channels
         ['roulette:*']: ['subscribe', 'publish', 'presence'],
+        // Art piece bidding & collective syndicate channels
+        ['art:*']: ['subscribe', 'publish', 'presence'],
       }
     });
 

@@ -29,6 +29,7 @@ import {
 import { useClerk } from '@clerk/nextjs';
 import AgoraRTC, { IAgoraRTCClient, IRemoteVideoTrack, IRemoteAudioTrack } from 'agora-rtc-sdk-ng';
 import StudioGroupChat from '@/app/components/studio/StudioGroupChat';
+import ArtGallerySection from '@/app/components/art/ArtGallerySection';
 import { AblyProvider } from '@/app/lib/ably';
 import { useAlertDialog } from '@/app/components/AlertDialog';
 
@@ -612,6 +613,19 @@ export default function ArtistStudioClient({
                     </div>
                   </div>
                 )}
+              </div>
+
+              {/* STUDIO ART GALLERY & LIVE BIDDING */}
+              <div className="pt-4 border-t border-border">
+                <ArtGallerySection
+                  username={creatorUsername}
+                  isOwner={isOwner}
+                  currentViewer={{
+                    email: visitor.email,
+                    username: visitor.username,
+                    isLoggedIn: visitor.isLoggedIn,
+                  }}
+                />
               </div>
 
               {/* HIGHLIGHTS & RECORDINGS VAULT (IF ANY) */}

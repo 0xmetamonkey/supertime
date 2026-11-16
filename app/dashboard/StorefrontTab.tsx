@@ -20,6 +20,7 @@ import {
   Clock
 } from 'lucide-react';
 import FundraiserManager from './FundraiserManager';
+import ArtGallerySection from '../components/art/ArtGallerySection';
 import { useConfirmDialog } from '../components/ConfirmDialog';
 import { useAlertDialog } from '../components/AlertDialog';
 
@@ -565,6 +566,16 @@ export default function StorefrontTab({ username, initialSettings }: StorefrontT
           </div>
         )}
       </div>
+
+      {/* ART PIECES & BIDDING / COLLECTIVE SYNDICATE SECTION */}
+      {username && (
+        <div className="pt-10">
+          <ArtGallerySection
+            username={username}
+            isOwner={true}
+          />
+        </div>
+      )}
 
       <div className="w-full h-[1px] bg-border my-12" />
       <div className="grid lg:grid-cols-2 gap-12">
