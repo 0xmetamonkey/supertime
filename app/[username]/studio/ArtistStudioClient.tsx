@@ -27,7 +27,7 @@ import {
   Compass
 } from 'lucide-react';
 import { useClerk } from '@clerk/nextjs';
-import AgoraRTC, { IAgoraRTCClient, IRemoteVideoTrack, IRemoteAudioTrack } from 'agora-rtc-sdk-ng';
+import type { IAgoraRTCClient, IRemoteVideoTrack, IRemoteAudioTrack } from 'agora-rtc-sdk-ng';
 import StudioGroupChat from '@/app/components/studio/StudioGroupChat';
 import ArtGallerySection from '@/app/components/art/ArtGallerySection';
 import { AblyProvider } from '@/app/lib/ably';
@@ -93,16 +93,24 @@ export default function ArtistStudioClient({
   const [copiedLink, setCopiedLink] = useState(false);
 
   // Agora Live Streaming Viewer State
-  const [agoraClient] = useState<IAgoraRTCClient | null>(() => {
-    if (typeof window !== 'undefined') {
-      try {
-        return AgoraRTC.createClient({ mode: 'live', codec: 'vp8', role: 'audience' });
-      } catch (e) {
-        return null;
+  const [agoraClient, setAgoraClient] = useState<IAgoraRTCClient | null>(null);
+
+  useEffect(() => {
+    let mounted = true;
+    import('agora-rtc-sdk-ng').then((mod) => {
+      if (mounted) {
+        const AgoraRTC = mod.default;
+        try {
+          setAgoraClient(AgoraRTC.createClient({ mode: 'live', codec: 'vp8', role: 'audience' }));
+        } catch (e) {
+          console.error('[Artist Studio] Failed to init Agora client:', e);
+        }
       }
-    }
-    return null;
-  });
+    });
+    return () => {
+      mounted = false;
+    };
+  }, []);
   const [remoteVideo, setRemoteVideo] = useState<IRemoteVideoTrack | null>(null);
   const [remoteAudioTracks, setRemoteAudioTracks] = useState<IRemoteAudioTrack[]>([]);
   const [isStreamConnected, setIsStreamConnected] = useState(false);
