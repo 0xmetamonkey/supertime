@@ -11,8 +11,10 @@ interface ConfirmDialogProps {
   title?: string;
   message?: string;
   confirmLabel?: string;
+  confirmText?: string;
   cancelLabel?: string;
   variant?: 'danger' | 'default';
+  destructive?: boolean;
 }
 
 export default function ConfirmDialog({
@@ -21,10 +23,14 @@ export default function ConfirmDialog({
   onCancel,
   title = 'Are you sure?',
   message = 'This action cannot be undone.',
-  confirmLabel = 'Confirm',
+  confirmLabel,
+  confirmText,
   cancelLabel = 'Cancel',
-  variant = 'danger',
+  variant,
+  destructive,
 }: ConfirmDialogProps) {
+  const effectiveConfirmLabel = confirmLabel || confirmText || 'Confirm';
+  const effectiveVariant = variant || (destructive ? 'danger' : 'default');
   const confirmRef = useRef<HTMLButtonElement>(null);
 
   // Focus the confirm button when the dialog opens
@@ -77,12 +83,12 @@ export default function ConfirmDialog({
             <div className="p-6">
               {/* Icon */}
               <div className={`w-12 h-12 rounded-xl flex items-center justify-center mb-4 ${
-                variant === 'danger'
+                effectiveVariant === 'danger'
                   ? 'bg-red-50 dark:bg-red-950/40'
                   : 'bg-amber-50 dark:bg-amber-950/40'
               }`}>
                 <AlertTriangle className={`w-6 h-6 ${
-                  variant === 'danger'
+                  effectiveVariant === 'danger'
                     ? 'text-red-500'
                     : 'text-amber-500'
                 }`} />
@@ -111,12 +117,12 @@ export default function ConfirmDialog({
                 ref={confirmRef}
                 onClick={onConfirm}
                 className={`flex-1 py-2.5 px-4 text-sm font-semibold rounded-xl transition-colors ${
-                  variant === 'danger'
+                  effectiveVariant === 'danger'
                     ? 'bg-red-500 text-white hover:bg-red-600'
                     : 'bg-foreground text-background hover:opacity-90'
                 }`}
               >
-                {confirmLabel}
+                {effectiveConfirmLabel}
               </button>
             </div>
           </motion.div>
@@ -140,8 +146,10 @@ interface ConfirmOptions {
   title?: string;
   message?: string;
   confirmLabel?: string;
+  confirmText?: string;
   cancelLabel?: string;
   variant?: 'danger' | 'default';
+  destructive?: boolean;
 }
 
 export function useConfirmDialog() {

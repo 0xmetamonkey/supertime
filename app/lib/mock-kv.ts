@@ -137,6 +137,18 @@ export class MockVercelKV {
     return count;
   }
 
+  async hincrby(key: string, field: string, increment: number): Promise<number> {
+    loadStore();
+    if (!memoryStore[key] || typeof memoryStore[key] !== 'object') {
+      memoryStore[key] = {};
+    }
+    const current = Number(memoryStore[key][field]) || 0;
+    const updated = current + increment;
+    memoryStore[key][field] = updated;
+    scheduleSave();
+    return updated;
+  }
+
   async hgetall<T = Record<string, any>>(key: string): Promise<T | null> {
     loadStore();
     const hash = memoryStore[key];
@@ -194,6 +206,17 @@ export class MockVercelKV {
     return list.slice(start, end);
   }
 
+  async ltrim(key: string, start: number, stop: number): Promise<'OK'> {
+    loadStore();
+    const list = memoryStore[key];
+    if (Array.isArray(list)) {
+      const end = stop === -1 ? undefined : stop + 1;
+      memoryStore[key] = list.slice(start, end);
+      scheduleSave();
+    }
+    return 'OK';
+  }
+
   async llen(key: string): Promise<number> {
     loadStore();
     const list = memoryStore[key];
@@ -236,6 +259,20 @@ export class MockVercelKV {
     loadStore();
     const set = memoryStore[key];
     return Array.isArray(set) && set.includes(member) ? 1 : 0;
+  }
+
+  async scard(key: string): Promise<number> {
+    loadStore();
+    const set = memoryStore[key];
+    return Array.isArray(set) ? set.length : 0;
+  }
+
+  async evalsha(...args: any[]): Promise<any> {
+    return [1, 0, 0];
+  }
+
+  async eval(...args: any[]): Promise<any> {
+    return [1, 0, 0];
   }
 
   async expire(_key: string, _seconds: number): Promise<number> {

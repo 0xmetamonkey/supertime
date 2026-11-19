@@ -39,6 +39,7 @@ export const metadata: Metadata = {
 import { ClerkProvider } from "@clerk/nextjs";
 import { ThemeProvider } from "./components/ThemeProvider";
 import { LanguageProvider } from "./components/LanguageContext";
+import { PostHogProvider } from "./components/PostHogProvider";
 import GlobalChatListenerWrapper from "./components/GlobalChatListenerWrapper";
 
 export default function RootLayout({
@@ -103,12 +104,14 @@ export default function RootLayout({
         <body
           className={`${inter.variable} font-sans antialiased bg-gray-50 text-gray-900 dark:bg-black dark:text-gray-100 transition-colors duration-200`}
         >
-          <ThemeProvider>
-            <LanguageProvider>
-              {children}
-              <GlobalChatListenerWrapper />
-            </LanguageProvider>
-          </ThemeProvider>
+          <PostHogProvider>
+            <ThemeProvider>
+              <LanguageProvider>
+                {children}
+                <GlobalChatListenerWrapper />
+              </LanguageProvider>
+            </ThemeProvider>
+          </PostHogProvider>
         </body>
       </html>
     </ClerkProvider>

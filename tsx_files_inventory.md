@@ -116,9 +116,6 @@ This file lists all `.tsx` files in the Supertime codebase (excluding `node_modu
 ### Roadmap (`app/roadmap/`)
 * [app/roadmap/page.tsx](file:///c:/Users/journ/supertime/app/roadmap/page.tsx)
 
-### Sentry Example (`app/sentry-example-page/`)
-* [app/sentry-example-page/page.tsx](file:///c:/Users/journ/supertime/app/sentry-example-page/page.tsx)
-
 ### Setup (`app/setup/`)
 * [app/setup/page.tsx](file:///c:/Users/journ/supertime/app/setup/page.tsx)
 

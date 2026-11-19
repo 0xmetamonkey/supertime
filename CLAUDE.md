@@ -28,7 +28,7 @@ Payments      Razorpay  — INR + global, webhook-verified
 Storage       Firebase Admin  — blobs (audio, video recordings, profile images)
 Email         Resend  — transactional receipts and creator notifications
 Deployment    Vercel  — edge functions, KV, CDN, all in one
-Monitoring    Sentry  — error tracking in production
+Monitoring    PostHog — error tracking, session replay & creator analytics
 ```
 
 There are no microservices. No Docker. No Kubernetes. This is a **monolith that ships fast** — one repo, one deploy command, one URL. That's a deliberate choice. We add complexity only when we earn it.

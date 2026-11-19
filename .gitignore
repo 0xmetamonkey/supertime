@@ -57,10 +57,12 @@ next-env.d.ts
 # Project documentation
 SUPERTIME_FEATURES.md
 
-# Sentry Config File
-.env.sentry-build-plugin
-
 # local test uploads
 public/uploads/*.webm
 dump.rdb
 .kv-data.json
+
+# Keys and build artifacts
+*.secret*
+*monkey-keys*
+*.apk
