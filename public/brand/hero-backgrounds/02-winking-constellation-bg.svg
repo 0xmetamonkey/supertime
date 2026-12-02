@@ -1,0 +1,94 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg width="1440" height="900" viewBox="0 0 1440 900" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <rect width="1440" height="900" fill="#070707" />
+  
+  <defs>
+    <radialGradient id="v2StarGlow" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.35" />
+      <stop offset="50%" stop-color="#FFFFFF" stop-opacity="0.08" />
+      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0" />
+    </radialGradient>
+    <radialGradient id="v2Atmosphere" cx="50%" cy="48%" r="52%">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.07" />
+      <stop offset="60%" stop-color="#FFFFFF" stop-opacity="0.015" />
+      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0" />
+    </radialGradient>
+  </defs>
+
+  
+  <defs>
+    <pattern id="dotGrid" x="0" y="0" width="48" height="48" patternUnits="userSpaceOnUse">
+      <circle cx="24" cy="24" r="1" fill="#FFFFFF" fill-opacity="0.06" />
+    </pattern>
+    <radialGradient id="gridMask" cx="50%" cy="45%" r="55%">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="1" />
+      <stop offset="65%" stop-color="#FFFFFF" stop-opacity="0.4" />
+      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0" />
+    </radialGradient>
+    <mask id="fadeMask">
+      <rect width="1440" height="900" fill="url(#gridMask)" />
+    </mask>
+  </defs>
+  <rect width="1440" height="900" fill="url(#dotGrid)" mask="url(#fadeMask)" />
+
+
+  <rect width="1440" height="900" fill="url(#v2Atmosphere)" />
+
+  <!-- Diagonal architectural ray lines echoing the italic angle of the 'X' eye -->
+  <line x1="120" y1="0" x2="780" y2="900" stroke="#FFFFFF" stroke-opacity="0.03" stroke-width="1" />
+  <line x1="340" y1="0" x2="1000" y2="900" stroke="#FFFFFF" stroke-opacity="0.025" stroke-width="1" />
+  <line x1="680" y1="0" x2="1340" y2="900" stroke="#FFFFFF" stroke-opacity="0.03" stroke-width="1" />
+  <line x1="900" y1="0" x2="1560" y2="900" stroke="#FFFFFF" stroke-opacity="0.02" stroke-width="1" />
+
+  <!-- Major Orbital Center Rings -->
+  <circle cx="720" cy="450" r="340" stroke="#FFFFFF" stroke-opacity="0.04" stroke-width="1" stroke-dasharray="4 12" />
+  <circle cx="720" cy="450" r="480" stroke="#FFFFFF" stroke-opacity="0.02" stroke-width="1" />
+  <circle cx="720" cy="450" r="180" stroke="#FFFFFF" stroke-opacity="0.03" stroke-width="1" />
+
+  <!-- Constellation Nodes (Winking X marks and dot orbs) -->
+  <!-- Node 1: Left Wing Orb -->
+  <g transform="translate(340, 320)">
+    <circle cx="0" cy="0" r="32" fill="url(#v2StarGlow)" />
+    <circle cx="0" cy="0" r="4.5" fill="#FFFFFF" fill-opacity="0.85" />
+    <circle cx="0" cy="0" r="18" stroke="#FFFFFF" stroke-opacity="0.12" stroke-width="1" />
+  </g>
+
+  <!-- Node 2: Top Right Hero Star (Authentic X wink) -->
+  <g transform="translate(1080, 260)">
+    <circle cx="0" cy="0" r="54" fill="url(#v2StarGlow)" />
+    <path d="M -18 -11 L 18 11 M -11 18 L 11 -18" stroke="#FFFFFF" stroke-width="2.5" stroke-linecap="round" stroke-opacity="0.85" />
+    <path d="M -10 -6 L 10 6 M -6 10 L 6 -10" stroke="#FFFFFF" stroke-width="4.5" stroke-linecap="round" stroke-opacity="0.9" />
+    <circle cx="0" cy="0" r="2.5" fill="#FFFFFF" />
+  </g>
+
+  <!-- Node 3: Center Low Wink Star -->
+  <g transform="translate(720, 680)">
+    <circle cx="0" cy="0" r="44" fill="url(#v2StarGlow)" />
+    <path d="M -14 -9 L 14 9 M -9 14 L 9 -14" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round" stroke-opacity="0.75" />
+    <circle cx="0" cy="0" r="2" fill="#FFFFFF" fill-opacity="0.8" />
+  </g>
+
+  <!-- Node 4: Upper Accent Orb -->
+  <g transform="translate(720, 160)">
+    <circle cx="0" cy="0" r="28" fill="url(#v2StarGlow)" />
+    <circle cx="0" cy="0" r="3.5" fill="#FFFFFF" fill-opacity="0.7" />
+  </g>
+
+  <!-- Node 5: Accent Dot Period -->
+  <g transform="translate(1220, 520)">
+    <circle cx="0" cy="0" r="20" fill="url(#v2StarGlow)" />
+    <circle cx="0" cy="0" r="3" fill="#FFFFFF" fill-opacity="0.6" />
+  </g>
+
+  <!-- Subtle Connecting Constellation Tendrils -->
+  <path d="M 340 320 Q 530 240 720 160" stroke="#FFFFFF" stroke-opacity="0.05" stroke-width="1" />
+  <path d="M 720 160 Q 900 210 1080 260" stroke="#FFFFFF" stroke-opacity="0.05" stroke-width="1" />
+  <path d="M 1080 260 Q 900 470 720 680" stroke="#FFFFFF" stroke-opacity="0.05" stroke-width="1" />
+  <path d="M 720 680 Q 530 500 340 320" stroke="#FFFFFF" stroke-opacity="0.05" stroke-width="1" />
+  <path d="M 1080 260 L 1220 520" stroke="#FFFFFF" stroke-opacity="0.04" stroke-width="1" stroke-dasharray="2 4" />
+
+  <!-- Base Inverted Smile Cradle Arc -->
+  <path d="M 240 780 C 500 860, 940 860, 1200 780" stroke="#FFFFFF" stroke-opacity="0.12" stroke-width="1.5" stroke-dasharray="4 6" />
+
+  <line x1="0" y1="899" x2="1440" y2="899" stroke="#FFFFFF" stroke-opacity="0.08" stroke-width="1" />
+</svg>

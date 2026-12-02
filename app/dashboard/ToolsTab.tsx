@@ -176,8 +176,8 @@ export default function ToolsTab({ username }: ToolsTabProps) {
         <div className="space-y-12">
           <div className="flex justify-between items-end">
             <div>
-              <h3 className="text-2xl font-medium tracking-tight text-gray-900 dark:text-foreground">Creator Tools</h3>
-              <p className="text-sm text-gray-500 mt-1">Power up your creator workflow</p>
+              <h3 className="text-2xl font-medium tracking-tight text-gray-900 dark:text-foreground">Artist Tools</h3>
+              <p className="text-sm text-gray-500 mt-1">Power up your artist workflow</p>
             </div>
           </div>
 
@@ -301,7 +301,7 @@ export default function ToolsTab({ username }: ToolsTabProps) {
                     className="bg-white dark:bg-surface p-6 border border-gray-200 dark:border-border rounded-2xl shadow-sm flex flex-col h-full overflow-hidden cursor-pointer group hover:shadow-md transition-all"
                   >
                     <div className="mb-4">
-                      <span className="text-xs font-medium text-purple-600 dark:text-purple-400 group-hover:text-purple-700 transition-colors">Loved by Creators</span>
+                      <span className="text-xs font-medium text-purple-600 dark:text-purple-400 group-hover:text-purple-700 transition-colors">Loved by Artists</span>
                       <h4 className="text-lg font-medium text-gray-900 dark:text-foreground mt-1">Comment Automation</h4>
                       <p className="text-sm text-gray-500 mt-2">Send DMs to people who comment specific keywords on your posts</p>
                     </div>
@@ -721,7 +721,7 @@ export default function ToolsTab({ username }: ToolsTabProps) {
                           )}
                           <div className="flex flex-col">
                             <span className="text-xs font-medium text-white leading-none">{username || 'houseofextsy'}</span>
-                            <span className="text-[10px] text-zinc-400 mt-1">Supertime Creator</span>
+                            <span className="text-[10px] text-zinc-400 mt-1">Supertime Artist</span>
                           </div>
                         </div>
                         <div className="flex-1 p-6 space-y-6 overflow-y-auto custom-scrollbar">

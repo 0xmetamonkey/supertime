@@ -48,6 +48,7 @@ export default async function DashboardPage() {
     socials: { instagram: string; x: string; youtube: string; website: string; twitter?: string };
     profileImage: string;
     coverImage: string;
+    introVideo: string;
     templates: Array<Record<string, unknown>>;
     faqs: Array<Record<string, unknown>>;
     products: Array<Record<string, unknown>>;
@@ -62,6 +63,7 @@ export default async function DashboardPage() {
     displayName?: string;
     isAcceptingCalls?: boolean;
     upiId?: string;
+    moveMe?: any;
   }
 
   // 3. Fetch Settings for embedded Settings tab
@@ -73,6 +75,7 @@ export default async function DashboardPage() {
     socials: { instagram: '', x: '', youtube: '', website: '' },
     profileImage: '',
     coverImage: '',
+    introVideo: '',
     templates: [],
     faqs: [],
     products: [],
@@ -84,6 +87,7 @@ export default async function DashboardPage() {
     bio: '',
     subscriptionPrice: 199,
     subscriptionBenefits: ['Member-only posts', 'Behind the scenes', 'Early access to new drops', 'Discounts on sessions', 'Members-only group calls'],
+    moveMe: null,
   };
 
   if (process.env.KV_URL) {
@@ -106,7 +110,9 @@ export default async function DashboardPage() {
       subscriptionBenefits,
       products,
       isAcceptingCalls,
-      upiId
+      upiId,
+      introVideo,
+      moveMe
     ] = await kv.mget<[
       number | null,
       number | null,
@@ -126,7 +132,9 @@ export default async function DashboardPage() {
       string[] | null,
       Array<Record<string, unknown>> | null,
       boolean | null,
-      string | null
+      string | null,
+      string | null,
+      any | null
     ]>(
       `user:${email}:rate:video`,
       `user:${email}:rate:audio`,
@@ -146,7 +154,9 @@ export default async function DashboardPage() {
       `user:${email}:subscriptionBenefits`,
       username ? `user_products:${username}` : `noop`,
       `user:${email}:isAcceptingCalls`,
-      `user:${email}:upiId`
+      `user:${email}:upiId`,
+      `user:${email}:introVideo`,
+      `user:${email}:moveMe`
     );
 
     if (vRate !== null && vRate !== undefined) initialSettings.videoRate = Number(vRate);
@@ -165,6 +175,7 @@ export default async function DashboardPage() {
     }
     if (profileImage) initialSettings.profileImage = String(profileImage);
     if (coverImage) initialSettings.coverImage = String(coverImage);
+    if (introVideo) initialSettings.introVideo = String(introVideo);
     if (roomType === 'audio' || roomType === 'video') initialSettings.roomType = roomType;
     if (isRoomFree !== null && isRoomFree !== undefined) initialSettings.isRoomFree = !!isRoomFree;
     if (templates) initialSettings.templates = templates;
@@ -174,6 +185,7 @@ export default async function DashboardPage() {
     if (bio) initialSettings.bio = bio;
     if (subscriptionPrice !== null && subscriptionPrice !== undefined) initialSettings.subscriptionPrice = Number(subscriptionPrice);
     if (subscriptionBenefits) initialSettings.subscriptionBenefits = subscriptionBenefits;
+    if (moveMe) initialSettings.moveMe = moveMe;
   }
 
   return (

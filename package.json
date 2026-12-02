@@ -4,11 +4,12 @@
   "private": true,
   "license": "MIT",
   "scripts": {
-    "dev": "next dev",
+    "dev": "next dev -H 0.0.0.0",
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
     "roulette:server": "node server/roulette-server.js",
+    "signaling": "node server/roulette-server.js",
     "treasury:update": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/treasury-monitor.mts",
     "mobile:start": "npm run --prefix mobile start",
     "mobile:ios": "npm run --prefix mobile ios",
@@ -17,7 +18,6 @@
   "dependencies": {
     "@clerk/nextjs": "^6.38.1",
     "@google/generative-ai": "^0.24.1",
-    "@sentry/nextjs": "^10.56.0",
     "@upstash/ratelimit": "^2.0.8",
     "@vercel/blob": "^2.0.1",
     "@vercel/kv": "^3.0.0",

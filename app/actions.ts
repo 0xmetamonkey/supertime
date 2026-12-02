@@ -149,7 +149,7 @@ async function fetchFeaturedCreators() {
       return {
         name: displayName || (username.charAt(0).toUpperCase() + username.slice(1)),
         username: username,
-        role: role || "Creator",
+        role: role || "Artist",
         desc: bio || "Intentional human-first sessions",
         time: "30 min",
         price: `₹${vRate || 100}`,
@@ -202,7 +202,7 @@ async function fetchAllCreators() {
       return {
         name: displayName || (username.charAt(0).toUpperCase() + username.slice(1)),
         username: username,
-        role: role || "Creator",
+        role: role || "Artist",
         desc: bio || "Intentional human-first sessions",
         time: "30 min",
         price: `₹${vRate || 100}`,
@@ -244,7 +244,10 @@ export async function getCreatorProfileData(ownerEmail: string) {
     fetchedBio,
     fetchedSubPrice,
     fetchedSubBenefits,
-    displayName
+    displayName,
+    introVideo,
+    moveMe,
+    moveMeSupporters
   ] = await kv.mget<[
     boolean | null,
     Record<string, string> | null,
@@ -261,7 +264,10 @@ export async function getCreatorProfileData(ownerEmail: string) {
     string | null,
     number | null,
     string[] | null,
-    string | null
+    string | null,
+    string | null,
+    any | null,
+    any[] | null
   ]>(
     `user:${ownerEmail}:verified`,
     `user:${ownerEmail}:socials`,
@@ -278,7 +284,10 @@ export async function getCreatorProfileData(ownerEmail: string) {
     `user:${ownerEmail}:bio`,
     `user:${ownerEmail}:subscriptionPrice`,
     `user:${ownerEmail}:subscriptionBenefits`,
-    `user:${ownerEmail}:displayName`
+    `user:${ownerEmail}:displayName`,
+    `user:${ownerEmail}:introVideo`,
+    `user:${ownerEmail}:moveMe`,
+    `user:${ownerEmail}:moveMeSupporters`
   );
 
   return {
@@ -297,7 +306,10 @@ export async function getCreatorProfileData(ownerEmail: string) {
     bio: fetchedBio || "",
     subscriptionPrice: fetchedSubPrice !== null && fetchedSubPrice !== undefined ? Number(fetchedSubPrice) : 199,
     subscriptionBenefits: fetchedSubBenefits || [],
-    displayName: displayName || ""
+    displayName: displayName || "",
+    introVideo: introVideo ? String(introVideo) : "",
+    moveMe: moveMe || null,
+    moveMeSupporters: moveMeSupporters || []
   };
 }
 

@@ -75,3 +75,6 @@ ios/
 *.secret*
 *monkey-keys*
 *.apk
+
+# Local rendered commercials
+commercials/

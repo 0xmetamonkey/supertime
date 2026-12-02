@@ -35,6 +35,7 @@ const { width: SCREEN_WIDTH, height: SCREEN_HEIGHT } = Dimensions.get('window');
 
 // Direct local PC signaling URL for instant testing
 const SIGNALING_URL = 'http://192.168.0.103:3001';
+const API_BASE_URL = SIGNALING_URL.replace(':3001', ':3000');
 
 type ScreenState = 'home' | 'searching' | 'matched';
 
@@ -55,8 +56,20 @@ export default function App() {
   const [incomingTimeRequest, setIncomingTimeRequest] = useState<{ cost: number; seconds: number } | null>(null);
   const [hasRequestedTime, setHasRequestedTime] = useState<boolean>(false);
   const [timeToast, setTimeToast] = useState<string | null>(null);
+  const [iceServers, setIceServers] = useState<Array<{ urls: string | string[]; username?: string; credential?: string }>>([]);
   const peerIdRef = useRef<string>(`peer_mobile_${Math.random().toString(36).substring(2, 9)}`);
   const webRTCStreamRef = useRef<NativeWebRTCStreamRef>(null);
+
+  useEffect(() => {
+    fetch(`${API_BASE_URL}/api/turn`)
+      .then((res) => res.json())
+      .then((data) => {
+        if (Array.isArray(data?.iceServers) && data.iceServers.length > 0) {
+          setIceServers(data.iceServers);
+        }
+      })
+      .catch(() => {});
+  }, []);
 
   // Radar Animation values
   const pulseAnim1 = useRef(new Animated.Value(0)).current;
@@ -268,6 +281,10 @@ export default function App() {
   };
 
   const handleAddTime = () => {
+    if (incomingTimeRequest) {
+      handleAcceptExtension();
+      return;
+    }
     if (hasRequestedTime) return;
     Vibration.vibrate([0, 35, 50, 35]);
     setHasRequestedTime(true);
@@ -499,12 +516,20 @@ export default function App() {
 
             <TouchableOpacity
               onPress={handleAddTime}
-              style={[styles.extendButton, hasRequestedTime && styles.extendButtonDisabled]}
+              style={[
+                styles.extendButton,
+                incomingTimeRequest && { backgroundColor: '#10b981' },
+                hasRequestedTime && styles.extendButtonDisabled,
+              ]}
               activeOpacity={0.8}
               disabled={hasRequestedTime}
             >
               <Text style={styles.extendButtonText}>
-                {hasRequestedTime ? 'Requested...' : '+30s (10 Tokens)'}
+                {incomingTimeRequest
+                  ? 'Accept (+30s)'
+                  : hasRequestedTime
+                  ? 'Requested...'
+                  : '+30s (10 Tokens)'}
               </Text>
             </TouchableOpacity>
           </View>
@@ -546,6 +571,7 @@ export default function App() {
                 role={matchData.role}
                 mode={matchData.mode || talkMode}
                 partnerName={matchData.partnerMeta?.displayName || 'Stranger'}
+                iceServers={iceServers}
                 onSendSignal={(type, data) => {
                   nativeSignaling.sendSignal(matchData.roomId, type, data);
                 }}

@@ -5,6 +5,7 @@ import { useEffect, useState } from 'react';
 import { AblyProvider, useCallSignaling } from '@/app/lib/ably';
 import CreatorClient from './CreatorClient';
 import { IncomingCallRing } from '@/app/components/IncomingCallRing';
+import { MoveMeConfig, MoveMeSupporter } from '@/app/lib/moveme';
 
 interface CreatorWrapperProps {
   username: string;
@@ -17,6 +18,7 @@ interface CreatorWrapperProps {
   audioRate?: number;
   profileImage?: string;
   coverImage?: string;
+  introVideo?: string;
   fundraiser?: any;
   isLive?: boolean;
   isAcceptingCalls?: boolean;
@@ -30,6 +32,8 @@ interface CreatorWrapperProps {
   bio?: string;
   subscriptionPrice?: number;
   subscriptionBenefits?: string[];
+  moveMe?: MoveMeConfig | null;
+  moveMeSupporters?: MoveMeSupporter[];
 }
 
 function CreatorWithSignaling(props: CreatorWrapperProps & { clientId: string }) {

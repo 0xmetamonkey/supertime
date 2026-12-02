@@ -8,23 +8,26 @@ import {
   Video as VideoIcon,
   VideoOff,
   FastForward,
+  SkipBack,
+  Lock,
   Clock,
-  Sparkles,
   SwitchCamera,
   X,
-  ShieldAlert,
   Loader2,
-  Heart,
-  Flame,
-  Laugh,
-  ThumbsUp,
   Volume2,
   Phone,
   Coins,
   CreditCard,
+  Plus,
+  Check,
+  ChevronDown,
+  MessageCircle,
+  Send,
+  Infinity as InfinityIcon,
 } from 'lucide-react';
 import Link from 'next/link';
 import AudioMeter from './AudioMeter';
+import UpgradeModal from '@/app/components/UpgradeModal';
 import { useWebRTC } from '@/app/hooks/useWebRTC';
 import { useRouletteSocket, MatchedEvent, SignalEvent, PartnerMeta } from '@/app/hooks/useRouletteSocket';
 import { playTimeRequestSound, playTimeExtendedSound, playRouteSwitchSound } from '@/app/utils/soundEffects';
@@ -36,6 +39,7 @@ interface RouletteStageProps {
   initialMode?: 'video' | 'audio';
   initialUserMeta?: {
     isCreator?: boolean;
+    isPro?: boolean;
     username?: string;
     creatorEmail?: string;
     videoRate?: number;
@@ -44,6 +48,61 @@ interface RouletteStageProps {
 }
 
 const DEFAULT_DURATION = 30; // 30 seconds default countdown
+
+const TIME_EXTENSION_TIERS = [
+  { seconds: 30, label: '+30s' },
+  { seconds: 60, label: '+1m' },
+  { seconds: 120, label: '+2m' },
+  { seconds: 300, label: '+5m' },
+  { seconds: 900, label: '+15m' },
+  { seconds: 1800, label: '+30m' },
+] as const;
+
+const ACTIVITY_PRESETS = [
+  'Prompting',
+  'Streaming',
+  'Sitting',
+  'Laying',
+  'Crying',
+  'Frying',
+  'Smoking',
+  'Joking',
+  'Singing',
+  'Talking',
+  'Designing',
+  'Building',
+  'Sleeping',
+  'Eating',
+  'Creating',
+  'Procreating',
+  'Walking',
+  'Traveling',
+  'Flying',
+  'Saving',
+  'Gardening',
+  'Playing',
+  'Slaying',
+] as const;
+
+interface ChatMessage {
+  id: string;
+  sender: 'me' | 'partner';
+  text: string;
+  ts: number;
+}
+
+function formatExtensionLabel(seconds: number, unlimited?: boolean): string {
+  if (unlimited || seconds < 0) return 'Open (∞)';
+  if (seconds >= 60 && seconds % 60 === 0) {
+    return `+${seconds / 60}m`;
+  }
+  if (seconds > 60) {
+    const mins = Math.floor(seconds / 60);
+    const rem = seconds % 60;
+    return `+${mins}m ${rem}s`;
+  }
+  return `+${seconds}s`;
+}
 
 const SEARCHING_QUOTES = [
   { text: "A stranger is just a friend you haven't met yet.", author: "W.B. Yeats" },
@@ -95,16 +154,122 @@ export default function RouletteStage({
   const isSkippingRef = useRef<boolean>(false);
 
   // Wallet & Monetization States
-  const [walletBalance, setWalletBalance] = useState<number>(0);
+  const [walletBalance, setWalletBalance] = useState<number>(100);
   const [isProcessingPayment, setIsProcessingPayment] = useState<boolean>(false);
   const [lowBalanceAlert, setLowBalanceAlert] = useState<boolean>(false);
   const [extensionMessage, setExtensionMessage] = useState<string>('+30s Added!');
 
   // Timer & Extension States
   const [timeLeft, setTimeLeft] = useState<number>(defaultTimerDuration);
+  const [isUntimed, setIsUntimed] = useState<boolean>(false);
   const [hasRequestedTime, setHasRequestedTime] = useState<boolean>(false);
   const [peerRequestedTime, setPeerRequestedTime] = useState<boolean>(false);
+  const [peerRequestMeta, setPeerRequestMeta] = useState<{ cost: number; seconds: number; unlimited?: boolean } | null>(null);
   const [showExtensionAlert, setShowExtensionAlert] = useState<boolean>(false);
+  const [showDurationMenu, setShowDurationMenu] = useState<boolean>(false);
+  const [customMinutes, setCustomMinutes] = useState<string>('10');
+  const [showPrice, setShowPrice] = useState<boolean>(() => {
+    if (typeof window === 'undefined') return false;
+    try {
+      return localStorage.getItem('supertime_show_price') === 'true';
+    } catch {
+      return false;
+    }
+  });
+  const [autoAcceptTime, setAutoAcceptTime] = useState<boolean>(() => {
+    if (typeof window === 'undefined') return false;
+    try {
+      return localStorage.getItem('supertime_auto_accept_extensions') === 'true';
+    } catch {
+      return false;
+    }
+  });
+  const longPressTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const didLongPressRef = useRef<boolean>(false);
+  const durationMenuRef = useRef<HTMLDivElement | null>(null);
+  const autoAcceptRef = useRef<boolean>(autoAcceptTime);
+  autoAcceptRef.current = autoAcceptTime;
+
+  // Present "-ing" Activity Status States (including user-saved custom statuses)
+  const [activity, setActivity] = useState<string>(() => {
+    if (typeof window === 'undefined') return 'Prompting';
+    try {
+      return localStorage.getItem('supertime_activity') || 'Prompting';
+    } catch {
+      return 'Prompting';
+    }
+  });
+  const [customActivities, setCustomActivities] = useState<string[]>(() => {
+    if (typeof window === 'undefined') return [];
+    try {
+      const raw = localStorage.getItem('supertime_custom_activities');
+      const parsed = raw ? JSON.parse(raw) : [];
+      return Array.isArray(parsed) ? parsed.filter((x) => typeof x === 'string') : [];
+    } catch {
+      return [];
+    }
+  });
+  const [partnerActivity, setPartnerActivity] = useState<string | null>(null);
+  const [showActivityMenu, setShowActivityMenu] = useState<boolean>(false);
+  const [customActivityDraft, setCustomActivityDraft] = useState<string>('');
+  const activityMenuRef = useRef<HTMLDivElement | null>(null);
+
+  // Back / Rewind Participant & Upgrade Gate States
+  const previousPartnerRef = useRef<{ peerId: string; displayName: string } | null>(null);
+  const [showBackUpgradeModal, setShowBackUpgradeModal] = useState<boolean>(false);
+  const [isUpgradeCheckoutOpen, setIsUpgradeCheckoutOpen] = useState<boolean>(false);
+
+  // Live In-Call Chat States
+  const [isChatOpen, setIsChatOpen] = useState<boolean>(false);
+  const [chatMessages, setChatMessages] = useState<ChatMessage[]>([]);
+  const [chatDraft, setChatDraft] = useState<string>('');
+  const [unreadChatCount, setUnreadChatCount] = useState<number>(0);
+  const isChatOpenRef = useRef<boolean>(isChatOpen);
+  isChatOpenRef.current = isChatOpen;
+  const chatListEndRef = useRef<HTMLDivElement | null>(null);
+
+  const toggleAutoAccept = useCallback(() => {
+    setAutoAcceptTime((prev) => {
+      const next = !prev;
+      try {
+        localStorage.setItem('supertime_auto_accept_extensions', String(next));
+      } catch {}
+      return next;
+    });
+  }, []);
+
+  const toggleShowPrice = useCallback(() => {
+    setShowPrice((prev) => {
+      const next = !prev;
+      try {
+        localStorage.setItem('supertime_show_price', String(next));
+      } catch {}
+      return next;
+    });
+  }, []);
+
+  useEffect(() => {
+    if (!showDurationMenu && !showActivityMenu) return;
+    const handleOutside = (e: PointerEvent) => {
+      if (showDurationMenu && durationMenuRef.current && !durationMenuRef.current.contains(e.target as Node)) {
+        setShowDurationMenu(false);
+      }
+      if (showActivityMenu && activityMenuRef.current && !activityMenuRef.current.contains(e.target as Node)) {
+        setShowActivityMenu(false);
+      }
+    };
+    window.addEventListener('pointerdown', handleOutside);
+    return () => {
+      window.removeEventListener('pointerdown', handleOutside);
+    };
+  }, [showDurationMenu, showActivityMenu]);
+
+  useEffect(() => {
+    if (isChatOpen) {
+      setUnreadChatCount(0);
+      chatListEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+    }
+  }, [isChatOpen, chatMessages.length]);
 
   // Floating Reactions
   const [floatingEmojis, setFloatingEmojis] = useState<Array<{ id: number; emoji: string; x: number }>>([]);
@@ -114,6 +279,7 @@ export default function RouletteStage({
   const remoteVideoRef = useRef<HTMLVideoElement | null>(null);
   const remoteAudioRef = useRef<HTMLAudioElement | null>(null);
   const [isAudioLocked, setIsAudioLocked] = useState<boolean>(false);
+  const [isRemoteVideoPlaying, setIsRemoteVideoPlaying] = useState<boolean>(false);
 
   // Audio Output Routing (Speaker vs Earpiece)
   const [audioOutputRoute, setAudioOutputRoute] = useState<'speaker' | 'earpiece'>('speaker');
@@ -234,6 +400,8 @@ export default function RouletteStage({
     requestTimeExtension: socketRequestTimeExtension,
     acceptTimeExtension: socketAcceptTimeExtension,
     sendReaction: socketSendReaction,
+    sendChatMessage: socketSendChatMessage,
+    updateActivity: socketUpdateActivity,
     onlineCount,
   } = useRouletteSocket({
     peerId,
@@ -250,6 +418,7 @@ export default function RouletteStage({
       setRoomId(match.roomId);
       setPartnerId(match.partnerId);
       setPartnerMeta(match.partnerMeta || null);
+      setPartnerActivity(match.partnerMeta?.activity || null);
       setRole(match.role);
       if (match.mode) {
         setCallMode(match.mode);
@@ -257,8 +426,14 @@ export default function RouletteStage({
       setSessionState('connecting');
       setStatusMessage(match.mode === 'audio' ? 'Matched! Connecting live audio...' : 'Matched! Connecting live video...');
       setTimeLeft(defaultTimerDuration);
+      setIsUntimed(false);
       setHasRequestedTime(false);
       setPeerRequestedTime(false);
+      setPeerRequestMeta(null);
+      setShowDurationMenu(false);
+      setIsRemoteVideoPlaying(false);
+      setChatMessages([]);
+      setUnreadChatCount(0);
 
       if (match.role === 'initiator') {
         setTimeout(async () => {
@@ -307,37 +482,92 @@ export default function RouletteStage({
     },
     onPeerRequestedTime: (payload) => {
       console.log('[Roulette Stage] Peer requested time:', payload);
+      const unlimited = Boolean(payload.unlimited || payload.seconds === -1);
+      const reqSeconds = unlimited ? -1 : payload.seconds || 30;
+      const reqCost = payload.cost || 0;
+
+      if (autoAcceptRef.current && roomIdRef.current) {
+        setTimeout(() => {
+          if (roomIdRef.current) {
+            socketAcceptTimeExtension(roomIdRef.current, reqCost, reqSeconds, unlimited);
+          }
+        }, 120);
+        return;
+      }
+
+      setPeerRequestMeta({ cost: reqCost, seconds: reqSeconds, unlimited });
       setPeerRequestedTime(true);
       playTimeRequestSound();
     },
     onTimeExtended: (payload) => {
+      const unlimited = Boolean(payload.unlimited || payload.addedSeconds === -1);
       const added = payload.addedSeconds || 30;
       const cost = payload.cost || 0;
-      setTimeLeft((prev) => prev + added);
+      const label = formatExtensionLabel(added, unlimited);
+
+      if (unlimited) {
+        setIsUntimed(true);
+      } else {
+        setIsUntimed(false);
+        setTimeLeft((prev) => prev + added);
+      }
 
       if (cost > 0) {
-        if (partnerMetaRef.current?.isCreator) {
-          // We paid the artist
-          setExtensionMessage(`-${cost} Tokens · +${added}s Added! ⏳`);
-          setWalletBalance((prev) => Math.max(0, prev - cost));
-        } else {
-          // We earned as the artist
+        if (payload.isPayer) {
+          // Settle payment from the requester's wallet cleanly once extension is accepted
+          fetch('/api/roulette/extend', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              creatorEmail: partnerMetaRef.current?.creatorEmail,
+              creatorUsername: partnerMetaRef.current?.username,
+              amount: cost,
+            }),
+          })
+            .then((r) => r.json())
+            .then((data) => {
+              if (data?.success && typeof data.newBalance === 'number') {
+                setWalletBalance(data.newBalance);
+              } else {
+                setWalletBalance((prev) => Math.max(0, prev - cost));
+              }
+            })
+            .catch(() => {
+              setWalletBalance((prev) => Math.max(0, prev - cost));
+            });
+          setExtensionMessage(`${label} added · -${cost} tokens`);
+        } else if (initialUserMeta?.isCreator) {
           const earned = Math.floor(cost * 0.8);
-          setExtensionMessage(`-${cost} Tokens · +${added}s Added! ⏳`);
           setWalletBalance((prev) => prev + earned);
+          setExtensionMessage(`${label} added · +${earned} tokens earned`);
+        } else {
+          setExtensionMessage(unlimited ? 'Open mode (∞) enabled' : `${label} added`);
         }
       } else {
-        setExtensionMessage(`+${added}s Added! ✨`);
+        setExtensionMessage(unlimited ? 'Open mode (∞) enabled' : `${label} added`);
       }
 
       setShowExtensionAlert(true);
       setHasRequestedTime(false);
       setPeerRequestedTime(false);
+      setPeerRequestMeta(null);
       playTimeExtendedSound();
       setTimeout(() => setShowExtensionAlert(false), 2500);
     },
     onReaction: (payload) => {
       triggerFloatingEmoji(payload.emoji || '🔥');
+    },
+    onChatMessage: (payload) => {
+      setChatMessages((prev) => [
+        ...prev.slice(-49),
+        { id: payload.id, sender: 'partner', text: payload.text, ts: payload.ts || Date.now() },
+      ]);
+      if (!isChatOpenRef.current) {
+        setUnreadChatCount((c) => c + 1);
+      }
+    },
+    onPartnerActivity: (payload) => {
+      setPartnerActivity(payload.activity || null);
     },
     onQueued: () => {
       setSessionState('searching');
@@ -345,10 +575,11 @@ export default function RouletteStage({
     },
   });
 
-  // Cost calculation for 30 seconds: creator rate or base 10 tokens
-  const currentCost = partnerMeta?.isCreator && (partnerMeta.videoRate || 0) > 0
-    ? Math.ceil(partnerMeta.videoRate / 2)
-    : 10;
+  // Hide prices by default; only charge/display if partner is a creator who opted in to showPrice
+  const isPriceVisible = Boolean(
+    partnerMeta?.isCreator && partnerMeta?.showPrice && (partnerMeta?.videoRate || 0) > 0
+  );
+  const currentCost = isPriceVisible ? Math.ceil((partnerMeta?.videoRate || 0) / 2) : 0;
 
   // Initialize WebRTC Hook
   const {
@@ -390,7 +621,7 @@ export default function RouletteStage({
       if (state === 'connected') {
         setSessionState('connected');
         setStatusMessage('Connected!');
-      } else if (state === 'failed' || state === 'disconnected') {
+      } else if (state === 'failed') {
         setStatusMessage('Connection lost. Finding next peer...');
         triggerSkip(false);
       }
@@ -427,9 +658,16 @@ export default function RouletteStage({
 
     if (remoteStream) {
       console.log('[Roulette Stage] Attaching remoteStream tracks:', remoteStream.getTracks().map((t) => `${t.kind}:${t.enabled}:${t.readyState}`));
-      
+
       if (video) {
-        if (video.srcObject !== remoteStream) {
+        const currentSrc = video.srcObject as MediaStream | null;
+        const currentTracks = currentSrc ? currentSrc.getTracks() : [];
+        const newTracks = remoteStream.getTracks();
+        const isSameTracks =
+          currentTracks.length === newTracks.length &&
+          currentTracks.every((t) => newTracks.some((nt) => nt.id === t.id));
+
+        if (!currentSrc || !isSameTracks) {
           video.srcObject = remoteStream;
         }
         // Video element MUST be muted so browser Autoplay Policy NEVER pauses video frame decoding!
@@ -438,27 +676,46 @@ export default function RouletteStage({
         video.setAttribute('playsinline', 'true');
         video.setAttribute('webkit-playsinline', 'true');
 
+        const markPlayingIfReady = () => {
+          if (video.videoWidth > 0 || video.readyState >= 3) {
+            setIsRemoteVideoPlaying(true);
+          }
+        };
+
         // Immediate play call - do not stall on metadata
         const playPromise = video.play();
         if (playPromise !== undefined) {
-          playPromise.catch((err) => {
-            console.warn('[WebRTC] Remote video initial play error:', err);
-          });
+          playPromise
+            .then(markPlayingIfReady)
+            .catch((err) => {
+              console.warn('[WebRTC] Remote video initial play deferred:', err);
+            });
         }
 
         const handleLoaded = () => {
-          video.play().catch(() => {});
+          video.play().then(markPlayingIfReady).catch(() => {});
+        };
+        const handlePlaying = () => {
+          setIsRemoteVideoPlaying(true);
         };
         video.addEventListener('loadedmetadata', handleLoaded, { once: true });
         video.addEventListener('canplay', handleLoaded, { once: true });
+        video.addEventListener('playing', handlePlaying, { once: true });
       }
 
       if (audio) {
-        if (audio.srcObject !== remoteStream) {
+        const currentAudioSrc = audio.srcObject as MediaStream | null;
+        const currentAudioTracks = currentAudioSrc ? currentAudioSrc.getAudioTracks() : [];
+        const newAudioTracks = remoteStream.getAudioTracks();
+        const isSameAudioTracks =
+          currentAudioTracks.length === newAudioTracks.length &&
+          currentAudioTracks.every((t) => newAudioTracks.some((nt) => nt.id === t.id));
+
+        if (!currentAudioSrc || !isSameAudioTracks) {
           audio.srcObject = remoteStream;
         }
         audio.muted = false; // Audio element plays remote sound
-        audio.volume = 1.0;
+        audio.volume = audioOutputRoute === 'earpiece' ? 0.45 : 1.0;
         audio.setAttribute('playsinline', 'true');
         audio.setAttribute('webkit-playsinline', 'true');
         const audioPromise = audio.play();
@@ -476,10 +733,14 @@ export default function RouletteStage({
 
       setSessionState('connected');
       setStatusMessage('Connected!');
+    } else {
+      setIsRemoteVideoPlaying(false);
+      if (video) video.srcObject = null;
+      if (audio) audio.srcObject = null;
     }
   }, [remoteStream]);
 
-  // Global document interaction listener to unlock audio seamlessly on any user touch/click
+  // Global document interaction listener to unlock audio seamlessly on any user tap/click
   useEffect(() => {
     const handleDocumentInteraction = () => {
       if (remoteAudioRef.current && isAudioLocked) {
@@ -490,10 +751,12 @@ export default function RouletteStage({
       }
     };
     window.addEventListener('click', handleDocumentInteraction, { passive: true });
-    window.addEventListener('touchstart', handleDocumentInteraction, { passive: true });
+    window.addEventListener('touchend', handleDocumentInteraction, { passive: true });
+    window.addEventListener('pointerup', handleDocumentInteraction, { passive: true });
     return () => {
       window.removeEventListener('click', handleDocumentInteraction);
-      window.removeEventListener('touchstart', handleDocumentInteraction);
+      window.removeEventListener('touchend', handleDocumentInteraction);
+      window.removeEventListener('pointerup', handleDocumentInteraction);
     };
   }, [isAudioLocked]);
 
@@ -501,9 +764,15 @@ export default function RouletteStage({
   const unlockAudio = useCallback(() => {
     if (remoteAudioRef.current) {
       remoteAudioRef.current.muted = false;
-      remoteAudioRef.current.play().catch(() => {});
+      remoteAudioRef.current
+        .play()
+        .then(() => {
+          setIsAudioLocked(false);
+        })
+        .catch(() => {
+          setIsAudioLocked(true);
+        });
     }
-    setIsAudioLocked(false);
   }, []);
 
   // Step 1: Initialize local media (camera+mic or mic-only) on mount
@@ -531,11 +800,24 @@ export default function RouletteStage({
     };
   }, [initLocalStream, initialLocalStream, facingMode, callMode]);
 
+  const activityRef = useRef<string>(activity);
+  activityRef.current = activity;
+  const showPriceRef = useRef<boolean>(showPrice);
+  showPriceRef.current = showPrice;
+
   // Step 2: Trigger search once media is ready and Socket is connected
   useEffect(() => {
     if (sessionState === 'searching' && isSocketConnected && !roomId && localStream) {
       console.log(`[Roulette Stage] ${callMode === 'audio' ? 'Mic' : 'Camera'} & Socket ready. Joining matchmaking queue (mode: ${callMode})...`);
-      socketJoinQueue(recentPeersRef.current, initialUserMeta, callMode);
+      socketJoinQueue(
+        recentPeersRef.current,
+        {
+          ...initialUserMeta,
+          showPrice: showPriceRef.current,
+          activity: activityRef.current,
+        },
+        callMode
+      );
     }
   }, [sessionState, isSocketConnected, roomId, localStream, socketJoinQueue, initialUserMeta, callMode]);
 
@@ -567,36 +849,118 @@ export default function RouletteStage({
 
     let updatedRecents = recentPeersRef.current;
     if (currentPartner) {
+      previousPartnerRef.current = {
+        peerId: currentPartner,
+        displayName: partnerMetaRef.current?.isCreator
+          ? partnerMetaRef.current.displayName || partnerMetaRef.current.username
+          : 'Stranger',
+      };
       updatedRecents = [currentPartner, ...recentPeersRef.current.filter((p) => p !== currentPartner).slice(0, 4)];
       setRecentPeers(updatedRecents);
       recentPeersRef.current = updatedRecents;
     }
 
+    roomIdRef.current = null;
+    partnerIdRef.current = null;
     setRoomId(null);
     setPartnerId(null);
     setPartnerMeta(null);
+    setPartnerActivity(null);
     setRole(null);
     setTimeLeft(defaultTimerDuration);
+    setIsUntimed(false);
     setHasRequestedTime(false);
     setPeerRequestedTime(false);
+    setPeerRequestMeta(null);
+    setShowDurationMenu(false);
+    setIsRemoteVideoPlaying(false);
     setShowPartnerDossier(false);
+    setChatMessages([]);
+    setUnreadChatCount(0);
     setSessionState('searching');
     setStatusMessage(callMode === 'audio' ? 'Searching for an audio conversation...' : 'Searching for someone to talk to...');
 
     setTimeout(() => {
-      socketJoinQueue(updatedRecents, initialUserMeta, callMode);
+      socketJoinQueue(
+        updatedRecents,
+        {
+          ...initialUserMeta,
+          showPrice: showPriceRef.current,
+          activity: activityRef.current,
+        },
+        callMode
+      );
     }, 300);
   }, [socketSkip, cleanupPeerConnection, defaultTimerDuration, socketJoinQueue, initialUserMeta, callMode]);
 
-  // Session Countdown Timer (Monkey.app 30-sec ticking timer)
-  // ONLY counts down when both peers are connected and remote media stream is active
-  useEffect(() => {
-    // Media is truly active when remote stream has at least one live track
-    const hasLiveAudio = remoteStream?.getAudioTracks().some((t) => t.readyState === 'live');
-    const hasLiveVideo = remoteStream?.getVideoTracks().some((t) => t.readyState === 'live');
-    const isMediaActive = callMode === 'audio' ? hasLiveAudio : (hasLiveVideo || hasLiveAudio);
+  // Back / Rewind to Previous Participant (Pro / Upgraded Feature)
+  const triggerBack = useCallback(() => {
+    if (!initialUserMeta?.isPro) {
+      setShowBackUpgradeModal(true);
+      return;
+    }
 
-    if (sessionState !== 'connected' || !remoteStream || !isMediaActive) return;
+    const prevPartner = previousPartnerRef.current;
+    if (!prevPartner) {
+      setExtensionMessage('No previous participant yet');
+      setShowExtensionAlert(true);
+      setTimeout(() => setShowExtensionAlert(false), 2000);
+      return;
+    }
+
+    if (isSkippingRef.current) return;
+    isSkippingRef.current = true;
+    setTimeout(() => {
+      isSkippingRef.current = false;
+    }, 800);
+
+    const currentRoom = roomIdRef.current;
+    if (currentRoom) {
+      socketSkip(currentRoom);
+    }
+    cleanupPeerConnection();
+
+    roomIdRef.current = null;
+    partnerIdRef.current = null;
+    setRoomId(null);
+    setPartnerId(null);
+    setPartnerMeta(null);
+    setPartnerActivity(null);
+    setRole(null);
+    setTimeLeft(defaultTimerDuration);
+    setIsUntimed(false);
+    setHasRequestedTime(false);
+    setPeerRequestedTime(false);
+    setPeerRequestMeta(null);
+    setShowDurationMenu(false);
+    setIsRemoteVideoPlaying(false);
+    setChatMessages([]);
+    setUnreadChatCount(0);
+    setSessionState('searching');
+    setStatusMessage(`Going back to ${prevPartner.displayName}...`);
+
+    const filteredRecents = recentPeersRef.current.filter((p) => p !== prevPartner.peerId);
+    setTimeout(() => {
+      socketJoinQueue(
+        filteredRecents,
+        {
+          ...initialUserMeta,
+          showPrice: showPriceRef.current,
+          activity: activityRef.current,
+        },
+        callMode,
+        prevPartner.peerId
+      );
+    }, 300);
+  }, [initialUserMeta, socketSkip, cleanupPeerConnection, defaultTimerDuration, socketJoinQueue, callMode]);
+
+  // Session Countdown Timer (Monkey.app 30-sec ticking timer; paused in Open ∞ mode)
+  // ONLY counts down when both peers are connected and remote media is actively rendering
+  useEffect(() => {
+    const hasLiveAudio = remoteStream?.getAudioTracks().some((t) => t.readyState === 'live');
+    const isMediaActive = callMode === 'audio' ? hasLiveAudio : isRemoteVideoPlaying;
+
+    if (sessionState !== 'connected' || !remoteStream || !isMediaActive || isUntimed) return;
 
     const timer = setInterval(() => {
       setTimeLeft((prev) => {
@@ -610,67 +974,221 @@ export default function RouletteStage({
     }, 1000);
 
     return () => clearInterval(timer);
-  }, [sessionState, remoteStream, callMode, triggerSkip]);
+  }, [sessionState, remoteStream, callMode, isRemoteVideoPlaying, isUntimed, triggerSkip]);
 
-  // Single Press +Time Handler (Artist Discretion & Economics)
-  const handleAddTimePress = async () => {
-    if (!roomId || hasRequestedTime || isProcessingPayment) return;
+  const [lowBalanceRequiredCost, setLowBalanceRequiredCost] = useState<number>(10);
+
+  const getCostForDuration = useCallback(
+    (seconds: number) => {
+      if (!isPriceVisible || seconds <= 0) return 0;
+      return Math.max(1, Math.round(currentCost * (seconds / 30)));
+    },
+    [isPriceVisible, currentCost]
+  );
+
+  // Accept incoming peer time-extension request (no charge to acceptor)
+  const handleAcceptExtension = useCallback(() => {
+    if (!roomId || !peerRequestedTime || isProcessingPayment) return;
     unlockAudio();
+    const unlimited = Boolean(peerRequestMeta?.unlimited || peerRequestMeta?.seconds === -1);
+    const reqSeconds = unlimited ? -1 : peerRequestMeta?.seconds || 30;
+    const reqCost = peerRequestMeta?.cost ?? 0;
+    socketAcceptTimeExtension(roomId, reqCost, reqSeconds, unlimited);
+    setPeerRequestedTime(false);
+    setPeerRequestMeta(null);
+  }, [roomId, peerRequestedTime, isProcessingPayment, unlockAudio, peerRequestMeta, socketAcceptTimeExtension]);
 
-    // Case 1: Partner is a paid artist and caller hasn't enough credits
-    if (currentCost > 0 && !peerRequestedTime) {
-      if (walletBalance < currentCost) {
+  // Initiate a +Time request for 30s (tap), multi-duration (1m..30m/custom), or Open (∞)
+  const handleRequestExtension = useCallback(
+    (seconds = 30, unlimited = false) => {
+      setShowDurationMenu(false);
+      if (!roomId) {
+        setExtensionMessage('Available once matched');
+        setShowExtensionAlert(true);
+        setTimeout(() => setShowExtensionAlert(false), 2000);
+        return;
+      }
+      if (hasRequestedTime || isProcessingPayment) return;
+      unlockAudio();
+
+      if (peerRequestedTime) {
+        handleAcceptExtension();
+        return;
+      }
+
+      const tierCost = unlimited ? 0 : getCostForDuration(seconds);
+      if (tierCost > 0 && walletBalance < tierCost) {
+        setLowBalanceRequiredCost(tierCost);
         setLowBalanceAlert(true);
         setTimeout(() => setLowBalanceAlert(false), 4000);
         return;
       }
+
+      setHasRequestedTime(true);
+      socketRequestTimeExtension(roomId, tierCost, unlimited ? -1 : seconds, unlimited);
+    },
+    [
+      roomId,
+      hasRequestedTime,
+      isProcessingPayment,
+      unlockAudio,
+      peerRequestedTime,
+      handleAcceptExtension,
+      getCostForDuration,
+      walletBalance,
+      socketRequestTimeExtension,
+    ]
+  );
+
+  const handleSelectActivity = useCallback(
+    (nextActivity: string, saveAsCustom = false) => {
+      const cleaned = nextActivity.trim().slice(0, 28);
+      if (!cleaned) return;
+      setActivity(cleaned);
+      setShowActivityMenu(false);
+      setCustomActivityDraft('');
+      try {
+        localStorage.setItem('supertime_activity', cleaned);
+      } catch {}
+
+      if (saveAsCustom) {
+        const isPreset = ACTIVITY_PRESETS.some((p) => p.toLowerCase() === cleaned.toLowerCase());
+        if (!isPreset) {
+          setCustomActivities((prev) => {
+            const next = [cleaned, ...prev.filter((item) => item.toLowerCase() !== cleaned.toLowerCase())].slice(0, 16);
+            try {
+              localStorage.setItem('supertime_custom_activities', JSON.stringify(next));
+            } catch {}
+            return next;
+          });
+        }
+      }
+
+      if (roomIdRef.current) {
+        socketUpdateActivity(cleaned, roomIdRef.current);
+      }
+    },
+    [socketUpdateActivity]
+  );
+
+  const handleRemoveCustomActivity = useCallback((target: string) => {
+    setCustomActivities((prev) => {
+      const next = prev.filter((item) => item.toLowerCase() !== target.toLowerCase());
+      try {
+        localStorage.setItem('supertime_custom_activities', JSON.stringify(next));
+      } catch {}
+      return next;
+    });
+  }, []);
+
+  const handleSendChat = useCallback(
+    (e?: React.FormEvent) => {
+      if (e) e.preventDefault();
+      const text = chatDraft.trim();
+      if (!text || !roomIdRef.current) return;
+      const msgId = `msg-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+      setChatMessages((prev) => [
+        ...prev.slice(-49),
+        { id: msgId, sender: 'me', text, ts: Date.now() },
+      ]);
+      setChatDraft('');
+      socketSendChatMessage(text, roomIdRef.current, msgId);
+    },
+    [chatDraft, socketSendChatMessage]
+  );
+
+  // Desktop / TV keyboard shortcuts (Escape to close overlays or exit; ← / → for Back / Next)
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        if (isUpgradeCheckoutOpen) {
+          setIsUpgradeCheckoutOpen(false);
+        } else if (showBackUpgradeModal) {
+          setShowBackUpgradeModal(false);
+        } else if (lowBalanceAlert) {
+          setLowBalanceAlert(false);
+        } else if (showDurationMenu || showActivityMenu || isChatOpen) {
+          setShowDurationMenu(false);
+          setShowActivityMenu(false);
+          setIsChatOpen(false);
+        } else if (onClose) {
+          onClose();
+        }
+        return;
+      }
+
+      const target = e.target as HTMLElement | null;
+      if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable)) {
+        return;
+      }
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
+      const key = e.key.toLowerCase();
+      if (key === 'm') {
+        toggleAudio();
+      } else if (key === 'c') {
+        setIsChatOpen((prev) => !prev);
+      } else if (key === 't') {
+        if (peerRequestedTime) {
+          handleAcceptExtension();
+        } else {
+          handleRequestExtension(30);
+        }
+      } else if (e.key === 'ArrowLeft') {
+        e.preventDefault();
+        triggerBack();
+      } else if (key === 'n' || e.key === 'ArrowRight') {
+        e.preventDefault();
+        triggerSkip(false);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [
+    isUpgradeCheckoutOpen,
+    showBackUpgradeModal,
+    lowBalanceAlert,
+    showDurationMenu,
+    showActivityMenu,
+    isChatOpen,
+    onClose,
+    toggleAudio,
+    peerRequestedTime,
+    handleAcceptExtension,
+    handleRequestExtension,
+    triggerBack,
+    triggerSkip,
+  ]);
+
+  // Long-press pointer gestures (~380ms hold opens duration picker; quick tap adds +30s)
+  const cancelLongPress = useCallback(() => {
+    if (longPressTimerRef.current) {
+      clearTimeout(longPressTimerRef.current);
+      longPressTimerRef.current = null;
     }
+  }, []);
 
-    setHasRequestedTime(true);
+  const handleTimeButtonPointerDown = useCallback(() => {
+    if (hasRequestedTime || isProcessingPayment || peerRequestedTime) return;
+    didLongPressRef.current = false;
+    cancelLongPress();
+    longPressTimerRef.current = setTimeout(() => {
+      didLongPressRef.current = true;
+      setShowDurationMenu(true);
+    }, 380);
+  }, [hasRequestedTime, isProcessingPayment, peerRequestedTime, cancelLongPress]);
 
-    // Check if caller has sufficient token balance
-    if (walletBalance < currentCost) {
-      setLowBalanceAlert(true);
-      setTimeout(() => setLowBalanceAlert(false), 4000);
+  const handleTimeButtonClick = useCallback(() => {
+    cancelLongPress();
+    if (didLongPressRef.current) {
+      didLongPressRef.current = false;
       return;
     }
-
-    setHasRequestedTime(true);
-
-    // If other person already requested: this press accepts and pays tokens
     if (peerRequestedTime) {
-      try {
-        setIsProcessingPayment(true);
-        fetch('/api/roulette/extend', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            creatorEmail: partnerMeta?.creatorEmail,
-            creatorUsername: partnerMeta?.username,
-            amount: currentCost || 10,
-          }),
-        })
-          .then((r) => r.json())
-          .then((data) => {
-            if (data?.success && typeof data.newBalance === 'number') {
-              setWalletBalance(data.newBalance);
-            }
-          })
-          .catch((err) => console.log('[Extend payment non-blocking]', err));
-
-        // Always accept and extend the session
-        socketAcceptTimeExtension(roomId, currentCost || 10, 30);
-      } catch (e) {
-        console.error('[Supertalks] Extension error:', e);
-        socketAcceptTimeExtension(roomId, currentCost || 10, 30);
-      } finally {
-        setIsProcessingPayment(false);
-      }
+      handleAcceptExtension();
     } else {
-      // First press: announce extension request with token pricing
-      socketRequestTimeExtension(roomId, currentCost || 10, 30);
+      handleRequestExtension(30);
     }
-  };
+  }, [cancelLongPress, peerRequestedTime, handleAcceptExtension, handleRequestExtension]);
 
   // Floating Emoji Reaction
   const sendReaction = (emoji: string) => {
@@ -698,45 +1216,233 @@ export default function RouletteStage({
 
   return (
     <div className="fixed inset-0 z-50 flex flex-col bg-neutral-950 text-white select-none overflow-hidden h-[100dvh]">
-      {/* Real-time Online Count Indicator */}
-      <div className="absolute top-4 left-4 z-40 hidden sm:flex items-center gap-2 px-3 py-1.5 rounded-full bg-black/60 border border-white/10 backdrop-blur-md text-xs text-neutral-300 pointer-events-none">
-        <span className="relative flex h-2 w-2">
-          <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75" />
-          <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-500" />
-        </span>
-        <span className="font-semibold text-white">{(onlineCount || 1420).toLocaleString()}</span>
-        <span className="text-neutral-400">online</span>
-      </div>
-
-      {/* Floating Close Button */}
-      {onClose && (
-        <button
-          onClick={onClose}
-          className="absolute top-4 right-4 z-50 p-2.5 rounded-full bg-black/60 hover:bg-black/80 text-white backdrop-blur-md border border-white/10 shadow-xl transition-all active:scale-95 cursor-pointer"
-          title="Exit Supertalks"
-        >
-          <X className="w-5 h-5" />
-        </button>
-      )}
-
-      {/* Floating Countdown Clock */}
-      {sessionState === 'connected' && (
-        <div className="absolute top-4 left-1/2 -translate-x-1/2 z-40 flex items-center">
-          <div className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-black/60 border border-white/10 shadow-xl backdrop-blur-md">
-            <Clock className={`w-3.5 h-3.5 ${timeLeft <= 10 ? 'text-rose-500 animate-pulse' : 'text-neutral-300'}`} />
-            <span
-              className={`font-mono text-sm font-black tracking-widest ${
-                timeLeft <= 10 ? 'text-rose-400 animate-pulse' : 'text-white'
-              }`}
-            >
-              {formatTimer(timeLeft)}
-            </span>
-          </div>
+      {/* Real-time Honest Online Count Indicator (shown only when real count > 0) */}
+      {onlineCount > 0 && (
+        <div className="absolute top-3 left-3 sm:top-4 sm:left-4 2xl:top-6 2xl:left-6 z-40 hidden sm:flex items-center gap-2 px-3 py-1.5 2xl:px-4 2xl:py-2 rounded-full bg-black/70 border border-white/10 backdrop-blur-md text-xs 2xl:text-sm text-neutral-300 pointer-events-none">
+          <span className="relative flex h-1.5 w-1.5 2xl:h-2 2xl:w-2">
+            <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-white opacity-60" />
+            <span className="relative inline-flex rounded-full h-1.5 w-1.5 2xl:h-2 2xl:w-2 bg-white" />
+          </span>
+          <span className="font-semibold text-white tabular-nums">{onlineCount.toLocaleString()}</span>
+          <span className="text-neutral-400">live</span>
         </div>
       )}
 
+      {/* Unified Top-Center Time Capsule: Live Clock + +Time Duration Selector */}
+      <div
+        ref={durationMenuRef}
+        className="absolute top-3 left-3 sm:top-4 sm:left-1/2 sm:-translate-x-1/2 2xl:top-6 z-50"
+      >
+        <div
+          className={`inline-flex items-center rounded-full border backdrop-blur-md shadow-xl transition-all ${
+            peerRequestedTime && !hasRequestedTime
+              ? 'bg-white text-black border-white shadow-lg animate-pulse'
+              : isUntimed
+              ? 'bg-black/80 text-white border-white/30'
+              : timeLeft <= 10
+              ? 'bg-black/80 text-white border-white/50'
+              : 'bg-black/75 text-neutral-200 border-white/15'
+          }`}
+        >
+          {/* Live Countdown / Open Status */}
+          <div className="flex items-center gap-1.5 pl-3 pr-2.5 sm:pl-3.5 sm:pr-3 py-1.5 2xl:pl-4 2xl:pr-3.5 2xl:py-2 pointer-events-none">
+            {isUntimed ? (
+              <InfinityIcon className={`w-3.5 h-3.5 2xl:w-4 2xl:h-4 ${peerRequestedTime && !hasRequestedTime ? 'text-black' : 'text-white'}`} />
+            ) : (
+              <Clock
+                className={`w-3.5 h-3.5 2xl:w-4 2xl:h-4 ${
+                  peerRequestedTime && !hasRequestedTime
+                    ? 'text-black'
+                    : timeLeft <= 10
+                    ? 'text-white animate-pulse'
+                    : 'text-neutral-400'
+                }`}
+              />
+            )}
+            <span
+              className={`font-mono text-xs sm:text-sm 2xl:text-base font-bold tracking-widest tabular-nums ${
+                peerRequestedTime && !hasRequestedTime ? 'text-black' : 'text-white'
+              }`}
+            >
+              {isUntimed ? 'Open' : formatTimer(timeLeft)}
+            </span>
+          </div>
+
+          {/* +Time Action Trigger */}
+          <button
+            type="button"
+            onPointerDown={handleTimeButtonPointerDown}
+            onPointerUp={cancelLongPress}
+            onPointerCancel={cancelLongPress}
+            onPointerLeave={cancelLongPress}
+            onClick={() => {
+              cancelLongPress();
+              if (didLongPressRef.current) {
+                didLongPressRef.current = false;
+                return;
+              }
+              if (peerRequestedTime) {
+                handleAcceptExtension();
+              } else if (isUntimed) {
+                setShowDurationMenu((prev) => !prev);
+              } else {
+                handleRequestExtension(30);
+              }
+            }}
+            onContextMenu={(e) => {
+              if (!peerRequestedTime && !hasRequestedTime) {
+                e.preventDefault();
+                setShowDurationMenu((prev) => !prev);
+              }
+            }}
+            disabled={hasRequestedTime || isProcessingPayment}
+            title={
+              peerRequestedTime
+                ? 'Accept extension request'
+                : isUntimed
+                ? 'Open talk — click to change or add a timer'
+                : 'Tap for +30s · Hold or click arrow for +1m to +30m, Custom, or Open (∞)'
+            }
+            className={`px-2.5 sm:px-3 py-1.5 2xl:px-3.5 2xl:py-2 border-l font-semibold text-xs 2xl:text-sm flex items-center gap-1 active:scale-95 select-none touch-none cursor-pointer disabled:cursor-default focus-visible:ring-2 focus-visible:ring-white focus-visible:outline-none ${
+              peerRequestedTime && !hasRequestedTime
+                ? 'border-black/15 text-black'
+                : 'border-white/15 text-neutral-200 hover:text-white'
+            } ${!(!peerRequestedTime && !hasRequestedTime) ? 'rounded-r-full pr-3' : ''}`}
+          >
+            {isProcessingPayment ? (
+              <Loader2 className="w-3.5 h-3.5 animate-spin" />
+            ) : peerRequestedTime && !hasRequestedTime ? (
+              <Check className="w-3.5 h-3.5" />
+            ) : !isUntimed ? (
+              <Plus className="w-3.5 h-3.5" />
+            ) : null}
+            <span className="tabular-nums">
+              {hasRequestedTime
+                ? 'Requested...'
+                : peerRequestedTime
+                ? `Accept ${formatExtensionLabel(peerRequestMeta?.seconds || 30, peerRequestMeta?.unlimited)}`
+                : isUntimed
+                ? 'Timer'
+                : isPriceVisible
+                ? `30s · ${currentCost}t`
+                : '30s'}
+            </span>
+          </button>
+
+          {!peerRequestedTime && !hasRequestedTime && (
+            <button
+              type="button"
+              aria-label="Choose duration"
+              onClick={() => setShowDurationMenu((prev) => !prev)}
+              className="pr-2.5 pl-1.5 py-1.5 2xl:py-2 border-l border-white/15 text-neutral-400 hover:text-white flex items-center cursor-pointer focus-visible:ring-2 focus-visible:ring-white focus-visible:outline-none rounded-r-full"
+            >
+              <ChevronDown className={`w-3.5 h-3.5 transition-transform ${showDurationMenu ? 'rotate-180' : ''}`} />
+            </button>
+          )}
+        </div>
+
+        {/* Multi-Duration Popover (Opens Downwards under Center Time Capsule) */}
+        <AnimatePresence>
+          {showDurationMenu && !peerRequestedTime && (
+            <motion.div
+              initial={{ opacity: 0, y: -8, scale: 0.96 }}
+              animate={{ opacity: 1, y: 0, scale: 1 }}
+              exit={{ opacity: 0, y: -8, scale: 0.96 }}
+              transition={{ duration: 0.14 }}
+              className="absolute top-full left-0 sm:left-1/2 sm:-translate-x-1/2 mt-2 w-56 2xl:w-64 p-2 rounded-2xl bg-neutral-950/95 border border-white/15 shadow-2xl backdrop-blur-xl z-50"
+            >
+              <div className="px-2.5 py-1 text-[10px] font-medium uppercase tracking-wider text-neutral-500">
+                Extend talk
+              </div>
+              <div className="grid grid-cols-2 gap-1 mt-1">
+                {TIME_EXTENSION_TIERS.map((tier) => {
+                  const tierCost = getCostForDuration(tier.seconds);
+                  const canAfford = tierCost === 0 || walletBalance >= tierCost;
+                  return (
+                    <button
+                      key={tier.seconds}
+                      type="button"
+                      onClick={() => handleRequestExtension(tier.seconds)}
+                      className={`flex items-center justify-between px-2.5 py-2 rounded-xl text-xs transition-colors cursor-pointer focus-visible:ring-2 focus-visible:ring-white focus-visible:outline-none ${
+                        canAfford
+                          ? 'text-white bg-white/5 hover:bg-white hover:text-black'
+                          : 'text-neutral-500 hover:bg-neutral-900'
+                      }`}
+                    >
+                      <span className="font-semibold tabular-nums">{tier.label}</span>
+                      {isPriceVisible && tierCost > 0 && (
+                        <span className="text-[10px] opacity-75 tabular-nums">{tierCost}t</span>
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
+
+              {/* Custom Minutes Row */}
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  const mins = Math.max(1, Math.min(180, parseInt(customMinutes, 10) || 10));
+                  handleRequestExtension(mins * 60);
+                }}
+                className="mt-2 pt-2 border-t border-white/10 flex items-center gap-1.5"
+              >
+                <input
+                  type="number"
+                  min={1}
+                  max={180}
+                  value={customMinutes}
+                  onChange={(e) => setCustomMinutes(e.target.value)}
+                  aria-label="Custom minutes"
+                  className="w-16 px-2.5 py-1.5 rounded-xl bg-neutral-900 border border-white/15 text-xs text-white text-center font-mono focus:outline-none focus:border-white"
+                />
+                <span className="text-[11px] text-neutral-400">min</span>
+                <button
+                  type="submit"
+                  className="ml-auto px-2.5 py-1.5 rounded-xl bg-white/10 hover:bg-white hover:text-black text-white text-[11px] font-semibold transition-colors cursor-pointer"
+                >
+                  Add
+                </button>
+              </form>
+
+              {/* Open (No Time Limit) Option */}
+              <button
+                type="button"
+                onClick={() => handleRequestExtension(-1, true)}
+                className="mt-1.5 w-full flex items-center justify-between px-3 py-2 rounded-xl text-xs bg-white/5 hover:bg-white hover:text-black text-white transition-colors cursor-pointer focus-visible:ring-2 focus-visible:ring-white focus-visible:outline-none"
+              >
+                <span className="font-semibold flex items-center gap-1.5">
+                  <InfinityIcon className="w-3.5 h-3.5" />
+                  Open (no limit)
+                </span>
+                <span className="text-[10px] opacity-75">Until Next</span>
+              </button>
+
+              {/* Creator Optional Price Display Toggle */}
+              {initialUserMeta?.isCreator && (
+                <button
+                  type="button"
+                  onClick={toggleShowPrice}
+                  aria-pressed={showPrice}
+                  className="mt-1.5 pt-2 border-t border-white/10 w-full flex items-center justify-between px-2.5 py-1.5 text-[11px] text-neutral-300 hover:text-white cursor-pointer"
+                >
+                  <span>Show my price</span>
+                  <span
+                    className={`px-2 py-0.5 rounded-full text-[10px] font-semibold ${
+                      showPrice ? 'bg-white text-black' : 'bg-neutral-800 text-neutral-400'
+                    }`}
+                  >
+                    {showPrice ? 'On' : 'Hidden'}
+                  </span>
+                </button>
+              )}
+            </motion.div>
+          )}
+        </AnimatePresence>
+      </div>
+
       {/* Main Dual Video Canvas */}
-      <div className="flex-1 flex flex-col md:flex-row w-full h-full relative">
+      <div className="flex-1 min-h-0 flex flex-col md:flex-row w-full relative">
         {/* Remote Video (Stranger / Artist) */}
         <div 
           onClick={unlockAudio}
@@ -749,17 +1455,23 @@ export default function RouletteStage({
             autoPlay
             playsInline
             muted
+            onPlaying={() => setIsRemoteVideoPlaying(true)}
+            onLoadedData={() => {
+              if (remoteVideoRef.current && remoteVideoRef.current.videoWidth > 0) {
+                setIsRemoteVideoPlaying(true);
+              }
+            }}
             className="w-full h-full object-cover"
           />
 
           {/* Audio-Only Mode Voice Stage for Remote Peer */}
           {callMode === 'audio' && remoteStream && (
-            <div className="absolute inset-0 flex flex-col items-center justify-center bg-gradient-to-b from-neutral-900 via-neutral-950 to-neutral-900 z-15 p-6 text-center select-none">
+            <div className="absolute inset-0 flex flex-col items-center justify-center bg-neutral-950 z-15 p-6 text-center select-none">
               <div className="relative flex items-center justify-center mb-6">
-                <div className="w-44 h-44 rounded-full bg-emerald-500/10 animate-ping absolute" />
-                <div className="w-36 h-36 rounded-full bg-emerald-500/15 animate-pulse absolute" />
-                <div className="w-24 h-24 rounded-full bg-gradient-to-tr from-amber-500 via-rose-500 to-purple-600 flex items-center justify-center text-3xl font-black text-white shadow-2xl relative z-10 border-2 border-white/20">
-                  {partnerMeta?.isCreator ? '🎨' : (partnerMeta?.displayName || partnerMeta?.username || 'S')[0].toUpperCase()}
+                <div className="w-40 h-40 rounded-full bg-white/5 animate-ping absolute" />
+                <div className="w-32 h-32 rounded-full bg-white/10 animate-pulse absolute" />
+                <div className="w-24 h-24 rounded-full bg-neutral-900 flex items-center justify-center text-3xl font-bold text-white shadow-2xl relative z-10 border border-white/20">
+                  {(partnerMeta?.displayName || partnerMeta?.username || 'S')[0].toUpperCase()}
                 </div>
               </div>
 
@@ -769,13 +1481,13 @@ export default function RouletteStage({
                     {partnerMeta?.displayName || partnerMeta?.username || 'Stranger'}
                   </h3>
                   {partnerMeta?.isCreator && (
-                    <span className="text-[10px] bg-amber-500/20 text-amber-300 border border-amber-500/30 px-2 py-0.5 rounded-full font-bold">
+                    <span className="text-[10px] bg-white/10 text-neutral-200 border border-white/15 px-2 py-0.5 rounded-full font-medium">
                       Creator
                     </span>
                   )}
                 </div>
-                <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-500/15 border border-emerald-500/30 text-emerald-400 text-xs font-semibold">
-                  <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
+                <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/10 border border-white/15 text-neutral-200 text-xs font-medium">
+                  <span className="w-1.5 h-1.5 rounded-full bg-white animate-pulse" />
                   <span>Live Voice · Audio Supertalk</span>
                 </div>
               </div>
@@ -791,29 +1503,27 @@ export default function RouletteStage({
                   e.stopPropagation();
                   unlockAudio();
                 }}
-                className="px-4 py-2 rounded-xl bg-amber-500 text-black font-black text-xs shadow-2xl flex items-center gap-1.5 animate-bounce active:scale-95 transition-transform cursor-pointer"
+                className="px-4 py-2 rounded-full bg-white text-black font-semibold text-xs shadow-2xl flex items-center gap-1.5 active:scale-95 transition-transform cursor-pointer"
               >
-                <Volume2 className="w-4 h-4 fill-current" />
-                Tap to Unmute Audio 🔊
+                <Volume2 className="w-4 h-4" />
+                Tap to Unmute Audio
               </button>
             </div>
           )}
 
-          {!remoteStream && (
+          {((callMode === 'audio' && !remoteStream) ||
+            (callMode === 'video' && (!remoteStream || remoteStream.getVideoTracks().length === 0 || !isRemoteVideoPlaying))) && (
             <div className="absolute inset-0 flex flex-col items-center justify-center gap-5 text-center p-6 max-w-sm mx-auto z-10 bg-neutral-900">
-              <div className="relative">
-                <div className="w-20 h-20 rounded-full border-4 border-amber-500/20 border-t-amber-500 animate-spin" />
-                <div className="absolute inset-0 flex items-center justify-center text-2xl">
-                  {sessionState === 'connecting' ? '⚡' : '🔍'}
-                </div>
-              </div>
+              <div className="w-12 h-12 rounded-full border-2 border-white/15 border-t-white animate-spin" />
 
               <div className="space-y-1">
-                <p className="text-base font-semibold text-neutral-200">{statusMessage}</p>
+                <p className="text-base font-semibold text-white">
+                  {sessionState === 'connected' ? 'Receiving live video...' : statusMessage}
+                </p>
                 <p className="text-xs text-neutral-400">
                   {sessionState === 'searching'
                     ? 'Matching you with creators and people worldwide...'
-                    : 'Establishing peer-to-peer encryption...'}
+                    : 'Establishing encrypted peer-to-peer connection...'}
                 </p>
               </div>
 
@@ -832,7 +1542,7 @@ export default function RouletteStage({
                       <p className="text-xs italic text-neutral-200 font-serif leading-relaxed">
                         &ldquo;{SEARCHING_QUOTES[quoteIndex].text}&rdquo;
                       </p>
-                      <p className="text-[10px] text-amber-400 font-sans font-bold mt-2 tracking-widest uppercase">
+                      <p className="text-[10px] text-neutral-400 font-sans font-semibold mt-2 tracking-widest uppercase">
                         — {SEARCHING_QUOTES[quoteIndex].author}
                       </p>
                     </motion.div>
@@ -842,34 +1552,37 @@ export default function RouletteStage({
             </div>
           )}
 
-          {/* Partner Status Overlay Tag */}
-          <div className="absolute top-4 left-4 z-20 flex items-center gap-2 bg-black/60 backdrop-blur-md px-3 py-1.5 rounded-full border border-white/10 text-xs text-left">
+          {/* Partner Status Overlay Tag (Below top bar row on all viewports so there is zero overlap) */}
+          <div className="absolute top-14 left-3 sm:top-16 sm:left-4 2xl:top-20 2xl:left-6 z-20 flex items-center gap-2 bg-black/70 backdrop-blur-md px-3 py-1.5 2xl:px-4 2xl:py-2 rounded-full border border-white/10 text-xs 2xl:text-sm text-left max-w-[calc(100%-2rem)] sm:max-w-[calc(100%-6rem)]">
             <span
-              className={`w-2 h-2 rounded-full ${
+              className={`w-1.5 h-1.5 shrink-0 rounded-full ${
                 sessionState === 'connected'
-                  ? 'bg-emerald-500 animate-pulse'
+                  ? 'bg-white'
                   : sessionState === 'connecting'
-                  ? 'bg-amber-500 animate-ping'
+                  ? 'bg-neutral-300 animate-ping'
                   : 'bg-neutral-500'
               }`}
             />
-            <span className="font-semibold text-neutral-200">
-              {partnerMeta?.isCreator ? `🎨 ${partnerMeta.displayName || partnerMeta.username}` : 'Stranger'}
+            <span className="font-medium text-neutral-100 truncate">
+              {partnerMeta?.isCreator ? `${partnerMeta.displayName || partnerMeta.username}` : 'Stranger'}
             </span>
-            {partnerMeta?.isCreator && (partnerMeta.videoRate || 0) > 0 && (
-              <span className="text-[10px] text-amber-400 bg-amber-500/20 px-1.5 py-0.5 rounded-full font-bold">
-                ₹{partnerMeta.videoRate}/m
+            {partnerActivity && (
+              <span className="text-[11px] 2xl:text-xs text-neutral-300 border-l border-white/15 pl-2 truncate">
+                {partnerActivity}
+              </span>
+            )}
+            {isPriceVisible && (
+              <span className="text-[10px] text-neutral-300 bg-white/10 px-1.5 py-0.5 rounded-full font-medium shrink-0">
+                ₹{partnerMeta?.videoRate}/m
               </span>
             )}
           </div>
-
-
 
           {/* Remote Audio Meter */}
           {remoteStream && (
             <AudioMeter
               stream={remoteStream}
-              className="absolute bottom-4 right-4 z-20"
+              className="absolute bottom-3 md:bottom-24 2xl:bottom-28 right-4 2xl:right-6 z-20"
             />
           )}
         </div>
@@ -888,8 +1601,8 @@ export default function RouletteStage({
           {callMode === 'audio' && (
             <div className="absolute inset-0 flex flex-col items-center justify-center bg-neutral-950 z-20 p-6 text-center select-none">
               <div className="relative flex items-center justify-center mb-5">
-                <div className="w-32 h-32 rounded-full bg-blue-500/10 animate-pulse absolute" />
-                <div className="w-20 h-20 rounded-full bg-gradient-to-tr from-blue-600 to-indigo-600 flex items-center justify-center text-2xl font-bold text-white shadow-xl relative z-10 border border-white/20">
+                <div className="w-32 h-32 rounded-full bg-white/5 animate-pulse absolute" />
+                <div className="w-20 h-20 rounded-full bg-neutral-900 flex items-center justify-center text-2xl font-bold text-white shadow-xl relative z-10 border border-white/20">
                   You
                 </div>
               </div>
@@ -897,13 +1610,13 @@ export default function RouletteStage({
               <div className="mt-2 inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/10 text-xs text-neutral-300">
                 {isAudioMuted ? (
                   <>
-                    <span className="w-2 h-2 rounded-full bg-rose-500" />
-                    <span>Microphone Muted (Tap mic to speak)</span>
+                    <span className="w-1.5 h-1.5 rounded-full bg-neutral-500" />
+                    <span>Microphone Muted</span>
                   </>
                 ) : (
                   <>
-                    <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
-                    <span>Microphone Live 🎙️</span>
+                    <span className="w-1.5 h-1.5 rounded-full bg-white animate-pulse" />
+                    <span>Microphone Live</span>
                   </>
                 )}
               </div>
@@ -914,16 +1627,16 @@ export default function RouletteStage({
             <div className="absolute inset-0 flex flex-col items-center justify-center p-6 text-center bg-neutral-950 z-30">
               {hasCameraPermission === false ? (
                 <>
-                  <div className="w-14 h-14 rounded-full bg-rose-500/20 border border-rose-500/40 flex items-center justify-center mb-3">
-                    <VideoOff className="w-7 h-7 text-rose-400" />
+                  <div className="w-14 h-14 rounded-full bg-white/5 border border-white/15 flex items-center justify-center mb-3">
+                    <VideoOff className="w-6 h-6 text-neutral-300" />
                   </div>
                   <h3 className="text-sm font-bold text-white mb-1">Camera Access Required</h3>
                   <p className="text-xs text-neutral-400 max-w-xs mb-3">
                     Supertalks requires camera and microphone access to connect you with peers.
                   </p>
                   {rtcError && (
-                    <div className="mb-3 px-3 py-1.5 rounded-xl bg-rose-500/10 border border-rose-500/20 text-[11px] text-rose-300 font-mono max-w-xs break-all text-left">
-                      <span className="font-bold text-rose-400">Diag: </span>
+                    <div className="mb-3 px-3 py-1.5 rounded-xl bg-neutral-900 border border-white/15 text-[11px] text-neutral-300 font-mono max-w-xs break-all text-left">
+                      <span className="font-bold text-white">Diag: </span>
                       {rtcError}
                     </div>
                   )}
@@ -943,13 +1656,13 @@ export default function RouletteStage({
                     <span>{isRetryingCam ? 'Requesting Camera...' : 'Enable Camera & Mic'}</span>
                   </button>
                   <p className="text-[11px] text-neutral-500 max-w-xs leading-normal">
-                    💡 If using Expo Go or Android WebView, please test directly in <span className="text-amber-400 font-semibold">Chrome or Safari</span> via your browser for full native WebRTC camera support.
+                    If using Expo Go or Android WebView, test directly in <span className="text-white font-medium">Chrome or Safari</span> for native browser camera support.
                   </p>
                 </>
               ) : (
                 <>
-                  <Loader2 className="w-8 h-8 text-amber-500 animate-spin mb-3" />
-                  <p className="text-sm font-medium text-neutral-300">Starting your camera...</p>
+                  <Loader2 className="w-7 h-7 text-white animate-spin mb-3" />
+                  <p className="text-sm font-medium text-neutral-200">Starting your camera...</p>
                   <p className="text-xs text-neutral-500 mt-1 max-w-xs">
                     Please grant camera & microphone permissions when prompted.
                   </p>
@@ -958,41 +1671,129 @@ export default function RouletteStage({
             </div>
           )}
 
-          {/* Local User Tag */}
-          <div className="absolute top-4 left-4 z-20 flex items-center gap-2 bg-black/60 backdrop-blur-md px-3 py-1.5 rounded-full border border-white/10 text-xs">
-            <span className="w-2 h-2 rounded-full bg-blue-500" />
-            <span className="font-medium text-neutral-300">You</span>
-            {walletBalance > 0 && (
-              <span className="text-[10px] text-neutral-400">
-                (₹{walletBalance})
-              </span>
-            )}
+          {/* Local User Tag & Interactive "-ing" Activity Status */}
+          <div ref={activityMenuRef} className="absolute bottom-20 sm:bottom-24 2xl:bottom-28 left-3 sm:left-4 2xl:left-6 z-30">
+            <AnimatePresence>
+              {showActivityMenu && (
+                <motion.div
+                  initial={{ opacity: 0, y: 8, scale: 0.96 }}
+                  animate={{ opacity: 1, y: 0, scale: 1 }}
+                  exit={{ opacity: 0, y: 8, scale: 0.96 }}
+                  transition={{ duration: 0.14 }}
+                  className="mb-2.5 w-72 sm:w-80 2xl:w-96 p-3 rounded-2xl bg-neutral-950/95 border border-white/15 shadow-2xl backdrop-blur-xl"
+                >
+                  <div className="flex items-center justify-between mb-2">
+                    <span className="text-[10px] font-semibold uppercase tracking-wider text-neutral-400">
+                      Right now you&apos;re
+                    </span>
+                    <span className="text-[11px] font-medium text-white">{activity}</span>
+                  </div>
+                  <div className="flex flex-wrap gap-1.5 max-h-44 overflow-y-auto pr-1">
+                    {customActivities.map((savedCustom) => {
+                      const active = activity.toLowerCase() === savedCustom.toLowerCase();
+                      return (
+                        <div
+                          key={`custom-${savedCustom}`}
+                          className={`inline-flex items-center rounded-full text-[11px] font-medium transition-colors ${
+                            active
+                              ? 'bg-white text-black font-semibold'
+                              : 'bg-white/15 text-neutral-100 border border-white/20'
+                          }`}
+                        >
+                          <button
+                            type="button"
+                            onClick={() => handleSelectActivity(savedCustom)}
+                            className="pl-2.5 pr-1.5 py-1 cursor-pointer focus-visible:outline-none"
+                          >
+                            {savedCustom}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              handleRemoveCustomActivity(savedCustom);
+                            }}
+                            aria-label={`Remove ${savedCustom}`}
+                            className={`pr-2 pl-0.5 py-1 cursor-pointer opacity-60 hover:opacity-100 ${
+                              active ? 'text-black' : 'text-neutral-300'
+                            }`}
+                          >
+                            ×
+                          </button>
+                        </div>
+                      );
+                    })}
+                    {ACTIVITY_PRESETS.map((preset) => {
+                      const active = activity.toLowerCase() === preset.toLowerCase();
+                      return (
+                        <button
+                          key={preset}
+                          type="button"
+                          onClick={() => handleSelectActivity(preset)}
+                          className={`px-2.5 py-1 rounded-full text-[11px] font-medium transition-colors cursor-pointer focus-visible:ring-2 focus-visible:ring-white focus-visible:outline-none ${
+                            active
+                              ? 'bg-white text-black font-semibold'
+                              : 'bg-white/10 text-neutral-300 hover:bg-white/20 hover:text-white'
+                          }`}
+                        >
+                          {preset}
+                        </button>
+                      );
+                    })}
+                  </div>
+                  <form
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      handleSelectActivity(customActivityDraft, true);
+                    }}
+                    className="mt-2.5 pt-2.5 border-t border-white/10 flex items-center gap-1.5"
+                  >
+                    <input
+                      type="text"
+                      maxLength={28}
+                      value={customActivityDraft}
+                      onChange={(e) => setCustomActivityDraft(e.target.value)}
+                      placeholder="Custom (e.g. Coding, Chilling...)"
+                      className="flex-1 px-3 py-1.5 rounded-xl bg-neutral-900 border border-white/15 text-xs text-white placeholder:text-neutral-500 focus:outline-none focus:border-white"
+                    />
+                    <button
+                      type="submit"
+                      className="px-3 py-1.5 rounded-xl bg-white text-black text-xs font-semibold hover:bg-neutral-200 transition-colors cursor-pointer"
+                    >
+                      Set
+                    </button>
+                  </form>
+                </motion.div>
+              )}
+            </AnimatePresence>
+
+            <button
+              type="button"
+              onClick={() => setShowActivityMenu((prev) => !prev)}
+              aria-expanded={showActivityMenu}
+              title="Set what you're doing right now"
+              className="flex items-center gap-2 bg-black/70 hover:bg-black/85 backdrop-blur-md px-3 py-1.5 2xl:px-4 2xl:py-2 rounded-full border border-white/15 text-xs 2xl:text-sm cursor-pointer transition-colors focus-visible:ring-2 focus-visible:ring-white focus-visible:outline-none"
+            >
+              <span className="w-1.5 h-1.5 rounded-full bg-white" />
+              <span className="font-medium text-neutral-100">You</span>
+              <span className="text-neutral-400 border-l border-white/15 pl-2 font-normal">{activity}</span>
+              {showPrice && walletBalance > 0 && (
+                <span className="text-[10px] text-neutral-400 tabular-nums border-l border-white/15 pl-2">
+                  {walletBalance}t
+                </span>
+              )}
+            </button>
           </div>
 
-          {/* Local Audio Meter & Active Users Count */}
-          <div className="absolute bottom-4 right-4 z-20 flex items-center gap-2 pointer-events-none select-none">
-            {/* Live Active Users Count */}
-            <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-black/60 backdrop-blur-md border border-white/10 text-white shadow-md">
-              <span className="relative flex h-2 w-2">
-                <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75" />
-                <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-500" />
-              </span>
-              <span className="tabular-nums font-bold text-xs text-emerald-400">
-                {onlineCount}
-              </span>
-              <span className="text-[10px] text-neutral-300 font-medium">
-                {onlineCount === 1 ? 'user online' : 'active users'}
-              </span>
-            </div>
-
-            {/* Audio Meter */}
-            {localStream && (
+          {/* Local Audio Meter */}
+          {localStream && (
+            <div className="absolute bottom-20 sm:bottom-24 2xl:bottom-28 right-3 sm:right-4 2xl:right-6 z-20 flex items-center pointer-events-none select-none">
               <AudioMeter
                 stream={localStream}
                 isMuted={isAudioMuted}
               />
-            )}
-          </div>
+            </div>
+          )}
         </div>
 
         {/* Floating Emojis */}
@@ -1029,17 +1830,17 @@ export default function RouletteStage({
           )}
         </AnimatePresence>
 
-        {/* Time Extended Celebration Banner */}
+        {/* Time Extended Toast Notification */}
         <AnimatePresence>
           {showExtensionAlert && (
             <motion.div
-              initial={{ scale: 0.8, opacity: 0 }}
-              animate={{ scale: 1, opacity: 1 }}
-              exit={{ scale: 0.8, opacity: 0 }}
-              className="absolute inset-0 flex items-center justify-center z-40 pointer-events-none"
+              initial={{ y: -12, opacity: 0 }}
+              animate={{ y: 0, opacity: 1 }}
+              exit={{ y: -12, opacity: 0 }}
+              className="absolute top-16 inset-x-0 flex justify-center z-40 pointer-events-none"
             >
-              <div className="px-6 py-3 rounded-2xl bg-amber-500/95 text-neutral-950 font-black text-lg shadow-2xl flex items-center gap-2 backdrop-blur-md">
-                <Sparkles className="w-6 h-6 fill-current animate-spin" />
+              <div className="px-4 py-2 rounded-full bg-white text-black font-semibold text-xs shadow-2xl flex items-center gap-1.5">
+                <Check className="w-3.5 h-3.5" />
                 <span>{extensionMessage}</span>
               </div>
             </motion.div>
@@ -1050,28 +1851,28 @@ export default function RouletteStage({
         <AnimatePresence>
           {lowBalanceAlert && (
             <motion.div
-              initial={{ opacity: 0, scale: 0.9 }}
+              initial={{ opacity: 0, scale: 0.96 }}
               animate={{ opacity: 1, scale: 1 }}
-              exit={{ opacity: 0, scale: 0.9 }}
-              className="absolute inset-x-4 top-24 z-50 flex justify-center"
+              exit={{ opacity: 0, scale: 0.96 }}
+              className="absolute inset-x-4 top-20 z-50 flex justify-center"
             >
-              <div className="p-4 rounded-2xl bg-neutral-900 border border-amber-500/50 shadow-2xl max-w-sm text-center">
-                <Coins className="w-8 h-8 text-amber-400 mx-auto mb-2" />
-                <h3 className="font-bold text-sm text-white">Insufficient Balance</h3>
-                <p className="text-xs text-neutral-400 mt-1 mb-3">
-                  This extension costs {currentCost} tokens. Your balance is {walletBalance} tokens.
+              <div className="p-5 rounded-2xl bg-neutral-950 border border-white/15 shadow-2xl max-w-xs w-full text-center">
+                <Coins className="w-7 h-7 text-white mx-auto mb-2.5" />
+                <h3 className="font-semibold text-sm text-white">Insufficient Tokens</h3>
+                <p className="text-xs text-neutral-400 mt-1 mb-4">
+                  Needs {lowBalanceRequiredCost} tokens. Balance: {walletBalance} tokens.
                 </p>
                 <div className="flex gap-2">
                   <button
                     onClick={() => setLowBalanceAlert(false)}
-                    className="flex-1 py-1.5 rounded-lg bg-neutral-800 text-neutral-300 font-semibold text-xs"
+                    className="flex-1 py-2 rounded-full bg-neutral-900 border border-white/10 text-neutral-300 font-medium text-xs cursor-pointer"
                   >
                     Cancel
                   </button>
                   <Link
                     href="/dashboard?tab=wallet"
                     target="_blank"
-                    className="flex-1 py-1.5 rounded-lg bg-amber-500 text-black font-bold text-xs flex items-center justify-center gap-1"
+                    className="flex-1 py-2 rounded-full bg-white text-black font-semibold text-xs flex items-center justify-center gap-1.5 hover:bg-neutral-200 transition-colors"
                   >
                     <CreditCard className="w-3.5 h-3.5" />
                     Top Up
@@ -1083,116 +1884,290 @@ export default function RouletteStage({
         </AnimatePresence>
       </div>
 
-      {/* Bottom Control Dock */}
-      <footer className="relative z-40 flex items-center justify-between p-4 bg-gradient-to-t from-black/90 via-black/60 to-transparent backdrop-blur-md pb-6 md:pb-4">
-        {/* Left: Media Toggles */}
-        <div className="flex items-center gap-2">
+      {/* Floating Monochrome In-Call Chat Panel */}
+      <AnimatePresence>
+        {isChatOpen && (
+          <motion.div
+            initial={{ opacity: 0, y: 12, scale: 0.97 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={{ opacity: 0, y: 12, scale: 0.97 }}
+            transition={{ duration: 0.16 }}
+            className="absolute bottom-20 left-3 sm:bottom-20 sm:left-4 2xl:bottom-24 2xl:left-6 z-45 w-[calc(100%-1.5rem)] sm:w-80 2xl:w-96 rounded-2xl bg-black/80 border border-white/15 backdrop-blur-xl shadow-2xl overflow-hidden flex flex-col"
+          >
+            <div className="px-3.5 py-2.5 border-b border-white/10 flex items-center justify-between">
+              <div className="flex items-center gap-2 text-xs font-semibold text-white">
+                <MessageCircle className="w-3.5 h-3.5 text-neutral-300" />
+                <span>Talk Chat</span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setIsChatOpen(false)}
+                className="p-1 rounded-full text-neutral-400 hover:text-white hover:bg-white/10 transition-colors cursor-pointer"
+                aria-label="Close chat"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            </div>
+
+            <div className="px-3 py-2.5 max-h-48 sm:max-h-56 overflow-y-auto space-y-2 text-xs">
+              {chatMessages.length === 0 ? (
+                <p className="text-neutral-500 text-[11px] py-4 text-center">
+                  {roomId ? 'Say hi — messages disappear when you skip.' : 'Chat opens as soon as you match.'}
+                </p>
+              ) : (
+                chatMessages.map((msg) => (
+                  <div
+                    key={msg.id}
+                    className={`flex ${msg.sender === 'me' ? 'justify-end' : 'justify-start'}`}
+                  >
+                    <div
+                      className={`max-w-[82%] px-3 py-1.5 rounded-2xl break-words ${
+                        msg.sender === 'me'
+                          ? 'bg-white text-black font-medium'
+                          : 'bg-white/10 text-neutral-100 border border-white/10'
+                      }`}
+                    >
+                      {msg.text}
+                    </div>
+                  </div>
+                ))
+              )}
+              <div ref={chatListEndRef} />
+            </div>
+
+            <form
+              onSubmit={handleSendChat}
+              className="p-2 border-t border-white/10 flex items-center gap-1.5 bg-black/40"
+            >
+              <input
+                type="text"
+                maxLength={500}
+                value={chatDraft}
+                onChange={(e) => setChatDraft(e.target.value)}
+                placeholder={roomId ? 'Message...' : 'Waiting for match...'}
+                disabled={!roomId}
+                className="flex-1 px-3 py-1.5 rounded-full bg-neutral-900 border border-white/15 text-xs text-white placeholder:text-neutral-500 focus:outline-none focus:border-white disabled:opacity-50"
+              />
+              <button
+                type="submit"
+                disabled={!roomId || !chatDraft.trim()}
+                aria-label="Send message"
+                className="p-2 rounded-full bg-white text-black hover:bg-neutral-200 disabled:opacity-40 disabled:cursor-default transition-colors cursor-pointer"
+              >
+                <Send className="w-3.5 h-3.5" />
+              </button>
+            </form>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      {/* Floating Edge-to-Edge Bottom Controls (No Solid Strip) */}
+      <div className="pointer-events-none absolute bottom-3 inset-x-2 sm:bottom-4 sm:inset-x-4 2xl:bottom-6 2xl:inset-x-8 z-40 flex items-center justify-between gap-1.5 sm:gap-2">
+        {/* Left: Media & Chat Toggles */}
+        <div className="pointer-events-auto flex items-center gap-1 sm:gap-2 p-1 rounded-full bg-black/55 backdrop-blur-xl border border-white/10 shadow-2xl shrink-0">
           <button
             onClick={toggleAudio}
-            className={`p-3 rounded-full transition-all active:scale-95 ${
-              isAudioMuted ? 'bg-rose-500/20 text-rose-400 border border-rose-500/40' : 'bg-neutral-800/80 text-white hover:bg-neutral-700'
+            className={`p-2 sm:p-3 2xl:p-3.5 rounded-full transition-all active:scale-95 border cursor-pointer focus-visible:ring-2 focus-visible:ring-white focus-visible:outline-none ${
+              isAudioMuted
+                ? 'bg-white text-black border-white'
+                : 'bg-neutral-900/90 text-white border-white/10 hover:bg-neutral-800'
             }`}
-            title={isAudioMuted ? 'Unmute Mic' : 'Mute Mic'}
+            title={isAudioMuted ? 'Unmute Mic (M)' : 'Mute Mic (M)'}
           >
-            {isAudioMuted ? <MicOff className="w-5 h-5" /> : <Mic className="w-5 h-5" />}
+            {isAudioMuted ? <MicOff className="w-4 h-4 sm:w-5 sm:h-5 2xl:w-6 2xl:h-6" /> : <Mic className="w-4 h-4 sm:w-5 sm:h-5 2xl:w-6 2xl:h-6" />}
           </button>
 
-          {/* Speaker / Earpiece Toggle Button */}
+          {/* Speaker / Earpiece Toggle Button (Mobile Only; Hidden on Laptop/Desktop/TV) */}
           <button
             onClick={toggleAudioOutput}
-            className={`p-3 rounded-full transition-all active:scale-95 flex items-center gap-1.5 ${
+            className={`md:hidden p-2 sm:p-3 rounded-full transition-all active:scale-95 flex items-center gap-1.5 border cursor-pointer focus-visible:ring-2 focus-visible:ring-white focus-visible:outline-none ${
               audioOutputRoute === 'earpiece'
-                ? 'bg-amber-500/20 text-amber-300 border border-amber-500/50 shadow-[0_0_12px_rgba(245,158,11,0.25)]'
-                : 'bg-neutral-800/80 text-white hover:bg-neutral-700'
+                ? 'bg-white text-black border-white'
+                : 'bg-neutral-900/90 text-white border-white/10 hover:bg-neutral-800'
             }`}
-            title={audioOutputRoute === 'earpiece' ? 'Audio Route: Earpiece (Click for Speaker)' : 'Audio Route: Speaker (Click for Earpiece)'}
+            title={audioOutputRoute === 'earpiece' ? 'Audio Route: Earpiece (Tap for Speaker)' : 'Audio Route: Speaker (Tap for Earpiece)'}
           >
             {audioOutputRoute === 'earpiece' ? (
-              <Phone className="w-5 h-5" />
+              <Phone className="w-4 h-4 sm:w-5 sm:h-5" />
             ) : (
-              <Volume2 className="w-5 h-5" />
+              <Volume2 className="w-4 h-4 sm:w-5 sm:h-5" />
             )}
-            <span className="text-[11px] font-semibold pr-0.5 hidden sm:inline">
-              {audioOutputRoute === 'earpiece' ? 'Earpiece' : 'Speaker'}
-            </span>
           </button>
 
           {callMode === 'video' && (
             <>
               <button
                 onClick={toggleVideo}
-                className={`p-3 rounded-full transition-all active:scale-95 ${
-                  isVideoMuted ? 'bg-rose-500/20 text-rose-400 border border-rose-500/40' : 'bg-neutral-800/80 text-white hover:bg-neutral-700'
+                className={`p-2 sm:p-3 2xl:p-3.5 rounded-full transition-all active:scale-95 border cursor-pointer focus-visible:ring-2 focus-visible:ring-white focus-visible:outline-none ${
+                  isVideoMuted
+                    ? 'bg-white text-black border-white'
+                    : 'bg-neutral-900/90 text-white border-white/10 hover:bg-neutral-800'
                 }`}
                 title={isVideoMuted ? 'Turn Camera On' : 'Turn Camera Off'}
               >
-                {isVideoMuted ? <VideoOff className="w-5 h-5" /> : <VideoIcon className="w-5 h-5" />}
+                {isVideoMuted ? <VideoOff className="w-4 h-4 sm:w-5 sm:h-5 2xl:w-6 2xl:h-6" /> : <VideoIcon className="w-4 h-4 sm:w-5 sm:h-5 2xl:w-6 2xl:h-6" />}
               </button>
 
               <button
                 onClick={flipCamera}
-                className="p-3 rounded-full bg-neutral-800/80 text-white hover:bg-neutral-700 active:scale-95 transition-all"
+                className="p-2 sm:p-3 2xl:p-3.5 rounded-full bg-neutral-900/90 text-white border border-white/10 hover:bg-neutral-800 active:scale-95 transition-all cursor-pointer focus-visible:ring-2 focus-visible:ring-white focus-visible:outline-none"
                 title="Flip Camera (Front/Back)"
               >
-                <SwitchCamera className="w-5 h-5" />
+                <SwitchCamera className="w-4 h-4 sm:w-5 sm:h-5 2xl:w-6 2xl:h-6" />
               </button>
             </>
           )}
+
+          {/* In-Call Chat Toggle */}
+          <button
+            type="button"
+            onClick={() => setIsChatOpen((prev) => !prev)}
+            aria-pressed={isChatOpen}
+            title="Toggle Chat (C)"
+            className={`relative p-2 sm:p-3 2xl:p-3.5 rounded-full transition-all active:scale-95 border cursor-pointer focus-visible:ring-2 focus-visible:ring-white focus-visible:outline-none ${
+              isChatOpen
+                ? 'bg-white text-black border-white'
+                : 'bg-neutral-900/90 text-white border-white/10 hover:bg-neutral-800'
+            }`}
+          >
+            <MessageCircle className="w-4 h-4 sm:w-5 sm:h-5 2xl:w-6 2xl:h-6" />
+            {!isChatOpen && unreadChatCount > 0 && (
+              <span className="absolute -top-0.5 -right-0.5 min-w-[16px] h-4 px-1 rounded-full bg-white text-black text-[10px] font-bold flex items-center justify-center shadow">
+                {unreadChatCount > 9 ? '9+' : unreadChatCount}
+              </span>
+            )}
+          </button>
         </div>
 
-        {/* Center: Emoji Reactions */}
-        {sessionState === 'connected' && (
-          <div className="flex items-center gap-1.5 bg-neutral-900/80 px-2 py-1 rounded-full border border-neutral-800">
+        {/* Right: Auto-Accept, Back (Upgrade for Free users), & Next */}
+        <div className="pointer-events-auto flex items-center gap-1 sm:gap-2 p-1 rounded-full bg-black/55 backdrop-blur-xl border border-white/10 shadow-2xl shrink-0">
+          <button
+            type="button"
+            onClick={toggleAutoAccept}
+            aria-pressed={autoAcceptTime}
+            aria-label="Auto-accept incoming time extensions"
+            title="Automatically accept incoming +Time requests without tapping each round"
+            className={`px-2.5 py-2 sm:px-3.5 sm:py-2.5 2xl:px-4 2xl:py-3 rounded-full text-[11px] sm:text-xs 2xl:text-sm font-medium whitespace-nowrap flex items-center gap-1.5 transition-all active:scale-95 border cursor-pointer focus-visible:ring-2 focus-visible:ring-white focus-visible:outline-none ${
+              autoAcceptTime
+                ? 'bg-white text-black border-white font-semibold shadow-sm'
+                : 'bg-neutral-900/90 text-neutral-200 border-white/15 hover:bg-neutral-800 hover:text-white'
+            }`}
+          >
+            <span
+              className={`w-1.5 h-1.5 shrink-0 rounded-full ${
+                autoAcceptTime ? 'bg-black' : 'bg-neutral-500'
+              }`}
+            />
+            <span className="sm:hidden">Auto</span>
+            <span className="hidden sm:inline">Auto-accept</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={triggerBack}
+            aria-label="Back to previous participant"
+            title={initialUserMeta?.isPro ? 'Previous participant (←)' : 'Previous participant · Upgrade required (←)'}
+            className="p-2 sm:px-3 sm:py-2.5 2xl:px-3.5 2xl:py-3 rounded-full bg-neutral-900/90 hover:bg-neutral-800 text-neutral-200 hover:text-white border border-white/15 flex items-center gap-1 active:scale-95 transition-all cursor-pointer focus-visible:ring-2 focus-visible:ring-white focus-visible:outline-none"
+          >
+            <SkipBack className="w-3.5 h-3.5 sm:w-4 sm:h-4 2xl:w-5 2xl:h-5" />
+            {!initialUserMeta?.isPro && <Lock className="w-2.5 h-2.5 text-neutral-400 hidden sm:inline" />}
+          </button>
+
+          <button
+            onClick={() => triggerSkip(false)}
+            title="Next person (N or →)"
+            className="px-3.5 py-2 sm:px-5 sm:py-2.5 2xl:px-6 2xl:py-3 rounded-full bg-white hover:bg-neutral-200 text-black font-bold text-xs sm:text-sm 2xl:text-base whitespace-nowrap flex items-center gap-1.5 shadow-xl active:scale-95 transition-all cursor-pointer focus-visible:ring-2 focus-visible:ring-white focus-visible:outline-none"
+          >
+            <span>Next</span>
+            <FastForward className="w-3.5 h-3.5 sm:w-4 sm:h-4 2xl:w-5 2xl:h-5 fill-current" />
+          </button>
+        </div>
+      </div>
+
+      {/* Bottom-Center Hover Pop-Out Exit (X) & Reactions */}
+      <div className="pointer-events-auto fixed bottom-0 left-1/2 -translate-x-1/2 z-40 pb-3 sm:pb-4 2xl:pb-6 pt-5 px-5 flex flex-col items-center gap-2 group">
+        {onClose && (
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Exit Supertalks"
+            title="Exit Supertalks (Esc)"
+            className="p-2.5 sm:p-3 2xl:p-3.5 rounded-full bg-white text-black hover:bg-neutral-200 shadow-2xl border border-white/20 cursor-pointer opacity-0 translate-y-3 scale-75 pointer-events-none group-hover:opacity-100 group-hover:translate-y-0 group-hover:scale-100 group-hover:pointer-events-auto group-focus-within:opacity-100 group-focus-within:translate-y-0 group-focus-within:scale-100 group-focus-within:pointer-events-auto active:scale-95 transition-all duration-200 focus-visible:ring-2 focus-visible:ring-white focus-visible:outline-none"
+          >
+            <X className="w-4 h-4 2xl:w-5 2xl:h-5" />
+          </button>
+        )}
+
+        {sessionState === 'connected' ? (
+          <div className="hidden md:flex items-center gap-1 bg-black/55 backdrop-blur-xl px-2 py-1 2xl:px-3 2xl:py-1.5 rounded-full border border-white/10 shadow-2xl">
             {['🔥', '❤️', '😂', '👏'].map((emoji) => (
               <button
                 key={emoji}
                 onClick={() => sendReaction(emoji)}
-                className="w-8 h-8 flex items-center justify-center text-lg hover:scale-125 transition-transform active:scale-95"
+                className="w-8 h-8 2xl:w-10 2xl:h-10 flex items-center justify-center text-base 2xl:text-xl hover:scale-125 transition-transform active:scale-95 cursor-pointer rounded-full focus-visible:ring-2 focus-visible:ring-white focus-visible:outline-none"
               >
                 {emoji}
               </button>
             ))}
           </div>
+        ) : (
+          <span className="w-9 h-1 rounded-full bg-white/20 group-hover:bg-white/60 transition-colors" />
         )}
+      </div>
 
-        {/* Right: +Time Press & Skip Buttons */}
-        <div className="flex items-center gap-2">
-          {sessionState === 'connected' && (
-            <button
-              onClick={handleAddTimePress}
-              disabled={hasRequestedTime || isProcessingPayment}
-              className={`px-3.5 py-2.5 rounded-full font-semibold text-xs flex items-center gap-1.5 transition-all active:scale-95 border ${
-                peerRequestedTime && !hasRequestedTime
-                  ? 'bg-emerald-600 hover:bg-emerald-500 text-white border-emerald-500/50 shadow-sm'
-                  : hasRequestedTime
-                  ? 'bg-neutral-900/60 text-neutral-400 border-neutral-800 cursor-default'
-                  : 'bg-neutral-900 hover:bg-neutral-800 text-neutral-200 border-neutral-700/80 shadow-sm'
-              }`}
-            >
-              {isProcessingPayment ? (
-                <Loader2 className="w-3.5 h-3.5 animate-spin" />
-              ) : (
-                <Sparkles className="w-3.5 h-3.5 text-amber-400" />
-              )}
-              <span>
-                {hasRequestedTime
-                  ? 'Waiting...'
-                  : peerRequestedTime
-                  ? `Accept (-${currentCost} Tokens)`
-                  : `+30s (${currentCost} Tokens)`}
-              </span>
-            </button>
-          )}
-
-          <button
-            onClick={() => triggerSkip(false)}
-            className="px-5 py-2.5 rounded-full bg-white hover:bg-neutral-200 text-neutral-950 font-black text-sm flex items-center gap-1.5 shadow-xl active:scale-95 transition-all"
+      {/* Back / Rewind Upgrade Prompt Modal */}
+      <AnimatePresence>
+        {showBackUpgradeModal && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4"
+            onClick={() => setShowBackUpgradeModal(false)}
           >
-            <span>Next</span>
-            <FastForward className="w-4 h-4 fill-current" />
-          </button>
-        </div>
-      </footer>
+            <motion.div
+              initial={{ opacity: 0, scale: 0.96, y: 8 }}
+              animate={{ opacity: 1, scale: 1, y: 0 }}
+              exit={{ opacity: 0, scale: 0.96, y: 8 }}
+              transition={{ duration: 0.14 }}
+              onClick={(e) => e.stopPropagation()}
+              className="w-full max-w-xs rounded-2xl bg-neutral-950 border border-white/15 p-5 shadow-2xl text-center"
+            >
+              <div className="w-10 h-10 rounded-full bg-white/10 border border-white/15 flex items-center justify-center mx-auto mb-3">
+                <SkipBack className="w-4 h-4 text-white" />
+              </div>
+              <h3 className="text-sm font-bold text-white">Go back to your last talk</h3>
+              <p className="text-xs text-neutral-400 mt-1.5 leading-relaxed">
+                Upgrade to Supertime Pro to rewind with the left arrow key (←) and reconnect with previous participants.
+              </p>
+              <div className="flex gap-2 mt-5">
+                <button
+                  type="button"
+                  onClick={() => setShowBackUpgradeModal(false)}
+                  className="flex-1 py-2.5 rounded-full bg-neutral-900 border border-white/10 text-neutral-300 text-xs font-medium hover:text-white transition-colors cursor-pointer"
+                >
+                  Not now
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowBackUpgradeModal(false);
+                    setIsUpgradeCheckoutOpen(true);
+                  }}
+                  className="flex-1 py-2.5 rounded-full bg-white text-black text-xs font-semibold hover:bg-neutral-200 transition-colors cursor-pointer"
+                >
+                  Upgrade
+                </button>
+              </div>
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      <UpgradeModal
+        isOpen={isUpgradeCheckoutOpen}
+        onClose={() => setIsUpgradeCheckoutOpen(false)}
+      />
     </div>
   );
 }

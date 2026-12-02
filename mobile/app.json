@@ -45,12 +45,6 @@
     ],
     "web": {
       "favicon": "./assets/favicon.png"
-    },
-    "extra": {
-      "eas": {
-        "projectId": "82e5c23e-9436-4cdc-88fb-112e7f8fad94"
-      }
-    },
-    "owner": "0xmetamonkey"
+    }
   }
 }

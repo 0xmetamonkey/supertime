@@ -12,6 +12,7 @@ interface NativeWebRTCStreamProps {
   role: 'initiator' | 'receiver';
   mode: 'video' | 'audio';
   partnerName?: string;
+  iceServers?: Array<{ urls: string | string[]; username?: string; credential?: string }>;
   onSendSignal: (type: 'offer' | 'answer' | 'candidate', data: any) => void;
   onConnected?: () => void;
 }
@@ -37,7 +38,8 @@ const WEBRTC_HTML = `
   <div class="split-wrapper">
     <!-- Top Tile: Remote Partner -->
     <div class="tile" id="remoteTile">
-      <video id="remoteVideo" autoplay playsinline></video>
+      <audio id="remoteAudio" autoplay playsinline></audio>
+      <video id="remoteVideo" autoplay playsinline muted></video>
       <div class="status-overlay" id="remoteStatus">
         <div class="spinner"></div>
         Connecting media stream...
@@ -55,15 +57,14 @@ const WEBRTC_HTML = `
   <script>
     let pc = null;
     let localStream = null;
+    let remoteContainer = null;
     const pendingCandidates = [];
 
-    const ICE_CONFIG = {
-      iceServers: [
-        { urls: 'stun:stun.l.google.com:19302' },
-        { urls: 'stun:stun1.l.google.com:19302' },
-        { urls: 'stun:stun.cloudflare.com:3478' }
-      ]
-    };
+    const DEFAULT_ICE_SERVERS = [
+      { urls: 'stun:stun.l.google.com:19302' },
+      { urls: 'stun:stun1.l.google.com:19302' },
+      { urls: 'stun:stun.cloudflare.com:3478' }
+    ];
 
     function sendToNative(msg) {
       if (window.ReactNativeWebView) {
@@ -71,42 +72,54 @@ const WEBRTC_HTML = `
       }
     }
 
-    async function initWebRTC(role, mode, partnerName) {
+    async function initWebRTC(role, mode, partnerName, customIceServers) {
       try {
         if (partnerName) {
           document.getElementById('remoteLabel').innerText = partnerName;
         }
 
-        // Ensure navigator.mediaDevices compatibility
-        if (!navigator.mediaDevices) {
-          navigator.mediaDevices = {};
-        }
-        if (!navigator.mediaDevices.getUserMedia) {
-          const legacyGUM = navigator.getUserMedia || navigator.webkitGetUserMedia || navigator.mozGetUserMedia;
-          if (legacyGUM) {
-            navigator.mediaDevices.getUserMedia = function(constraints) {
-              return new Promise(function(resolve, reject) {
-                legacyGUM.call(navigator, constraints, resolve, reject);
-              });
-            };
-          }
-        }
+        const iceServers = Array.isArray(customIceServers) && customIceServers.length > 0
+          ? customIceServers
+          : DEFAULT_ICE_SERVERS;
 
-        if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-          throw new Error('Camera device access API is not available on this webview context.');
+        async function getStream(isAudio) {
+          const constraints = {
+            video: isAudio ? false : { facingMode: 'user', width: { ideal: 640 }, height: { ideal: 480 } },
+            audio: true
+          };
+
+          if (typeof navigator !== 'undefined' && navigator.mediaDevices && typeof navigator.mediaDevices.getUserMedia === 'function') {
+            try {
+              return await navigator.mediaDevices.getUserMedia(constraints);
+            } catch (e) {
+              console.warn('[WebRTC] mediaDevices.getUserMedia failed:', e);
+            }
+          }
+
+          const legacyGUM = typeof navigator !== 'undefined' && (
+            navigator.getUserMedia ||
+            navigator.webkitGetUserMedia ||
+            navigator.mozGetUserMedia ||
+            navigator.msGetUserMedia
+          );
+
+          if (typeof legacyGUM === 'function') {
+            return new Promise((resolve, reject) => {
+              legacyGUM.call(navigator, constraints, resolve, reject);
+            });
+          }
+
+          throw new Error('Camera access API not available (secure=' + window.isSecureContext + ', origin=' + window.location.origin + ')');
         }
 
         const isAudioOnly = mode === 'audio';
-        localStream = await navigator.mediaDevices.getUserMedia({
-          video: isAudioOnly ? false : { facingMode: 'user', width: { ideal: 640 }, height: { ideal: 480 } },
-          audio: true
-        });
+        localStream = await getStream(isAudioOnly);
 
         const localVid = document.getElementById('localVideo');
         localVid.srcObject = localStream;
         await localVid.play().catch(() => {});
 
-        pc = new RTCPeerConnection(ICE_CONFIG);
+        pc = new RTCPeerConnection({ iceServers: iceServers });
 
         localStream.getTracks().forEach(track => {
           pc.addTrack(track, localStream);
@@ -120,22 +133,44 @@ const WEBRTC_HTML = `
 
         pc.ontrack = (e) => {
           const remoteVid = document.getElementById('remoteVideo');
-          if (e.streams && e.streams[0]) {
-            remoteVid.srcObject = e.streams[0];
-          } else {
-            if (!remoteVid.srcObject) {
-              remoteVid.srcObject = new MediaStream();
-            }
-            remoteVid.srcObject.addTrack(e.track);
+          const remoteAud = document.getElementById('remoteAudio');
+
+          if (!remoteContainer) {
+            remoteContainer = new MediaStream();
           }
+          if (!remoteContainer.getTracks().some(t => t.id === e.track.id)) {
+            remoteContainer.addTrack(e.track);
+          }
+          if (e.streams && e.streams[0]) {
+            e.streams[0].getTracks().forEach(st => {
+              if (!remoteContainer.getTracks().some(t => t.id === st.id)) {
+                remoteContainer.addTrack(st);
+              }
+            });
+          }
+
+          if (remoteVid.srcObject !== remoteContainer) {
+            remoteVid.srcObject = remoteContainer;
+          }
+          if (remoteAud && remoteAud.srcObject !== remoteContainer) {
+            remoteAud.srcObject = remoteContainer;
+          }
+
+          remoteVid.onplaying = () => {
+            document.getElementById('remoteStatus').style.display = 'none';
+          };
+
           remoteVid.play().catch(() => {});
-          document.getElementById('remoteStatus').style.display = 'none';
+          if (remoteAud) remoteAud.play().catch(() => {});
+
+          if (isAudioOnly) {
+            document.getElementById('remoteStatus').style.display = 'none';
+          }
           sendToNative({ type: 'connected' });
         };
 
         pc.onconnectionstatechange = () => {
           if (pc.connectionState === 'connected') {
-            document.getElementById('remoteStatus').style.display = 'none';
             sendToNative({ type: 'connected' });
           }
         };
@@ -174,11 +209,19 @@ const WEBRTC_HTML = `
 
         if (signal.type === 'offer') {
           await pc.setRemoteDescription(new RTCSessionDescription(signal.data));
+          while (pendingCandidates.length > 0) {
+            const c = pendingCandidates.shift();
+            pc.addIceCandidate(new RTCIceCandidate(c)).catch(() => {});
+          }
           const answer = await pc.createAnswer();
           await pc.setLocalDescription(answer);
           sendToNative({ type: 'answer', data: answer });
         } else if (signal.type === 'answer') {
           await pc.setRemoteDescription(new RTCSessionDescription(signal.data));
+          while (pendingCandidates.length > 0) {
+            const c = pendingCandidates.shift();
+            pc.addIceCandidate(new RTCIceCandidate(c)).catch(() => {});
+          }
         } else if (signal.type === 'candidate') {
           if (pc.remoteDescription && pc.remoteDescription.type) {
             await pc.addIceCandidate(new RTCIceCandidate(signal.data));
@@ -202,7 +245,7 @@ const WEBRTC_HTML = `
 `;
 
 export const NativeWebRTCStream = forwardRef<NativeWebRTCStreamRef, NativeWebRTCStreamProps>(
-  ({ roomId, role, mode, partnerName, onSendSignal, onConnected }, ref) => {
+  ({ roomId, role, mode, partnerName, iceServers, onSendSignal, onConnected }, ref) => {
     const webViewRef = useRef<any>(null);
     const RNCWebView = WebView as any;
 
@@ -231,7 +274,9 @@ export const NativeWebRTCStream = forwardRef<NativeWebRTCStreamRef, NativeWebRTC
     };
 
     const onLoadEnd = () => {
-      const initJs = `initWebRTC("${role}", "${mode}", "${partnerName || 'Stranger'}"); true;`;
+      const safePartner = JSON.stringify(partnerName || 'Stranger');
+      const safeIce = JSON.stringify(iceServers || []);
+      const initJs = `initWebRTC(${JSON.stringify(role)}, ${JSON.stringify(mode)}, ${safePartner}, ${safeIce}); true;`;
       webViewRef.current?.injectJavaScript(initJs);
     };
 
@@ -241,7 +286,7 @@ export const NativeWebRTCStream = forwardRef<NativeWebRTCStreamRef, NativeWebRTC
           ref={webViewRef}
           source={{
             html: WEBRTC_HTML,
-            baseUrl: 'https://localhost',
+            baseUrl: 'http://localhost',
           }}
           style={styles.webView}
           originWhitelist={['*']}

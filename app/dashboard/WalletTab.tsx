@@ -4,22 +4,25 @@
 import React, { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import { motion, AnimatePresence } from 'framer-motion';
-import { X, CreditCard, Wallet, TrendingUp } from 'lucide-react';
+import { X, CreditCard, Wallet, TrendingUp, Coins, Sparkles } from 'lucide-react';
 import { useAlertDialog } from '../components/AlertDialog';
 import STWalletManager from '../components/protocol/STWalletManager';
+import NetWorthModal from '../components/NetWorthModal';
 
 interface WalletTabProps {
   withdrawable: number;
   balance: number;
+  username?: string;
 }
 
-export default function WalletTab({ withdrawable, balance }: WalletTabProps) {
+export default function WalletTab({ withdrawable, balance, username = '' }: WalletTabProps) {
   const router = useRouter();
   const { alert: customAlert, AlertDialog } = useAlertDialog();
   
   const [isProcessing, setIsProcessing] = useState(false);
   const [showWithdrawModal, setShowWithdrawModal] = useState(false);
   const [showTopUpModal, setShowTopUpModal] = useState(false);
+  const [showNetWorthModal, setShowNetWorthModal] = useState(false);
   const [upiId, setUpiId] = useState('');
   const [withdrawAmount, setWithdrawAmount] = useState<number>(0);
 
@@ -155,6 +158,34 @@ export default function WalletTab({ withdrawable, balance }: WalletTabProps) {
 
   return (
     <div className="space-y-8 relative">
+      {/* CREATIVE NET WORTH VALUATION CARD */}
+      <div className="bg-gradient-to-br from-amber-500/10 via-amber-500/[0.04] to-transparent border border-amber-500/25 rounded-2xl p-6 sm:p-8 shadow-sm flex flex-col md:flex-row md:items-center justify-between gap-6 relative overflow-hidden">
+        <div className="relative z-10">
+          <div className="flex items-center gap-2 mb-2">
+            <span className="text-xs font-bold uppercase tracking-wider text-amber-600 dark:text-amber-400 flex items-center gap-1.5">
+              <Sparkles className="w-3.5 h-3.5" /> Supertime Time-Ledger Wealth Engine
+            </span>
+            <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-amber-500/10 text-amber-600 dark:text-amber-400 font-semibold border border-amber-500/20">
+              Multi-Currency
+            </span>
+          </div>
+          <h2 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-gray-900 dark:text-foreground">
+            Creative Net Worth & Artwork Valuation
+          </h2>
+          <p className="text-sm text-gray-600 dark:text-muted mt-1 max-w-xl">
+            Your wealth is mathematically linked to the present market value of your artworks, master session artifacts, and collective faith level across 9 global and crypto currencies.
+          </p>
+        </div>
+
+        <button
+          onClick={() => setShowNetWorthModal(true)}
+          className="bg-amber-500 hover:bg-amber-600 active:scale-95 text-white font-bold py-3.5 px-6 rounded-xl shadow-md transition-all flex items-center justify-center gap-2 text-sm shrink-0 cursor-pointer"
+        >
+          <Coins className="w-4.5 h-4.5" />
+          <span>Inspect Net Worth</span>
+        </button>
+      </div>
+
       <div className="grid md:grid-cols-2 gap-8">
         
         {/* WITHDRAWABLE / EARNINGS */}
@@ -186,7 +217,7 @@ export default function WalletTab({ withdrawable, balance }: WalletTabProps) {
             <span className="text-sm font-medium text-gray-500">Credits</span>
             <h2 className="text-4xl font-medium tracking-tight text-gray-900 dark:text-foreground mt-2 mb-4">{balance.toLocaleString()} Credits</h2>
             <p className="text-sm text-gray-500 dark:text-muted mb-8">
-              Use credits to book creators and access premium features.
+              Use credits to book artists and access premium features.
             </p>
           </div>
           <button 
@@ -327,6 +358,15 @@ export default function WalletTab({ withdrawable, balance }: WalletTabProps) {
           </motion.div>
         )}
       </AnimatePresence>
+      {/* NET WORTH & CREATIVE WEALTH MODAL */}
+      <NetWorthModal
+        isOpen={showNetWorthModal}
+        onClose={() => setShowNetWorthModal(false)}
+        username={username || 'creator'}
+        liquidBalance={balance}
+        withdrawable={withdrawable}
+      />
+
       {AlertDialog}
     </div>
   );

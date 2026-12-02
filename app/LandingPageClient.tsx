@@ -3,11 +3,13 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
-import { ArrowRight, Video, Camera, Mic, ChevronDown } from 'lucide-react';
+import { ArrowRight, Video, Camera, Mic, ChevronDown, Sparkles, DollarSign, Globe, Zap, CheckCircle2 } from 'lucide-react';
 import { useUser } from "@clerk/nextjs";
 import { checkAvailability, completeOnboarding } from './actions';
 import Header from './components/Header';
 import Footer from './components/Footer';
+import HowItWorks from './components/landing/HowItWorks';
+import EarningsCalculator from './components/landing/EarningsCalculator';
 
 export default function LandingPageClient({
   session,
@@ -24,16 +26,25 @@ export default function LandingPageClient({
   const [username, setUsername] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
-  const [onlineCount, setOnlineCount] = useState<number>(1420);
+  const [onlineCount, setOnlineCount] = useState<number | null>(null);
   const [talkMode, setTalkMode] = useState<'video' | 'audio'>('video');
   const isLoggedIn = !!clerkUser;
+
+  // Ref for smooth-scrolling to claim input from calculator / how-it-works
+  const claimInputRef = useRef<HTMLInputElement>(null);
+
+  const scrollToClaim = () => {
+    if (claimInputRef.current) {
+      claimInputRef.current.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      claimInputRef.current.focus();
+    }
+  };
 
   // Live selfie camera preview for signed-in users
   const videoRef = useRef<HTMLVideoElement>(null);
   const streamRef = useRef<MediaStream | null>(null);
   const [cameraActive, setCameraActive] = useState(false);
   const [cameraError, setCameraError] = useState<string | null>(null);
-  const [isFrameHovered, setIsFrameHovered] = useState(false);
 
   // Hardware device selection (Camera & Mic)
   const [videoDevices, setVideoDevices] = useState<MediaDeviceInfo[]>([]);
@@ -45,7 +56,7 @@ export default function LandingPageClient({
     fetch('/api/roulette/online')
       .then((res) => res.json())
       .then((data) => {
-        if (typeof data?.count === 'number' && data.count > 0) {
+        if (typeof data?.count === 'number') {
           setOnlineCount(data.count);
         }
       })
@@ -199,6 +210,191 @@ export default function LandingPageClient({
     selectedVideoId ? `&cam=${encodeURIComponent(selectedVideoId)}` : ''
   }${selectedAudioId ? `&mic=${encodeURIComponent(selectedAudioId)}` : ''}`;
 
+  if (isLoggedIn) {
+    return (
+      <div className="h-[100dvh] bg-neutral-950 text-white font-sans selection:bg-white selection:text-black antialiased flex flex-col relative overflow-hidden">
+        {/* Always-Visible Top Navigation Bar */}
+        <div className="relative z-30 shrink-0">
+          <Header />
+        </div>
+
+        {/* Full-Screen Live Viewfinder Backdrop */}
+        <div className="absolute inset-0 z-0 pointer-events-none">
+          {talkMode === 'audio' ? (
+            <div className="w-full h-full flex flex-col items-center justify-center bg-neutral-950 select-none">
+              <div className="relative flex items-center justify-center mb-4">
+                <div className="w-40 h-40 rounded-full bg-white/5 animate-ping absolute" />
+                <div className="w-28 h-28 rounded-full bg-white/10 animate-pulse absolute" />
+                <div className="w-16 h-16 rounded-full bg-white text-black flex items-center justify-center shadow-2xl relative z-10">
+                  <Mic className="w-7 h-7" />
+                </div>
+              </div>
+              <p className="text-sm font-semibold text-white tracking-tight">Audio Mode Ready</p>
+              <p className="text-xs text-neutral-400 mt-1">Camera off · Matching voice-first</p>
+            </div>
+          ) : (
+            <>
+              <video
+                ref={videoRef}
+                autoPlay
+                playsInline
+                muted
+                className={`w-full h-full object-cover -scale-x-100 transition-opacity duration-500 ${
+                  cameraActive ? 'opacity-100' : 'opacity-0'
+                }`}
+              />
+              {!cameraActive && (
+                <div className="absolute inset-0 flex flex-col items-center justify-center p-6 text-center bg-neutral-950">
+                  <div className="w-12 h-12 rounded-full bg-white/5 border border-white/15 flex items-center justify-center mb-3">
+                    <Camera className="w-5 h-5 text-neutral-400" />
+                  </div>
+                  <p className="text-xs sm:text-sm text-neutral-400 max-w-xs">
+                    {cameraError ? cameraError : 'Starting full-screen camera mirror...'}
+                  </p>
+                </div>
+              )}
+            </>
+          )}
+
+          {/* Subtle Atmospheric Gradient Vignette so foreground text and icons always pop */}
+          <div className="absolute inset-0 bg-gradient-to-t from-black/85 via-black/25 to-black/50" />
+        </div>
+
+        {/* Always-Visible Foreground Text, CTA & Icons */}
+        <main className="relative z-20 flex-1 flex flex-col justify-end w-full max-w-6xl mx-auto px-5 sm:px-8 md:px-12 pb-5 sm:pb-8">
+          <div className="flex flex-col md:flex-row md:items-end justify-between gap-6">
+            {/* Bottom-Left: Hero Text & Action Stack */}
+            <div className="space-y-3.5 max-w-md">
+              <h1 className="text-3xl sm:text-4xl md:text-5xl font-bold tracking-tight text-white leading-[1.08] drop-shadow-lg">
+                Talk live in Supertime.
+              </h1>
+
+              <p className="text-xs sm:text-sm text-neutral-200 leading-relaxed max-w-sm drop-shadow">
+                Spontaneous 1-on-1 conversations with real people. Pure human presence, full frame.
+              </p>
+
+              {/* Media Mode Switcher (Video vs Audio-Only) */}
+              <div className="flex items-center p-1 rounded-2xl bg-black/60 backdrop-blur-xl border border-white/15 shadow-lg max-w-sm">
+                <button
+                  type="button"
+                  onClick={() => setTalkMode('video')}
+                  className={`flex-1 flex items-center justify-center gap-2 py-2 px-3 rounded-xl text-xs font-semibold transition-all cursor-pointer ${
+                    talkMode === 'video'
+                      ? 'bg-white text-black shadow-xs'
+                      : 'text-neutral-300 hover:text-white'
+                  }`}
+                >
+                  <Video className="w-3.5 h-3.5" />
+                  <span>Video Mode</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setTalkMode('audio')}
+                  className={`flex-1 flex items-center justify-center gap-2 py-2 px-3 rounded-xl text-xs font-semibold transition-all cursor-pointer ${
+                    talkMode === 'audio'
+                      ? 'bg-white text-black shadow-xs'
+                      : 'text-neutral-300 hover:text-white'
+                  }`}
+                >
+                  <Mic className="w-3.5 h-3.5" />
+                  <span>Audio Only</span>
+                </button>
+              </div>
+
+              {/* Primary CTA */}
+              <div className="max-w-sm">
+                <Link
+                  href={supertalksHref}
+                  className="w-full flex items-center justify-center gap-2 py-3.5 px-6 rounded-2xl bg-white text-black font-bold text-sm sm:text-base hover:bg-neutral-200 active:scale-[0.99] transition-all cursor-pointer shadow-2xl"
+                >
+                  <span>{talkMode === 'audio' ? 'Start an Audio Supertalk' : 'Start a Supertalk'}</span>
+                  <ArrowRight className="w-4 h-4" />
+                </Link>
+              </div>
+
+              {/* Honest Live Count & Quick Links */}
+              <div className="flex items-center justify-between text-xs text-neutral-300 max-w-sm px-1 pt-0.5">
+                <span className="flex items-center gap-1.5 font-medium text-white">
+                  <span className="w-1.5 h-1.5 rounded-full bg-white animate-pulse" />
+                  {onlineCount !== null && onlineCount > 0 ? `${onlineCount.toLocaleString()} live now` : 'Live talks ready'}
+                </span>
+                <div className="flex items-center gap-3">
+                  <Link href="/dashboard" className="text-white hover:underline font-semibold flex items-center gap-1">
+                    Studio <ArrowRight className="w-3 h-3" />
+                  </Link>
+                  {currentHandle && (
+                    <>
+                      <span className="text-white/30">•</span>
+                      <Link href={`/${currentHandle}`} className="text-white hover:underline font-semibold">
+                        Profile
+                      </Link>
+                    </>
+                  )}
+                </div>
+              </div>
+            </div>
+
+            {/* Bottom-Right: Always-Visible Camera & Mic Hardware Selectors */}
+            <div className="flex items-center gap-2 p-1.5 rounded-2xl bg-black/65 backdrop-blur-xl border border-white/15 shadow-xl w-full sm:w-auto max-w-sm">
+              {talkMode === 'video' && (
+                <div className="flex-1 sm:w-40 relative min-w-0">
+                  <div className="flex items-center gap-1.5 px-2.5 py-2 rounded-xl bg-white/10 hover:bg-white/15 text-white text-[11px] font-medium transition-colors cursor-pointer min-w-0">
+                    <Camera className="w-3.5 h-3.5 text-neutral-300 shrink-0" />
+                    <select
+                      value={selectedVideoId}
+                      onChange={(e) => handleVideoChange(e.target.value)}
+                      className="bg-transparent text-white text-[11px] font-medium outline-none cursor-pointer w-full truncate appearance-none pr-3"
+                      title="Select Camera"
+                    >
+                      {videoDevices.length > 0 ? (
+                        videoDevices.map((d, i) => (
+                          <option key={d.deviceId || i} value={d.deviceId} className="bg-neutral-900 text-white text-xs">
+                            {d.label || `Camera ${i + 1}`}
+                          </option>
+                        ))
+                      ) : (
+                        <option value="" className="bg-neutral-900 text-white text-xs">
+                          {cameraActive ? 'Camera Connected' : 'Default Camera'}
+                        </option>
+                      )}
+                    </select>
+                    <ChevronDown className="w-3 h-3 text-neutral-400 absolute right-2 pointer-events-none shrink-0" />
+                  </div>
+                </div>
+              )}
+
+              <div className="flex-1 sm:w-40 relative min-w-0">
+                <div className="flex items-center gap-1.5 px-2.5 py-2 rounded-xl bg-white/10 hover:bg-white/15 text-white text-[11px] font-medium transition-colors cursor-pointer min-w-0">
+                  <Mic className="w-3.5 h-3.5 text-neutral-300 shrink-0" />
+                  <select
+                    value={selectedAudioId}
+                    onChange={(e) => handleAudioChange(e.target.value)}
+                    className="bg-transparent text-white text-[11px] font-medium outline-none cursor-pointer w-full truncate appearance-none pr-3"
+                    title="Select Microphone"
+                  >
+                    {audioDevices.length > 0 ? (
+                      audioDevices.map((d, i) => (
+                        <option key={d.deviceId || i} value={d.deviceId} className="bg-neutral-900 text-white text-xs">
+                          {d.label || `Mic ${i + 1}`}
+                        </option>
+                      ))
+                    ) : (
+                      <option value="" className="bg-neutral-900 text-white text-xs">Default Mic</option>
+                    )}
+                  </select>
+                  <ChevronDown className="w-3 h-3 text-neutral-400 absolute right-2 pointer-events-none shrink-0" />
+                </div>
+              </div>
+            </div>
+          </div>
+        </main>
+
+        {/* Always-Visible Bottom Bar / Footer */}
+        <Footer className="relative z-20 py-2.5 bg-black/55 backdrop-blur-md border-t border-white/10 text-neutral-400" showFearless={false} />
+      </div>
+    );
+  }
+
   return (
     <div className="min-h-screen bg-background text-foreground font-sans selection:bg-foreground selection:text-background antialiased transition-colors duration-300 flex flex-col justify-between">
       {/* Navigation */}
@@ -209,241 +405,55 @@ export default function LandingPageClient({
         <div className="w-full px-5 sm:px-8 md:px-12 max-w-5xl mx-auto">
 
           {/* ============================================================== */}
-          {/* SIGNED-IN HERO STATE: Left Content + Right Live Mirror        */}
+          {/* SIGNED-OUT HERO STATE: Left Content + Right Claim Card        */}
           {/* ============================================================== */}
-          {isLoggedIn ? (
-            <div className="grid md:grid-cols-12 gap-8 lg:gap-12 items-center">
-              {/* Left Column: Heading, Subtitle, Switcher, Button & Links */}
-              <div className="md:col-span-7 space-y-4">
-                <h1 className="text-3xl sm:text-4xl md:text-5xl font-bold tracking-tight text-foreground leading-[1.1]">
-                  Talk live in Supertime.
-                </h1>
-
-                <p className="text-sm sm:text-base text-muted leading-relaxed max-w-md">
-                  Spontaneous 1-on-1 video conversations with real people. 30-second rounds. No awkward silences, just pure human presence.
-                </p>
-
-                {/* Media Mode Switcher (Video vs Audio-Only) */}
-                <div className="flex items-center p-1 rounded-2xl bg-surface border border-border shadow-xs max-w-sm">
-                  <button
-                    type="button"
-                    onClick={() => setTalkMode('video')}
-                    className={`flex-1 flex items-center justify-center gap-2 py-2 px-3 rounded-xl text-xs font-semibold transition-all cursor-pointer ${talkMode === 'video'
-                      ? 'bg-foreground text-background shadow-xs'
-                      : 'text-muted hover:text-foreground'
-                      }`}
-                  >
-                    <Video className="w-3.5 h-3.5" />
-                    <span>Video Mode</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setTalkMode('audio')}
-                    className={`flex-1 flex items-center justify-center gap-2 py-2 px-3 rounded-xl text-xs font-semibold transition-all cursor-pointer ${talkMode === 'audio'
-                      ? 'bg-foreground text-background shadow-xs'
-                      : 'text-muted hover:text-foreground'
-                      }`}
-                  >
-                    <Mic className="w-3.5 h-3.5" />
-                    <span>Audio Only</span>
-                  </button>
-                </div>
-
-                {/* Primary Action Button: Simple Black Button */}
-                <div className="max-w-sm">
-                  <Link
-                    href={supertalksHref}
-                    className="w-full flex items-center justify-center gap-2 py-3.5 px-6 rounded-2xl bg-black dark:bg-white text-white dark:text-black font-semibold text-sm sm:text-base hover:opacity-90 active:scale-[0.99] transition-all cursor-pointer shadow-sm"
-                  >
-                    <span>{talkMode === 'audio' ? 'Start an Audio Supertalk' : 'Start a Supertalk'}</span>
-                    <ArrowRight className="w-4 h-4" />
-                  </Link>
-                </div>
-
-                {/* Status / Quick Links */}
-                <div className="flex items-center justify-between text-xs text-muted max-w-sm px-1 pt-0.5">
-                  <span className="flex items-center gap-1.5 font-medium text-emerald-600 dark:text-emerald-400">
-                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
-                    {onlineCount.toLocaleString()} online now
-                  </span>
-                  <div className="flex items-center gap-3">
-                    <Link href="/dashboard" className="text-foreground hover:underline font-semibold flex items-center gap-1">
-                      Studio <ArrowRight className="w-3 h-3" />
-                    </Link>
-                    {currentHandle && (
-                      <>
-                        <span>•</span>
-                        <Link href={`/${currentHandle}`} className="text-foreground hover:underline font-semibold">
-                          Profile
-                        </Link>
-                      </>
-                    )}
-                  </div>
-                </div>
-              </div>
-
-              {/* Right Column: Live Viewfinder Mirror */}
-              <div className="md:col-span-5 flex justify-center">
-                <div
-                  onMouseEnter={() => setIsFrameHovered(true)}
-                  onMouseLeave={() => setIsFrameHovered(false)}
-                  className="group w-full max-w-xs sm:max-w-sm mx-auto relative aspect-[4/3] rounded-2xl sm:rounded-3xl overflow-hidden bg-neutral-950 border border-border shadow-md"
-                >
-                  {talkMode === 'audio' ? (
-                    <div className="absolute inset-0 flex flex-col items-center justify-center p-6 text-center bg-neutral-950 select-none">
-                      <div className="relative flex items-center justify-center mb-3">
-                        <div className="w-16 h-16 rounded-full bg-emerald-500/10 animate-ping absolute" />
-                        <div className="w-12 h-12 rounded-full bg-emerald-500/20 animate-pulse absolute" />
-                        <div className="w-10 h-10 rounded-full bg-emerald-500 flex items-center justify-center shadow-lg relative z-10 text-black">
-                          <Mic className="w-5 h-5 text-black" />
-                        </div>
-                      </div>
-                      <p className="text-sm font-semibold text-white tracking-tight">Audio Mode Active</p>
-                      <p className="text-xs text-neutral-400 mt-1 max-w-xs leading-relaxed">
-                        Camera is off · Matching with audio-ready callers
-                      </p>
-                    </div>
-                  ) : (
-                    <>
-                      <video
-                        ref={videoRef}
-                        autoPlay
-                        playsInline
-                        muted
-                        className={`w-full h-full object-cover -scale-x-100 transition-opacity duration-300 ${cameraActive ? 'opacity-100' : 'opacity-0'
-                          }`}
-                      />
-
-                      {!cameraActive && (
-                        <div className="absolute inset-0 flex flex-col items-center justify-center p-4 text-center">
-                          <div className="w-10 h-10 rounded-full bg-surface border border-border flex items-center justify-center mb-2">
-                            <Camera className="w-4 h-4 text-muted" />
-                          </div>
-                          <p className="text-xs text-muted max-w-xs">
-                            {cameraError ? cameraError : 'Starting camera mirror...'}
-                          </p>
-                        </div>
-                      )}
-                    </>
-                  )}
-
-                  {/* Bottom Hover Bar: Camera and Mic Source Selectors */}
-                  <div className={`absolute bottom-2.5 inset-x-2.5 flex items-center gap-1.5 p-1.5 rounded-2xl bg-black/85 backdrop-blur-md border border-white/10 transition-all duration-200 z-20 ${
-                    isFrameHovered ? 'opacity-100 pointer-events-auto' : 'opacity-0 pointer-events-none group-hover:opacity-100 group-hover:pointer-events-auto'
-                  }`}>
-                    {/* Video Source Selector (only in video mode) */}
-                    {talkMode === 'video' && (
-                      <div className="flex-1 relative min-w-0">
-                        <div className="flex items-center gap-1 px-2 py-1.5 rounded-xl bg-white/10 hover:bg-white/15 text-white text-[11px] font-medium transition-colors cursor-pointer min-w-0">
-                          <Camera className="w-3.5 h-3.5 text-neutral-300 shrink-0" />
-                          <select
-                            value={selectedVideoId}
-                            onChange={(e) => handleVideoChange(e.target.value)}
-                            className="bg-transparent text-white text-[11px] font-medium outline-none cursor-pointer w-full truncate appearance-none pr-3"
-                            title="Select Camera"
-                          >
-                            {videoDevices.length > 0 ? (
-                              videoDevices.map((d, i) => (
-                                <option key={d.deviceId || i} value={d.deviceId} className="bg-neutral-900 text-white text-xs">
-                                  {d.label || `Camera ${i + 1}`}
-                                </option>
-                              ))
-                            ) : (
-                              <option value="" className="bg-neutral-900 text-white text-xs">
-                                {cameraActive ? 'Camera Connected' : 'Default Camera'}
-                              </option>
-                            )}
-                          </select>
-                          <ChevronDown className="w-3 h-3 text-neutral-400 absolute right-1.5 pointer-events-none shrink-0" />
-                        </div>
-                      </div>
-                    )}
-
-                    {/* Audio Source Selector */}
-                    <div className="flex-1 relative min-w-0">
-                      <div className="flex items-center gap-1 px-2 py-1.5 rounded-xl bg-white/10 hover:bg-white/15 text-white text-[11px] font-medium transition-colors cursor-pointer min-w-0">
-                        <Mic className="w-3.5 h-3.5 text-neutral-300 shrink-0" />
-                        <select
-                          value={selectedAudioId}
-                          onChange={(e) => handleAudioChange(e.target.value)}
-                          className="bg-transparent text-white text-[11px] font-medium outline-none cursor-pointer w-full truncate appearance-none pr-3"
-                          title="Select Microphone"
-                        >
-                          {audioDevices.length > 0 ? (
-                            audioDevices.map((d, i) => (
-                              <option key={d.deviceId || i} value={d.deviceId} className="bg-neutral-900 text-white text-xs">
-                                {d.label || `Mic ${i + 1}`}
-                              </option>
-                            ))
-                          ) : (
-                            <option value="" className="bg-neutral-900 text-white text-xs">Default Mic</option>
-                          )}
-                        </select>
-                        <ChevronDown className="w-3 h-3 text-neutral-400 absolute right-1.5 pointer-events-none shrink-0" />
-                      </div>
-                    </div>
-                  </div>
-                </div>
-              </div>
-            </div>
-          ) : (
-            /* ============================================================== */
-            /* SIGNED-OUT HERO STATE: Left Content + Right Claim Card        */
-            /* ============================================================== */
-            <div className="grid md:grid-cols-12 gap-8 lg:gap-12 items-center">
+          <div className="grid md:grid-cols-12 gap-8 lg:gap-12 items-center">
               {/* Left Column: Heading, Subtitle, Switcher, Button & Online Count */}
               <div className="md:col-span-7 space-y-4">
-                <h1 className="text-3xl sm:text-4xl md:text-5xl font-bold tracking-tight text-foreground leading-[1.1]">
-                  Talk live in Supertime.
+                <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-surface border border-border text-xs font-semibold text-muted shadow-2xs">
+                  <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
+                  <span>Monetize your time & presence directly</span>
+                </div>
+
+                <h1 className="text-3xl sm:text-4xl md:text-5xl font-extrabold tracking-tight text-foreground leading-[1.1]">
+                  Your presence has value.<br />
+                  Get paid to talk live.
                 </h1>
 
                 <p className="text-sm sm:text-base text-muted leading-relaxed max-w-md">
-                  Spontaneous 1-on-1 video conversations with real people. 30-second rounds. No awkward silences, just pure human presence.
+                  Claim your custom link, set your rate per minute or session, and host 1:1 video calls with clients, fans, and peers. Direct browser HD calls, upfront payments, and instant payouts.
                 </p>
 
-                {/* Media Mode Switcher (Video vs Audio-Only) */}
-                <div className="flex items-center p-1 rounded-2xl bg-surface border border-border shadow-xs max-w-sm">
+                {/* Primary Action Buttons */}
+                <div className="flex flex-col sm:flex-row gap-2.5 max-w-md pt-1">
                   <button
                     type="button"
-                    onClick={() => setTalkMode('video')}
-                    className={`flex-1 flex items-center justify-center gap-2 py-2 px-3 rounded-xl text-xs font-semibold transition-all cursor-pointer ${talkMode === 'video'
-                      ? 'bg-foreground text-background shadow-xs'
-                      : 'text-muted hover:text-foreground'
-                      }`}
+                    onClick={scrollToClaim}
+                    className="flex-1 flex items-center justify-center gap-2 py-3 px-5 rounded-2xl bg-black dark:bg-white text-white dark:text-black font-bold text-sm hover:opacity-90 active:scale-[0.99] transition-all cursor-pointer shadow-sm"
                   >
-                    <Video className="w-3.5 h-3.5" />
-                    <span>Video Mode</span>
+                    <span>Claim Your Link</span>
+                    <ArrowRight className="w-4 h-4" />
                   </button>
-                  <button
-                    type="button"
-                    onClick={() => setTalkMode('audio')}
-                    className={`flex-1 flex items-center justify-center gap-2 py-2 px-3 rounded-xl text-xs font-semibold transition-all cursor-pointer ${talkMode === 'audio'
-                      ? 'bg-foreground text-background shadow-xs'
-                      : 'text-muted hover:text-foreground'
-                      }`}
-                  >
-                    <Mic className="w-3.5 h-3.5" />
-                    <span>Audio Only</span>
-                  </button>
-                </div>
 
-                {/* Primary Action Button: Simple Black Button */}
-                <div className="max-w-sm">
                   <Link
                     href={supertalksHref}
-                    className="w-full flex items-center justify-center gap-2 py-3.5 px-6 rounded-2xl bg-black dark:bg-white text-white dark:text-black font-semibold text-sm sm:text-base hover:opacity-90 active:scale-[0.99] transition-all cursor-pointer shadow-sm"
+                    className="flex items-center justify-center gap-2 py-3 px-4 rounded-2xl bg-surface border border-border text-foreground font-semibold text-xs hover:border-foreground/30 transition-all cursor-pointer shrink-0"
                   >
-                    <span>{talkMode === 'audio' ? 'Start an Audio Supertalk' : 'Start a Supertalk'}</span>
-                    <ArrowRight className="w-4 h-4" />
+                    <Video className="w-3.5 h-3.5 text-muted" />
+                    <span>Try Free Supertalk</span>
                   </Link>
                 </div>
 
-                {/* Online status */}
-                <div className="flex items-center gap-2 text-xs text-muted max-w-sm px-1 pt-0.5">
+                {/* Online status & Discovery */}
+                <div className="flex flex-wrap items-center gap-2 text-xs text-muted max-w-sm px-1 pt-0.5">
                   <span className="flex items-center gap-1.5 font-medium text-emerald-600 dark:text-emerald-400">
                     <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
-                    {onlineCount.toLocaleString()} online now
+                    {onlineCount !== null && onlineCount > 0 ? `${onlineCount.toLocaleString()} live now` : 'Live talks open'}
                   </span>
+                  <span>·</span>
+                  <Link href="/explore" className="hover:text-foreground underline underline-offset-2 font-medium">
+                    Explore artists →
+                  </Link>
                 </div>
               </div>
 
@@ -452,10 +462,10 @@ export default function LandingPageClient({
                 <div className="w-full max-w-sm p-5 sm:p-6 rounded-3xl bg-surface border border-border shadow-xs space-y-4">
                   <div>
                     <div className="text-xs font-semibold text-muted uppercase tracking-wider mb-1">
-                      Or claim your personal link
+                      Claim your personal link
                     </div>
                     <p className="text-xs text-muted leading-relaxed">
-                      Reserve your personal handle for direct calls and live presence.
+                      Reserve your personal handle for direct paid calls, bookings, and live presence.
                     </p>
                   </div>
 
@@ -463,6 +473,7 @@ export default function LandingPageClient({
                     <div className="flex items-center bg-background border border-border rounded-xl overflow-hidden focus-within:border-foreground transition-all p-1 shadow-xs">
                       <span className="text-muted text-[11px] sm:text-xs font-medium pl-2 sm:pl-2.5 select-none shrink-0">supertime.wtf/</span>
                       <input
+                        ref={claimInputRef}
                         type="text"
                         value={username}
                         onChange={(e) => setUsername(e.target.value.toLowerCase().replace(/[^a-z0-9_]/g, ''))}
@@ -486,13 +497,73 @@ export default function LandingPageClient({
                 </div>
               </div>
             </div>
-          )}
 
         </div>
       </section>
 
+      {/* Marketing sections — only shown to visitors/logged-out users */}
+      {!isLoggedIn && (
+        <>
+          {/* How It Works Section */}
+          <section id="how-it-works" className="py-20 px-4 sm:px-6 md:px-8 border-t border-border bg-surface/30 scroll-mt-14">
+            <HowItWorks onClaimClick={scrollToClaim} />
+          </section>
+
+          {/* Earnings Calculator Section */}
+          <section id="calculator" className="py-20 px-4 sm:px-6 md:px-8 border-t border-border scroll-mt-14">
+            <EarningsCalculator onClaimClick={scrollToClaim} />
+          </section>
+
+          {/* Bottom CTA Banner */}
+          <section className="py-20 px-4 sm:px-6 md:px-8 border-t border-border bg-surface/50 text-center relative overflow-hidden">
+            <div className="max-w-2xl mx-auto space-y-6 relative z-10">
+              <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 text-xs font-semibold uppercase tracking-wider">
+                <Sparkles className="w-3.5 h-3.5" />
+                <span>Launch Today · 100% Free to Claim</span>
+              </div>
+
+              <h2 className="text-3xl sm:text-4xl font-extrabold tracking-tight text-foreground">
+                Your link is waiting for you.
+              </h2>
+
+              <p className="text-sm sm:text-base text-muted leading-relaxed max-w-lg mx-auto">
+                Reserve your handle today before someone else takes it. Set your rate and host your first paid 1-on-1 session tonight.
+              </p>
+
+              <form onSubmit={handleSubmit} className="max-w-md mx-auto">
+                <div className="flex items-center bg-background border border-border rounded-2xl overflow-hidden focus-within:border-foreground transition-all p-1.5 shadow-sm">
+                  <span className="text-muted text-xs sm:text-sm font-medium pl-3 select-none shrink-0">supertime.wtf/</span>
+                  <input
+                    type="text"
+                    value={username}
+                    onChange={(e) => setUsername(e.target.value.toLowerCase().replace(/[^a-z0-9_]/g, ''))}
+                    placeholder="yourname"
+                    className="flex-1 bg-transparent border-none outline-none text-foreground font-medium text-xs sm:text-sm placeholder:text-muted/50 px-2 py-2.5 min-w-0"
+                  />
+                  <button
+                    type="submit"
+                    disabled={!username || loading}
+                    className="bg-black dark:bg-white text-white dark:text-black text-xs sm:text-sm font-bold px-4 py-2.5 rounded-xl hover:opacity-90 disabled:opacity-40 transition-all shrink-0 cursor-pointer"
+                  >
+                    {loading ? '...' : 'Claim Link'}
+                  </button>
+                </div>
+                {error && (
+                  <div className="text-xs font-medium text-red-500 pt-2 text-center">
+                    {error}
+                  </div>
+                )}
+              </form>
+            </div>
+          </section>
+        </>
+      )}
+
       {/* Footer */}
-      <Footer className="mt-auto py-5" />
+      <Footer
+        className={isLoggedIn ? "mt-auto py-5" : "mt-auto pt-8 pb-6"}
+        showFearless={!isLoggedIn}
+      />
     </div>
   );
 }

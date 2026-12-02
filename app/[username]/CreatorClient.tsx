@@ -22,7 +22,6 @@ import {
   ShoppingBag,
   Package,
   Calendar,
-  Coffee,
   Download,
   ExternalLink,
   Check,
@@ -34,6 +33,10 @@ import {
   Lock,
   FileText,
   QrCode,
+  Coins,
+  Play,
+  Compass,
+  Rocket,
 } from 'lucide-react';
 import WalletManager from '../components/WalletManager';
 import dynamic from 'next/dynamic';
@@ -44,6 +47,10 @@ import { useAlertDialog } from '../components/AlertDialog';
 import PingModal from '../components/PingModal';
 import ProfileQRModal from '../components/ProfileQRModal';
 import CreatorLinksSheet from '../components/CreatorLinksSheet';
+import NetWorthModal from '../components/NetWorthModal';
+import IntroVideoModal from '../components/IntroVideoModal';
+import MoveMeModal from '../components/MoveMeModal';
+import { MoveMeConfig, MoveMeSupporter } from '../lib/moveme';
 
 interface CreatorClientProps {
   username: string,
@@ -56,6 +63,7 @@ interface CreatorClientProps {
   audioRate?: number;
   profileImage?: string;
   coverImage?: string;
+  introVideo?: string;
   fundraiser?: any;
   isLive?: boolean;
   isAcceptingCalls?: boolean;
@@ -70,6 +78,8 @@ interface CreatorClientProps {
   bio?: string;
   subscriptionPrice?: number;
   subscriptionBenefits?: string[];
+  moveMe?: MoveMeConfig | null;
+  moveMeSupporters?: MoveMeSupporter[];
 }
 
 // FAQ Accordion component for public profile
@@ -124,6 +134,7 @@ export default function CreatorClient({
   audioRate = 50,
   profileImage = "",
   coverImage = "",
+  introVideo = "",
   fundraiser = null,
   isLive = true,
   isAcceptingCalls = true,
@@ -137,7 +148,9 @@ export default function CreatorClient({
   _ablySignaling,
   bio = "",
   subscriptionPrice = 199,
-  subscriptionBenefits = []
+  subscriptionBenefits = [],
+  moveMe: initialMoveMe = null,
+  moveMeSupporters: initialMoveMeSupporters = []
 }: CreatorClientProps) {
   const { user: clerkUser, isLoaded } = useUser();
   const { openSignIn } = useClerk();
@@ -176,6 +189,14 @@ export default function CreatorClient({
   const [showPingModal, setShowPingModal] = useState(false);
   const [isLoadingAdmirers, setIsLoadingAdmirers] = useState(false);
   const [isLinksSheetOpen, setIsLinksSheetOpen] = useState(false);
+  const [showNetWorthModal, setShowNetWorthModal] = useState(false);
+  const [showIntroVideoModal, setShowIntroVideoModal] = useState(false);
+
+  useEffect(() => {
+    if (searchParams.get('tab') === 'networth') {
+      setShowNetWorthModal(true);
+    }
+  }, [searchParams]);
 
   const [profileTab, setProfileTab] = useState<'sessions' | 'products' | 'feast' | 'about'>('sessions');
   const [shows, setShows] = useState<any[]>([]);
@@ -204,31 +225,17 @@ export default function CreatorClient({
     if (username) fetchShows();
   }, [username]);
   const [products, setProducts] = useState<any[]>([]);
-  const [tipAmount, setTipAmount] = useState('');
   const [purchasedProduct, setPurchasedProduct] = useState<any>(null);
   const [buyingId, setBuyingId] = useState<string | null>(null);
-  const [tipping, setTipping] = useState(false);
-  const [tipSuccess, setTipSuccess] = useState(false);
-  const [isTipModalOpen, setIsTipModalOpen] = useState(false);
+  const [isMoveMeModalOpen, setIsMoveMeModalOpen] = useState(false);
+  const [moveMe, setMoveMe] = useState<MoveMeConfig | null>(initialMoveMe);
+  const [moveMeSupporters, setMoveMeSupporters] = useState<MoveMeSupporter[]>(initialMoveMeSupporters);
 
   useEffect(() => {
     fetch(`/api/user/products?username=${username}`)
       .then(res => res.json())
       .then(data => setProducts(data.products || []));
   }, [username]);
-
-  // Handle ESC key to dismiss tip modal
-  useEffect(() => {
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && isTipModalOpen) {
-        setIsTipModalOpen(false);
-      }
-    };
-    if (isTipModalOpen) {
-      window.addEventListener('keydown', handleKeyDown);
-    }
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isTipModalOpen]);
 
   const [isSubscribed, setIsSubscribed] = useState(false);
   const [isSubscribing, setIsSubscribing] = useState(false);
@@ -406,72 +413,6 @@ export default function CreatorClient({
     } catch (err) {
       console.error('Purchase error:', err);
       setBuyingId(null);
-    }
-  };
-
-  const handleTip = async () => {
-    const amount = parseInt(tipAmount);
-    if (!amount || amount < 1) return;
-    setTipping(true);
-    try {
-      const res = await fetch('/api/payment/purchase', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ amount, creatorUsername: username }),
-      });
-      const order = await res.json();
-      if (!order.orderId) { setTipping(false); return; }
-
-      const options = {
-        key: order.keyId,
-        amount: order.amount,
-        currency: order.currency,
-        order_id: order.orderId,
-        name: `Tip for @${username}`,
-        description: `₹${amount} tip`,
-        handler: async (response: any) => {
-          await fetch('/api/payment/purchase', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-              action: 'verify',
-              amount,
-              creatorUsername: username,
-              razorpay_order_id: response.razorpay_order_id,
-              razorpay_payment_id: response.razorpay_payment_id,
-              razorpay_signature: response.razorpay_signature,
-            }),
-          });
-          setTipSuccess(true);
-          setTipAmount('');
-          setTipping(false);
-          setTimeout(() => {
-            setTipSuccess(false);
-            setIsTipModalOpen(false);
-          }, 2500);
-        },
-        modal: { ondismiss: () => setTipping(false) },
-        theme: { color: '#000000' },
-      };
-      const loadRazorpay = () => new Promise((resolve) => {
-        if ((window as any).Razorpay) return resolve(true);
-        const script = document.createElement('script');
-        script.src = 'https://checkout.razorpay.com/v1/checkout.js';
-        script.onload = () => resolve(true);
-        script.onerror = () => resolve(false);
-        document.body.appendChild(script);
-      });
-
-      const isLoaded = await loadRazorpay();
-      if (!isLoaded) {
-        throw new Error("Razorpay SDK failed to load.");
-      }
-
-      const rzp = new (window as any).Razorpay(options);
-      rzp.open();
-    } catch (err) {
-      console.error('Tip error:', err);
-      setTipping(false);
     }
   };
 
@@ -1073,24 +1014,53 @@ export default function CreatorClient({
 
         {/* ── Profile Header (Apple Translucent Vibrancy + Flat Clean Surfaces) ── */}
         <div className="flex flex-col items-center text-center mb-8">
-          {/* Avatar Container with Subtle Translucent Ring */}
+          {/* Avatar Container with Subtle Translucent Ring or Story Ring */}
           <div className="relative mb-4 group">
-            <div className="w-28 h-28 rounded-full p-1 bg-surface/80 dark:bg-surface/80 backdrop-blur-xl border border-border/80 dark:border-white/10 shadow-[0_4px_20px_rgba(0,0,0,0.04)]">
-              <div className="w-full h-full rounded-full overflow-hidden bg-surface relative">
-                {profileImage ? (
-                  <img src={profileImage} alt={username} className="w-full h-full object-cover" />
-                ) : (
-                  <img
-                    src={`https://api.dicebear.com/7.x/initials/svg?seed=${username}`}
-                    alt={username}
-                    className="w-full h-full object-cover bg-surface"
-                  />
-                )}
+            {introVideo ? (
+              <button
+                type="button"
+                onClick={() => setShowIntroVideoModal(true)}
+                className="relative block rounded-full p-[3px] bg-gradient-to-tr from-purple-500 via-pink-500 to-amber-400 shadow-[0_4px_20px_rgba(168,85,247,0.25)] hover:scale-105 active:scale-95 transition-all duration-300 cursor-pointer"
+                title="Watch 30s Intro Video"
+                aria-label={`Watch 30s intro video for ${username}`}
+              >
+                <div className="w-28 h-28 rounded-full p-1 bg-background">
+                  <div className="w-full h-full rounded-full overflow-hidden bg-surface relative">
+                    {profileImage ? (
+                      <img src={profileImage} alt={username} className="w-full h-full object-cover" />
+                    ) : (
+                      <img
+                        src={`https://api.dicebear.com/7.x/initials/svg?seed=${username}`}
+                        alt={username}
+                        className="w-full h-full object-cover bg-surface"
+                      />
+                    )}
+                  </div>
+                </div>
+                {/* Story Play Badge Pill */}
+                <div className="absolute -bottom-1.5 left-1/2 -translate-x-1/2 px-2.5 py-0.5 rounded-full bg-gradient-to-r from-purple-600 to-pink-600 text-white font-bold text-[10px] tracking-wider uppercase flex items-center gap-1 shadow-md border border-white/20 whitespace-nowrap">
+                  <Play className="w-2.5 h-2.5 fill-white" />
+                  <span>30s Intro</span>
+                </div>
+              </button>
+            ) : (
+              <div className="w-28 h-28 rounded-full p-1 bg-surface/80 dark:bg-surface/80 backdrop-blur-xl border border-border/80 dark:border-white/10 shadow-[0_4px_20px_rgba(0,0,0,0.04)]">
+                <div className="w-full h-full rounded-full overflow-hidden bg-surface relative">
+                  {profileImage ? (
+                    <img src={profileImage} alt={username} className="w-full h-full object-cover" />
+                  ) : (
+                    <img
+                      src={`https://api.dicebear.com/7.x/initials/svg?seed=${username}`}
+                      alt={username}
+                      className="w-full h-full object-cover bg-surface"
+                    />
+                  )}
+                </div>
               </div>
-            </div>
+            )}
             {isCreatorOnline && (
               <span
-                className="absolute bottom-1 right-2 w-4 h-4 bg-emerald-500 border-2 border-background rounded-full animate-pulse shadow-xs"
+                className="absolute bottom-1 right-2 w-4 h-4 bg-emerald-500 border-2 border-background rounded-full animate-pulse shadow-xs z-10"
                 title="Live Now"
               />
             )}
@@ -1119,6 +1089,22 @@ export default function CreatorClient({
             <p className="text-sm text-muted max-w-sm mb-4 leading-relaxed whitespace-pre-wrap font-normal">
               {bio}
             </p>
+          )}
+
+          {/* Watch 30s Intro CTA Pill */}
+          {introVideo && (
+            <motion.button
+              whileHover={{ scale: 1.03 }}
+              whileTap={{ scale: 0.97 }}
+              onClick={() => setShowIntroVideoModal(true)}
+              className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-purple-500/10 hover:bg-purple-500/20 text-purple-600 dark:text-purple-400 border border-purple-500/30 text-xs font-semibold tracking-tight shadow-xs mb-3 transition-colors cursor-pointer group"
+              title="Watch 30-second artist introduction"
+            >
+              <span className="w-4 h-4 rounded-full bg-purple-600 text-white flex items-center justify-center shadow-xs group-hover:scale-110 transition-transform">
+                <Play className="w-2.5 h-2.5 ml-0.5 fill-white text-white" />
+              </span>
+              <span>Watch 30s Intro</span>
+            </motion.button>
           )}
 
           {/* Believe (Like-style) Button & Simple Believer Count */}
@@ -1155,15 +1141,35 @@ export default function CreatorClient({
             </button>
           </div>
 
-          {/* Tip Button under the buttons */}
-          <div className="flex items-center justify-center mb-6">
+          {/* Action Row: Move Me & Net Worth Buttons */}
+          <div className="flex items-center justify-center flex-wrap gap-2 mb-6">
             <button
-              onClick={() => setIsTipModalOpen(true)}
+              onClick={() => setIsMoveMeModalOpen(true)}
               className="flex items-center gap-1.5 px-4 py-2 rounded-full text-xs font-medium bg-surface dark:bg-surface border border-border/80 dark:border-white/10 hover:border-foreground/30 hover:bg-foreground/5 text-foreground transition-all duration-150 active:scale-95 shadow-2xs cursor-pointer group"
-              title={`Tip @${username}`}
+              title={
+                moveMe?.destination
+                  ? `${moveMe.direction === 'inward' ? 'Moving inwards' : 'Moving outwards'}: ${moveMe.destination}`
+                  : `Move @${username}`
+              }
             >
-              <Coffee className="w-3.5 h-3.5 text-amber-500 transition-transform group-hover:scale-110" />
-              <span>Tip</span>
+              {moveMe?.direction === 'inward' ? (
+                <Compass className="w-3.5 h-3.5 text-amber-500 transition-transform group-hover:scale-110" />
+              ) : (
+                <Rocket className="w-3.5 h-3.5 text-emerald-500 transition-transform group-hover:scale-110" />
+              )}
+              <span>Move Me</span>
+              {moveMe?.destination && (
+                <span className="text-muted max-w-[140px] truncate">· {moveMe.destination}</span>
+              )}
+            </button>
+
+            <button
+              onClick={() => setShowNetWorthModal(true)}
+              className="flex items-center gap-1.5 px-4 py-2 rounded-full text-xs font-semibold bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/20 hover:bg-amber-500/20 hover:border-amber-500/30 transition-all duration-150 active:scale-95 shadow-2xs cursor-pointer group"
+              title={`View ${username}'s Net Worth & Artwork Market Valuations`}
+            >
+              <Coins className="w-3.5 h-3.5 text-amber-500 transition-transform group-hover:scale-110" />
+              <span>Net Worth</span>
             </button>
           </div>
         </div>
@@ -1661,8 +1667,8 @@ export default function CreatorClient({
               <div className="flex items-center gap-3">
                 <div className="w-10 h-10 bg-red-500/10 rounded-xl flex items-center justify-center shrink-0"><Heart className="w-5 h-5 text-red-500"/></div>
                 <div>
-                  <h4 className="font-semibold text-sm text-foreground leading-tight mb-0.5">100% creator earnings</h4>
-                  <p className="text-[10px] text-muted leading-tight">Your support goes directly to creator.</p>
+                  <h4 className="font-semibold text-sm text-foreground leading-tight mb-0.5">100% artist earnings</h4>
+                  <p className="text-[10px] text-muted leading-tight">Your support goes directly to artist.</p>
                 </div>
               </div>
             </div>
@@ -1777,138 +1783,37 @@ export default function CreatorClient({
                   {!['digital', 'link', 'booking', 'recording'].includes(purchasedProduct.type) && <><Download className="w-4 h-4" /> Access Content</>}
                 </a>
               ) : (
-                <p className="text-xs text-gray-400 text-center">The creator will share the deliverable with you soon.</p>
+                <p className="text-xs text-gray-400 text-center">The artist will share the deliverable with you soon.</p>
               )}
             </motion.div>
           </motion.div>
         )}
       </AnimatePresence>
 
-      {/* Tip Bottom Sheet / Modal */}
-      <AnimatePresence>
-        {isTipModalOpen && (
-          <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            className="fixed inset-0 z-[400] bg-black/50 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4"
-            onClick={(e) => {
-              if (e.target === e.currentTarget) setIsTipModalOpen(false);
-            }}
-          >
-            <motion.div
-              initial={{ y: '100%', opacity: 0.8 }}
-              animate={{ y: 0, opacity: 1 }}
-              exit={{ y: '100%', opacity: 0 }}
-              transition={{ type: 'spring', damping: 28, stiffness: 300 }}
-              className="bg-surface dark:bg-surface border border-border/80 dark:border-white/10 rounded-t-3xl sm:rounded-2xl shadow-2xl p-6 w-full sm:max-w-md max-h-[90vh] overflow-y-auto"
-            >
-              {/* Drag handle for mobile */}
-              <div className="w-10 h-1 bg-border rounded-full mx-auto mb-4 sm:hidden" />
-
-              <div className="flex justify-between items-start mb-5">
-                <div className="flex items-center gap-3">
-                  <div className="w-12 h-12 rounded-full overflow-hidden border border-border bg-surface shrink-0">
-                    {profileImage ? (
-                      <img src={profileImage} alt={username} className="w-full h-full object-cover" />
-                    ) : (
-                      <img
-                        src={`https://api.dicebear.com/7.x/initials/svg?seed=${username}`}
-                        alt={username}
-                        className="w-full h-full object-cover"
-                      />
-                    )}
-                  </div>
-                  <div>
-                    <h3 className="text-base font-semibold text-foreground flex items-center gap-1.5">
-                      <span>Tip @{username}</span>
-                      <Coffee className="w-4 h-4 text-amber-500" />
-                    </h3>
-                    <p className="text-xs text-muted">Support their craft · 100% goes to the artist</p>
-                  </div>
-                </div>
-                <button
-                  onClick={() => setIsTipModalOpen(false)}
-                  className="w-8 h-8 rounded-full hover:bg-foreground/5 flex items-center justify-center text-muted hover:text-foreground transition-colors cursor-pointer"
-                  aria-label="Close"
-                >
-                  <X className="w-4 h-4" />
-                </button>
-              </div>
-
-              {/* Preset Amounts */}
-              <div className="mb-4">
-                <label className="text-[11px] font-semibold text-muted uppercase tracking-wider block mb-2">
-                  Select an amount
-                </label>
-                <div className="grid grid-cols-4 gap-2">
-                  {[49, 99, 199, 499].map(amt => (
-                    <button
-                      key={amt}
-                      type="button"
-                      onClick={() => setTipAmount(String(amt))}
-                      className={`py-2.5 rounded-xl text-sm font-semibold border transition-all cursor-pointer ${
-                        tipAmount === String(amt)
-                          ? 'bg-foreground text-background border-foreground shadow-xs'
-                          : 'bg-background border-border hover:border-foreground/30 text-foreground'
-                      }`}
-                    >
-                      ₹{amt}
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              {/* Custom Amount Input */}
-              <div className="mb-5">
-                <label className="text-[11px] font-semibold text-muted uppercase tracking-wider block mb-2">
-                  Or enter custom amount
-                </label>
-                <div className="relative">
-                  <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-sm font-semibold text-muted">
-                    ₹
-                  </span>
-                  <input
-                    type="number"
-                    value={tipAmount}
-                    onChange={e => setTipAmount(e.target.value)}
-                    placeholder="Enter amount"
-                    min="1"
-                    className="w-full bg-background text-foreground border border-border rounded-xl pl-8 pr-4 py-2.5 text-sm font-medium focus:outline-none focus:border-foreground transition-colors"
-                  />
-                </div>
-              </div>
-
-              {/* Submit CTA */}
-              <button
-                type="button"
-                onClick={handleTip}
-                disabled={tipping || !tipAmount || parseInt(tipAmount) < 1}
-                className="w-full bg-foreground text-background font-semibold py-3 rounded-xl text-sm disabled:opacity-50 hover:opacity-90 flex items-center justify-center gap-2 transition-all cursor-pointer active:scale-[0.99]"
-              >
-                {tipping ? (
-                  <>
-                    <Loader2 className="w-4 h-4 animate-spin" />
-                    <span>Processing...</span>
-                  </>
-                ) : tipSuccess ? (
-                  <>
-                    <Check className="w-4 h-4 text-emerald-400" />
-                    <span>Tip Sent! Thank you ❤️</span>
-                  </>
-                ) : (
-                  <>
-                    <Heart className="w-4 h-4 fill-current" />
-                    <span>
-                      {tipAmount && parseInt(tipAmount) > 0 ? `Send ₹${tipAmount} Tip` : 'Send Tip'}
-                    </span>
-                  </>
-                )}
-              </button>
-            </motion.div>
-          </motion.div>
-        )}
-      </AnimatePresence>
+      {/* Move Me Bottom Sheet / Modal */}
+      <MoveMeModal
+        isOpen={isMoveMeModalOpen}
+        onClose={() => setIsMoveMeModalOpen(false)}
+        username={username}
+        profileImage={profileImage}
+        moveMe={moveMe}
+        supporters={moveMeSupporters}
+        isOwner={isOwner}
+        onMoveUpdated={(next) => setMoveMe(next)}
+        onDonationSuccess={(supporter, nextRaised, nextCount) => {
+          setMoveMeSupporters((prev) => [supporter, ...prev]);
+          setMoveMe((prev) =>
+            prev
+              ? { ...prev, raisedAmount: nextRaised, supportersCount: nextCount }
+              : {
+                  direction: supporter.direction,
+                  destination: supporter.destination,
+                  raisedAmount: nextRaised,
+                  supportersCount: nextCount,
+                }
+          );
+        }}
+      />
 
       {/* Footer */}
       <footer className="py-8 border-t border-gray-100">
@@ -1927,6 +1832,19 @@ export default function CreatorClient({
         bio={bio}
       />
 
+      {/* Net Worth & Creative Wealth Modal */}
+      <NetWorthModal
+        isOpen={showNetWorthModal}
+        onClose={() => setShowNetWorthModal(false)}
+        username={username}
+        believersCount={admirerCount}
+        products={products}
+        artifacts={artifacts}
+        hourlyVideoRate={videoRate}
+        hourlyAudioRate={audioRate}
+        liquidBalance={balance}
+      />
+
       {/* Artist Links Drawer (Sliding from down) */}
       <CreatorLinksSheet
         isOpen={isLinksSheetOpen}
@@ -1937,6 +1855,17 @@ export default function CreatorClient({
         socials={socials}
         bio={bio}
         onStartCall={handleStartCall}
+      />
+
+      {/* 30s Intro Video Story Modal */}
+      <IntroVideoModal
+        isOpen={showIntroVideoModal}
+        onClose={() => setShowIntroVideoModal(false)}
+        videoUrl={introVideo}
+        username={username}
+        profileImage={profileImage}
+        bio={bio}
+        isVerified={isVerified}
       />
     </div>
   );

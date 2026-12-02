@@ -20,6 +20,7 @@ import {
   PhoneCall,
   Zap,
   QrCode,
+  PanelLeftClose,
 } from 'lucide-react';
 import { useClerk, UserButton } from "@clerk/nextjs";
 
@@ -28,6 +29,7 @@ import WalletTab from './WalletTab';
 import BookingsTab from './BookingsTab';
 import ProfileEditor from './ProfileEditor';
 import SettingsClient from '../studio/settings/SettingsClient';
+import SupertimeLogo from '../components/SupertimeLogo';
 import InboxTab from './InboxTab';
 import { useTheme } from '../components/ThemeProvider';
 import MessagesPanel from '../components/chat/upgrade/MessagesPanel';
@@ -103,8 +105,32 @@ export default function DashboardClient({ session, username: initialUsername, ro
     }
   }, [activeTab, activeChatUser, unreadFrom]);
 
-  // Derived state: sidebar is collapsed when a chat is open
-  const isSidebarCollapsed = activeTab === 'inbox' && !!activeChatUser;
+  // User-controlled collapsible sidebar state with persistent preference
+  const [isSidebarManuallyCollapsed, setIsSidebarManuallyCollapsed] = useState(false);
+
+  useEffect(() => {
+    try {
+      const saved = localStorage.getItem('supertime_sidebar_collapsed');
+      if (saved !== null) {
+        setIsSidebarManuallyCollapsed(saved === 'true');
+      }
+    } catch (e) {
+      // Ignore in SSR/restricted environments
+    }
+  }, []);
+
+  const toggleSidebar = () => {
+    setIsSidebarManuallyCollapsed(prev => {
+      const next = !prev;
+      try {
+        localStorage.setItem('supertime_sidebar_collapsed', String(next));
+      } catch (e) {}
+      return next;
+    });
+  };
+
+  // Derived state: sidebar is collapsed when manually toggled OR when a chat is open
+  const isSidebarCollapsed = isSidebarManuallyCollapsed || (activeTab === 'inbox' && !!activeChatUser);
   // Chat view mode: split-screen when a chat is active
   const isChatSplitView = activeTab === 'inbox' && !!activeChatUser;
 
@@ -207,7 +233,7 @@ export default function DashboardClient({ session, username: initialUsername, ro
                     <Sparkles className="w-6 h-6 text-foreground" />
                   </div>
                   <div>
-                    <h3 className="font-semibold text-foreground">I am a Creator</h3>
+                    <h3 className="font-semibold text-foreground">I am an Artist</h3>
                     <p className="text-sm text-muted">I want to host paid calls, receive tips, and connect with my believers.</p>
                   </div>
                 </button>
@@ -221,7 +247,7 @@ export default function DashboardClient({ session, username: initialUsername, ro
                   </div>
                   <div>
                     <h3 className="font-semibold text-foreground">I am a Fan</h3>
-                    <p className="text-sm text-muted">I just want to message and book calls with my favorite creators.</p>
+                    <p className="text-sm text-muted">I just want to message and book calls with my favorite artists.</p>
                   </div>
                 </button>
               </div>
@@ -300,20 +326,43 @@ export default function DashboardClient({ session, username: initialUsername, ro
     <div className="min-h-screen bg-background text-foreground font-sans flex overflow-hidden transition-colors">
       {/* COLLAPSIBLE SIDEBAR */}
       <aside
-        className={`hidden lg:flex flex-col bg-surface border-r border-border h-screen sticky top-0 z-50 sidebar-collapsible ${isSidebarCollapsed ? 'sidebar-collapsed' : ''}`}
+        className={`hidden lg:flex flex-col bg-surface border-r border-border h-screen sticky top-0 z-50 sidebar-collapsible relative ${isSidebarCollapsed ? 'sidebar-collapsed' : ''}`}
         style={{ width: isSidebarCollapsed ? 'var(--sidebar-collapsed)' : 'var(--sidebar-expanded)' }}
       >
-        <div className={`p-6 ${isSidebarCollapsed ? 'px-4 flex justify-center' : ''}`}>
-          <div className="flex items-center gap-1.5 cursor-pointer" onClick={() => router.push('/')}>
+        {/* Minimalist Right Edge Border Hover Strip (only when collapsed) */}
+        {isSidebarCollapsed && (
+          <button
+            type="button"
+            onClick={toggleSidebar}
+            className="absolute -right-2 top-0 bottom-0 w-4 z-50 cursor-ew-resize outline-none select-none bg-transparent"
+            title="Expand sidebar"
+            aria-label="Expand sidebar"
+          />
+        )}
+
+        <div className={`p-4 sm:p-5 flex items-center ${isSidebarCollapsed ? 'px-4 flex justify-center' : 'justify-between'}`}>
+          <div className="flex items-center gap-2.5 cursor-pointer select-none group" onClick={() => router.push('/')}>
             {isSidebarCollapsed ? (
-              <span className="text-lg font-bold text-foreground">S</span>
+              <SupertimeLogo size="sm" variant="mark" />
             ) : (
               <>
-                <span className="text-lg font-medium tracking-tight text-foreground sidebar-logo-text">Supertime</span>
-                <span className="text-[9px] font-bold uppercase tracking-widest bg-foreground text-background px-1.5 py-0.5 rounded-full shadow-sm">Beta</span>
+                <SupertimeLogo size="sm" variant="mark" />
+                <span className="text-lg font-bold tracking-tight text-foreground sidebar-logo-text group-hover:opacity-90">supertime.</span>
+                <span className="text-[9px] font-black uppercase tracking-wider bg-foreground text-background px-1.5 py-0.5 rounded-full shadow-sm">Beta</span>
               </>
             )}
           </div>
+          {!isSidebarCollapsed && (
+            <button
+              type="button"
+              onClick={toggleSidebar}
+              className="p-1.5 rounded-lg text-muted hover:text-foreground hover:bg-background border border-transparent hover:border-border/60 transition-all cursor-pointer active:scale-95"
+              title="Collapse sidebar"
+              aria-label="Collapse sidebar"
+            >
+              <PanelLeftClose className="w-4 h-4" />
+            </button>
+          )}
         </div>
 
         <nav className={`flex-1 space-y-1 ${isSidebarCollapsed ? 'p-2' : 'p-4'}`}>
@@ -511,6 +560,7 @@ export default function DashboardClient({ session, username: initialUsername, ro
                 <WalletTab
                   balance={balance}
                   withdrawable={withdrawable}
+                  username={username}
                 />
               )}
 
@@ -520,11 +570,13 @@ export default function DashboardClient({ session, username: initialUsername, ro
                     <ProfileEditor username={username || ''} initialSettings={{
                       profileImage: initialSettings?.profileImage || '',
                       coverImage: initialSettings?.coverImage || '',
+                      introVideo: initialSettings?.introVideo || '',
                       socials: initialSettings?.socials ?? { instagram: '', x: '', youtube: '', website: '' },
                       faqs: initialSettings?.faqs || [],
                       templates: initialSettings?.templates || [],
                       displayName: initialSettings?.displayName || '',
                       bio: initialSettings?.bio || '',
+                      moveMe: initialSettings?.moveMe || null,
                     }} />
                   </div>
                   <div className="w-full h-px bg-border my-8" />

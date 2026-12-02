@@ -116,6 +116,8 @@ function executeMatch(newUser, candidate, candidateIndex) {
       username: candidate.username || '',
       creatorEmail: candidate.creatorEmail || '',
       videoRate: candidate.videoRate || 0,
+      showPrice: !!candidate.showPrice,
+      activity: candidate.activity || '',
       displayName: candidate.displayName || 'Stranger',
     },
   });
@@ -131,6 +133,8 @@ function executeMatch(newUser, candidate, candidateIndex) {
       username: newUser.username || '',
       creatorEmail: newUser.creatorEmail || '',
       videoRate: newUser.videoRate || 0,
+      showPrice: !!newUser.showPrice,
+      activity: newUser.activity || '',
       displayName: newUser.displayName || 'Stranger',
     },
   });
@@ -144,9 +148,25 @@ function executeMatch(newUser, candidate, candidateIndex) {
  * Pass 2 (Fallback): If no new peer available (e.g. 2 users testing or low traffic pool), allow rematch after 2s cooldown
  */
 function attemptMatch(newUser) {
-  const { socketId: newSocketId, peerId: newPeerId, recentPeers: newRecents = [], mode: newMode = 'video' } = newUser;
+  const { socketId: newSocketId, peerId: newPeerId, recentPeers: newRecents = [], mode: newMode = 'video', preferPeerId = '' } = newUser;
   const newSocket = io.sockets.sockets.get(newSocketId);
   if (!newSocket || !newSocket.connected) return false;
+
+  // Pass 0: Explicit Back / Rewind request to reunite with a previous partner if waiting in queue
+  if (preferPeerId) {
+    for (let i = 0; i < queue.length; i++) {
+      const candidate = queue[i];
+      if (candidate.peerId !== preferPeerId || candidate.socketId === newSocketId) continue;
+      if ((candidate.mode || 'video') !== newMode) continue;
+      const candidateSocket = io.sockets.sockets.get(candidate.socketId);
+      if (!candidateSocket || !candidateSocket.connected) {
+        queue.splice(i, 1);
+        i--;
+        continue;
+      }
+      return executeMatch(newUser, candidate, i);
+    }
+  }
 
   // Pass 1: Find a candidate not in recentPeers and matching the media mode (video <-> video, audio <-> audio)
   for (let i = 0; i < queue.length; i++) {
@@ -274,8 +294,11 @@ io.on('connection', (socket) => {
       username = '',
       creatorEmail = '',
       videoRate = 0,
+      showPrice = false,
+      activity = '',
       displayName = 'Stranger',
       mode = 'video',
+      preferPeerId = '',
     } = data;
     if (!peerId) return;
 
@@ -288,7 +311,18 @@ io.on('connection', (socket) => {
 
     const userMode = mode === 'audio' ? 'audio' : 'video';
 
-    socketMeta.set(socket.id, { peerId, recentPeers, isCreator, username, creatorEmail, videoRate, displayName, mode: userMode });
+    socketMeta.set(socket.id, {
+      peerId,
+      recentPeers,
+      isCreator,
+      username,
+      creatorEmail,
+      videoRate,
+      showPrice: !!showPrice,
+      activity: typeof activity === 'string' ? activity.slice(0, 32) : '',
+      displayName,
+      mode: userMode,
+    });
 
     // If currently registered in a room, clean it up silently without triggering cascading peer_left
     const existingRoom = socketToRoom.get(socket.id);
@@ -307,8 +341,11 @@ io.on('connection', (socket) => {
       username,
       creatorEmail,
       videoRate,
+      showPrice: !!showPrice,
+      activity: typeof activity === 'string' ? activity.slice(0, 32) : '',
       displayName,
       mode: userMode,
+      preferPeerId: typeof preferPeerId === 'string' ? preferPeerId : '',
       joinedAt: Date.now(),
     };
 
@@ -326,6 +363,88 @@ io.on('connection', (socket) => {
     removeFromQueue(socket.id);
     console.log(`[Roulette Server] User ${socket.id} left queue.`);
     broadcastOnlineStats();
+  });
+
+  // 1c. Join specific room for direct local peer testing
+  socket.on('join_room', (data = {}) => {
+    const {
+      roomId,
+      peerId,
+      displayName = 'Tester',
+      mode = 'video',
+      isCreator = false,
+      username = '',
+      creatorEmail = '',
+      videoRate = 0,
+    } = data;
+    if (!roomId || !peerId) return;
+
+    // Remove from queue if previously queued
+    removeFromQueue(socket.id, peerId);
+
+    const existingRoom = socketToRoom.get(socket.id);
+    if (existingRoom && existingRoom !== roomId) {
+      cleanupRoom(existingRoom, socket.id);
+    }
+
+    socket.join(roomId);
+    socketToRoom.set(socket.id, roomId);
+    socketMeta.set(socket.id, { peerId, displayName, mode, isCreator, username, creatorEmail, videoRate });
+
+    const room = io.sockets.adapter.rooms.get(roomId);
+    const clients = Array.from(room || []);
+    console.log(`[Roulette Server] User ${peerId} (${displayName}) joined room ${roomId}. Total clients in room: ${clients.length}`);
+
+    if (clients.length === 2) {
+      const otherSocketId = clients.find((id) => id !== socket.id);
+      const otherMeta = socketMeta.get(otherSocketId) || {};
+      const currentMeta = { peerId, displayName, mode, isCreator, username, creatorEmail, videoRate };
+
+      // Record match info
+      activeMatches.set(roomId, {
+        peerA: { socketId: socket.id, peerId, meta: currentMeta },
+        peerB: { socketId: otherSocketId, peerId: otherMeta.peerId || 'peer', meta: otherMeta },
+        extensions: {
+          [socket.id]: false,
+          [otherSocketId]: false,
+        },
+      });
+
+      // User who just joined is initiator, waiting user is receiver
+      socket.emit('matched', {
+        roomId,
+        partnerId: otherMeta.peerId || 'peer',
+        role: 'initiator',
+        mode,
+        partnerMeta: {
+          isCreator: otherMeta.isCreator || false,
+          username: otherMeta.username || '',
+          creatorEmail: otherMeta.creatorEmail || '',
+          videoRate: otherMeta.videoRate || 0,
+          displayName: otherMeta.displayName || 'Stranger',
+        },
+      });
+
+      io.to(otherSocketId).emit('matched', {
+        roomId,
+        partnerId: peerId,
+        role: 'receiver',
+        mode: otherMeta.mode || mode,
+        partnerMeta: {
+          isCreator,
+          username,
+          creatorEmail,
+          videoRate,
+          displayName,
+        },
+      });
+      console.log(`[Roulette Server] Direct room match executed in ${roomId}: ${peerId} (initiator) <-> ${otherMeta.peerId} (receiver)`);
+    } else if (clients.length === 1) {
+      socket.emit('waiting_for_peer', { roomId });
+      console.log(`[Roulette Server] User ${peerId} waiting in room ${roomId}`);
+    } else {
+      socket.emit('room_full', { roomId });
+    }
   });
 
   // 2. WebRTC Signal Relay (SDP offer, SDP answer, ICE candidate)
@@ -369,18 +488,20 @@ io.on('connection', (socket) => {
     }
 
     const cost = data.cost || 0;
-    const seconds = data.amountSeconds || data.seconds || 30;
+    const unlimited = !!data.unlimited || data.amountSeconds === -1 || data.seconds === -1;
+    const seconds = unlimited ? -1 : (data.amountSeconds || data.seconds || 30);
 
-    match.extensions[socket.id] = { requested: true, cost, seconds };
+    match.extensions[socket.id] = { requested: true, cost, seconds, unlimited };
 
     const partnerId = match.peerA.socketId === socket.id ? match.peerB.socketId : match.peerA.socketId;
     const partnerSocket = io.sockets.sockets.get(partnerId);
 
     console.log(`[Roulette Server] Relaying peer_requested_time to partner ${partnerId}`);
     if (partnerSocket) {
-      partnerSocket.emit('peer_requested_time', { cost, seconds, fromSocketId: socket.id });
+      partnerSocket.emit('peer_requested_time', { cost, seconds, unlimited, fromSocketId: socket.id });
+    } else {
+      socket.to(roomId).emit('peer_requested_time', { cost, seconds, unlimited, fromSocketId: socket.id });
     }
-    socket.to(roomId).emit('peer_requested_time', { cost, seconds, fromSocketId: socket.id });
 
     // If both users requested or mutual free
     const partnerExt = match.extensions[partnerId];
@@ -388,8 +509,14 @@ io.on('connection', (socket) => {
       match.extensions[match.peerA.socketId] = false;
       match.extensions[match.peerB.socketId] = false;
 
-      io.to(roomId).emit('time_extended', { addedSeconds: seconds, cost });
-      console.log(`[Roulette Server] Mutual extension approved for room ${roomId}! (+${seconds}s)`);
+      io.to(roomId).emit('time_extended', {
+        addedSeconds: seconds,
+        unlimited,
+        cost,
+        payerSocketId: 'mutual',
+        acceptorSocketId: socket.id,
+      });
+      console.log(`[Roulette Server] Mutual extension approved for room ${roomId}! (${unlimited ? 'unlimited' : '+' + seconds + 's'})`);
     }
   });
 
@@ -402,14 +529,28 @@ io.on('connection', (socket) => {
     const match = activeMatches.get(roomId);
     if (!match) return;
 
-    const seconds = data.amountSeconds || data.seconds || 30;
-    const cost = data.cost || 0;
+    const partnerId = match.peerA.socketId === socket.id ? match.peerB.socketId : match.peerA.socketId;
+    const partnerReq = match.extensions[partnerId];
+    if (!partnerReq || !partnerReq.requested) {
+      console.warn(`[Roulette Server] Ignoring duplicate/stale accept_time_extension in room ${roomId}`);
+      return;
+    }
+
+    const unlimited = !!partnerReq.unlimited || partnerReq.seconds === -1 || !!data.unlimited;
+    const seconds = unlimited ? -1 : (partnerReq.seconds || data.amountSeconds || data.seconds || 30);
+    const cost = typeof partnerReq.cost === 'number' ? partnerReq.cost : (data.cost || 0);
 
     match.extensions[match.peerA.socketId] = false;
     match.extensions[match.peerB.socketId] = false;
 
-    io.to(roomId).emit('time_extended', { addedSeconds: seconds, cost });
-    console.log(`[Roulette Server] Extension accepted and broadcast to room ${roomId}! (+${seconds}s)`);
+    io.to(roomId).emit('time_extended', {
+      addedSeconds: seconds,
+      unlimited,
+      cost,
+      payerSocketId: partnerId,
+      acceptorSocketId: socket.id,
+    });
+    console.log(`[Roulette Server] Extension accepted and broadcast to room ${roomId}! (${unlimited ? 'unlimited' : '+' + seconds + 's'})`);
   });
 
   // 5. Send Emoji reaction
@@ -418,6 +559,31 @@ io.on('connection', (socket) => {
     if (!roomId) return;
 
     socket.to(roomId).emit('reaction', { emoji: data.emoji });
+  });
+
+  // 5b. Live text chat message during Supertalk
+  socket.on('chat_message', (data = {}) => {
+    const roomId = data.roomId || socketToRoom.get(socket.id);
+    const text = typeof data.text === 'string' ? data.text.trim().slice(0, 500) : '';
+    if (!roomId || !text) return;
+
+    socket.to(roomId).emit('chat_message', {
+      id: data.id || `msg_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+      text,
+      ts: data.ts || Date.now(),
+    });
+  });
+
+  // 5c. Live "-ing" activity / status update during call
+  socket.on('activity_update', (data = {}) => {
+    const roomId = data.roomId || socketToRoom.get(socket.id);
+    const activity = typeof data.activity === 'string' ? data.activity.trim().slice(0, 32) : '';
+    const meta = socketMeta.get(socket.id);
+    if (meta) {
+      meta.activity = activity;
+    }
+    if (!roomId) return;
+    socket.to(roomId).emit('partner_activity', { activity });
   });
 
   // 6. Handle Disconnect

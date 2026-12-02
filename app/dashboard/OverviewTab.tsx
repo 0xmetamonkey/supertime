@@ -11,7 +11,6 @@ import {
   Clock,
   Store,
 } from 'lucide-react';
-import SetupChecklist from './SetupChecklist';
 
 interface OverviewTabProps {
   username: string | null;
@@ -48,9 +47,6 @@ export default function OverviewTab({ username, withdrawable, balance, initialSe
           </button>
         )}
       </motion.section>
-
-      {/* SETUP CHECKLIST */}
-      <SetupChecklist username={username || ''} initialSettings={initialSettings} onNavigateTab={setActiveTab} />
 
       {/* ANALYTICS GRID */}
       <div className="grid md:grid-cols-2 gap-8">

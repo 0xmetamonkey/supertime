@@ -43,7 +43,7 @@ export default function MatchingLobby({
   const [isVideoMuted, setIsVideoMuted] = useState(false);
   const [facingMode, setFacingMode] = useState<'user' | 'environment'>('user');
   const [hasMultipleCameras, setHasMultipleCameras] = useState(false);
-  const [onlineCount, setOnlineCount] = useState<number>(1420);
+  const [onlineCount, setOnlineCount] = useState<number>(0);
   const [isStarting, setIsStarting] = useState(false);
 
   const videoRef = useRef<HTMLVideoElement | null>(null);
@@ -56,7 +56,7 @@ export default function MatchingLobby({
       fetch('/api/roulette/online')
         .then((res) => res.json())
         .then((data) => {
-          if (isMounted && typeof data?.count === 'number' && data.count > 0) {
+          if (isMounted && typeof data?.count === 'number') {
             setOnlineCount(data.count);
           }
         })

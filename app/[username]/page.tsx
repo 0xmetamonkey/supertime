@@ -137,6 +137,7 @@ export default async function CreatorPage({ params }: Props) {
   const audioRate = staticProfile.audioRate ?? 50;
   const profileImage = staticProfile.profileImage ?? "";
   const coverImage = staticProfile.coverImage ?? "";
+  const introVideo = staticProfile.introVideo ?? "";
   const templates = staticProfile.templates ?? [];
   const artifacts = staticProfile.artifacts ?? [];
   const faqs = staticProfile.faqs ?? [];
@@ -146,6 +147,8 @@ export default async function CreatorPage({ params }: Props) {
   const roomType = staticProfile.roomType ?? 'audio';
   const isRoomFree = staticProfile.isRoomFree ?? true;
   const studioMode = staticProfile.studioMode ?? 'solitude';
+  const moveMe = staticProfile.moveMe ?? null;
+  const moveMeSupporters = staticProfile.moveMeSupporters ?? [];
 
   (socials as any).roomType = roomType;
   (socials as any).isRoomFree = isRoomFree;
@@ -163,6 +166,7 @@ export default async function CreatorPage({ params }: Props) {
       audioRate={audioRate}
       profileImage={profileImage}
       coverImage={coverImage}
+      introVideo={introVideo}
       fundraiser={fundraiser}
       isLive={isLive}
       isAcceptingCalls={isAcceptingCalls}
@@ -174,6 +178,8 @@ export default async function CreatorPage({ params }: Props) {
       subscriptionBenefits={subscriptionBenefits}
       roomType={(socials as any).roomType}
       isRoomFree={(socials as any).isRoomFree}
+      moveMe={moveMe}
+      moveMeSupporters={moveMeSupporters}
     />
   );
 }

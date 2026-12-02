@@ -126,7 +126,7 @@ export default function ExploreClient({ initialCreators = [] }: { initialCreator
             Discover humans.
           </h1>
           <p className="text-base sm:text-lg text-muted leading-relaxed">
-            Browse through active writers, musicians, artists, and creators hosting real conversations in real time.
+            Browse through active writers, musicians, and artists hosting real conversations in real time.
           </p>
         </div>
 
@@ -217,7 +217,7 @@ export default function ExploreClient({ initialCreators = [] }: { initialCreator
           <div className="text-center py-20 bg-surface border border-border rounded-2xl p-8 max-w-xl mx-auto space-y-4 shadow-sm">
             <h3 className="text-xl font-bold text-foreground">No humans found</h3>
             <p className="text-sm text-muted leading-relaxed">
-              We couldn&apos;t find any creator matching &quot;{searchQuery}&quot; under the category &quot;{activeCategory}&quot;.
+              We couldn&apos;t find any artist matching &quot;{searchQuery}&quot; under the category &quot;{activeCategory}&quot;.
             </p>
             {searchQuery && (
               <div className="pt-4">

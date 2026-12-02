@@ -6,21 +6,36 @@ export async function GET() {
   const now = Date.now();
   const memQueue = globalThis.__rouletteMemoryQueue?.size || 0;
   const memSessions = globalThis.__rouletteSessions?.size || 0;
-  const activeLocalUsers = memQueue + memSessions * 2;
+  const localCount = memQueue + memSessions * 2;
 
-  // Time-of-day dynamic baseline curve (smooth diurnal cycle between 1,180 and 1,820 users)
-  const currentHour = new Date().getUTCHours();
-  const diurnalFactor = 0.5 * (1 + Math.sin(((currentHour - 6) / 24) * 2 * Math.PI));
-  const baseCount = Math.floor(1180 + diurnalFactor * 640);
+  const socketUrl = (
+    process.env.ROULETTE_SOCKET_URL ||
+    process.env.NEXT_PUBLIC_ROULETTE_SOCKET_URL ||
+    'http://127.0.0.1:3001'
+  ).replace(/\/$/, '');
 
-  // Subtle minute variance for organic vitality
-  const minuteSeed = (new Date().getMinutes() * 17) % 43;
-  const simulatedActive = baseCount + minuteSeed;
-  const count = Math.max(simulatedActive, simulatedActive + activeLocalUsers);
+  try {
+    const res = await fetch(`${socketUrl}/health`, {
+      cache: 'no-store',
+      signal: AbortSignal.timeout(1500),
+    });
+    if (res.ok) {
+      const health = await res.json();
+      const count = typeof health?.connections === 'number' ? health.connections : localCount;
+      return NextResponse.json({
+        count,
+        activeMatches: typeof health?.activeMatches === 'number' ? health.activeMatches : memSessions,
+        queued: typeof health?.queued === 'number' ? health.queued : memQueue,
+        timestamp: now,
+      });
+    }
+  } catch {
+    // Fallback to in-memory counts if signaling server health endpoint is unreachable
+  }
 
   return NextResponse.json({
-    count,
-    activeMatches: Math.max(1, Math.floor(count / 2)),
+    count: localCount,
+    activeMatches: memSessions,
     queued: memQueue,
     timestamp: now,
   });

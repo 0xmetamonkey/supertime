@@ -1,0 +1,255 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg width="1440" height="900" viewBox="0 0 1440 900" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <rect width="1440" height="900" fill="#060606" />
+
+  <defs>
+    <radialGradient id="matrixAura" cx="50%" cy="45%" r="55%">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.07" />
+      <stop offset="60%" stop-color="#FFFFFF" stop-opacity="0.015" />
+      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0" />
+    </radialGradient>
+  </defs>
+
+  
+  <defs>
+    <pattern id="dotGrid" x="0" y="0" width="48" height="48" patternUnits="userSpaceOnUse">
+      <circle cx="24" cy="24" r="1" fill="#FFFFFF" fill-opacity="0.04" />
+    </pattern>
+    <radialGradient id="gridMask" cx="50%" cy="45%" r="55%">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="1" />
+      <stop offset="65%" stop-color="#FFFFFF" stop-opacity="0.35" />
+      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0" />
+    </radialGradient>
+    <mask id="fadeMask">
+      <rect width="1440" height="900" fill="url(#gridMask)" />
+    </mask>
+  </defs>
+  <rect width="1440" height="900" fill="url(#dotGrid)" mask="url(#fadeMask)" />
+
+
+  <rect width="1440" height="900" fill="url(#matrixAura)" />
+
+  <!-- Subtle Architectural Grid Lines -->
+  <line x1="260" y1="0" x2="260" y2="900" stroke="#FFFFFF" stroke-opacity="0.025" stroke-width="1" />
+  <line x1="500" y1="0" x2="500" y2="900" stroke="#FFFFFF" stroke-opacity="0.02" stroke-width="1" />
+  <line x1="720" y1="0" x2="720" y2="900" stroke="#FFFFFF" stroke-opacity="0.025" stroke-width="1" stroke-dasharray="4 8" />
+  <line x1="940" y1="0" x2="940" y2="900" stroke="#FFFFFF" stroke-opacity="0.02" stroke-width="1" />
+  <line x1="1180" y1="0" x2="1180" y2="900" stroke="#FFFFFF" stroke-opacity="0.025" stroke-width="1" />
+
+  <line x1="0" y1="260" x2="1440" y2="260" stroke="#FFFFFF" stroke-opacity="0.02" stroke-width="1" />
+  <line x1="0" y1="460" x2="1440" y2="460" stroke="#FFFFFF" stroke-opacity="0.025" stroke-width="1" />
+  <line x1="0" y1="660" x2="1440" y2="660" stroke="#FFFFFF" stroke-opacity="0.02" stroke-width="1" />
+
+  <!-- Cells -->
+  <g id="matrix-cells">
+    
+    <g transform="translate(180, 160) rotate(0) scale(0.75)" opacity="0.09">
+      
+      <circle cx="32" cy="35" r="7.5" fill="#FFFFFF" />
+      
+      <g transform="translate(68, 35) scale(0.7)">
+        <path d="M -9 -6 L 9 6 M -6 9 L 6 -9" stroke="#FFFFFF" stroke-width="3" stroke-linecap="round" />
+        <path d="M -5 -3 L 5 3 M -3 5 L 3 -5" stroke="#FFFFFF" stroke-width="4.5" stroke-linecap="round" />
+      </g>
+      <path d="M 22 55 C 32 78, 68 78, 78 55" stroke="#FFFFFF" stroke-width="2.8" stroke-linecap="round" fill="none" />
+    </g>
+  
+
+    <g transform="translate(420, 160) rotate(0) scale(0.55)" opacity="0.03">
+      
+      <ellipse cx="32" cy="35" rx="6.5" ry="9" stroke="#FFFFFF" stroke-width="2.5" fill="none" />
+      <path d="M 65 28 L 69 26 L 69 44 M 65 44 L 73 44" stroke="#FFFFFF" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" fill="none" />
+      <line x1="28" y1="64" x2="72" y2="64" stroke="#FFFFFF" stroke-width="2.5" stroke-linecap="round" />
+    </g>
+  
+
+    <g transform="translate(660, 160) rotate(0) scale(0.55)" opacity="0.03">
+      
+      
+      <g transform="translate(32, 35) scale(0.7)">
+        <path d="M -9 -6 L 9 6 M -6 9 L 6 -9" stroke="#FFFFFF" stroke-width="3" stroke-linecap="round" />
+        <path d="M -5 -3 L 5 3 M -3 5 L 3 -5" stroke="#FFFFFF" stroke-width="4.5" stroke-linecap="round" />
+      </g>
+      
+      <g transform="translate(68, 35) scale(0.7)">
+        <path d="M -9 -6 L 9 6 M -6 9 L 6 -9" stroke="#FFFFFF" stroke-width="3" stroke-linecap="round" />
+        <path d="M -5 -3 L 5 3 M -3 5 L 3 -5" stroke="#FFFFFF" stroke-width="4.5" stroke-linecap="round" />
+      </g>
+      <path d="M 24 64 Q 36 57 48 64 T 76 64" stroke="#FFFFFF" stroke-width="2.6" stroke-linecap="round" fill="none" />
+    </g>
+  
+
+    <g transform="translate(900, 160) rotate(0) scale(0.55)" opacity="0.03">
+      
+      <ellipse cx="32" cy="35" rx="6.5" ry="9" stroke="#FFFFFF" stroke-width="2.5" fill="none" />
+      
+      <g transform="translate(68, 35) scale(0.7)">
+        <path d="M -9 -6 L 9 6 M -6 9 L 6 -9" stroke="#FFFFFF" stroke-width="3" stroke-linecap="round" />
+        <path d="M -5 -3 L 5 3 M -3 5 L 3 -5" stroke="#FFFFFF" stroke-width="4.5" stroke-linecap="round" />
+      </g>
+      <path d="M 26 67 C 42 67, 62 65, 76 56" stroke="#FFFFFF" stroke-width="2.8" stroke-linecap="round" fill="none" />
+    </g>
+  
+
+    <g transform="translate(1140, 160) rotate(0) scale(0.75)" opacity="0.09">
+      
+      <circle cx="32" cy="35" r="7.5" fill="#FFFFFF" />
+      <circle cx="68" cy="35" r="7.5" fill="#FFFFFF" />
+      <path d="M 24 72 C 34 54, 66 54, 76 72" stroke="#FFFFFF" stroke-width="2.6" stroke-linecap="round" fill="none" />
+    </g>
+  
+
+    <g transform="translate(180, 360) rotate(0) scale(0.75)" opacity="0.09">
+      
+      <path d="M 29 28 L 33 26 L 33 44 M 29 44 L 37 44" stroke="#FFFFFF" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" fill="none" />
+      <path d="M 65 28 L 69 26 L 69 44 M 65 44 L 73 44" stroke="#FFFFFF" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" fill="none" />
+      <path d="M 22 55 C 32 78, 68 78, 78 55" stroke="#FFFFFF" stroke-width="2.8" stroke-linecap="round" fill="none" />
+    </g>
+  
+
+    <g transform="translate(420, 360) rotate(0) scale(0.55)" opacity="0.03">
+      
+      <line x1="24" y1="35" x2="40" y2="35" stroke="#FFFFFF" stroke-width="2.8" stroke-linecap="round" />
+      <line x1="60" y1="35" x2="76" y2="35" stroke="#FFFFFF" stroke-width="2.8" stroke-linecap="round" />
+      <path d="M 22 55 C 32 78, 68 78, 78 55" stroke="#FFFFFF" stroke-width="2.8" stroke-linecap="round" fill="none" />
+    </g>
+  
+
+    <g transform="translate(660, 360) rotate(0) scale(0.55)" opacity="0.03">
+      
+      <ellipse cx="32" cy="35" rx="6.5" ry="9" stroke="#FFFFFF" stroke-width="2.5" fill="none" />
+      <ellipse cx="68" cy="35" rx="6.5" ry="9" stroke="#FFFFFF" stroke-width="2.5" fill="none" />
+      <line x1="28" y1="64" x2="72" y2="64" stroke="#FFFFFF" stroke-width="2.5" stroke-linecap="round" />
+    </g>
+  
+
+    <g transform="translate(900, 360) rotate(0) scale(0.55)" opacity="0.03">
+      
+      
+      <g transform="translate(32, 35) scale(0.7)">
+        <path d="M -9 -6 L 9 6 M -6 9 L 6 -9" stroke="#FFFFFF" stroke-width="3" stroke-linecap="round" />
+        <path d="M -5 -3 L 5 3 M -3 5 L 3 -5" stroke="#FFFFFF" stroke-width="4.5" stroke-linecap="round" />
+      </g>
+      <circle cx="68" cy="35" r="7.5" fill="#FFFFFF" />
+      <path d="M 22 55 C 32 78, 68 78, 78 55" stroke="#FFFFFF" stroke-width="2.8" stroke-linecap="round" fill="none" />
+    </g>
+  
+
+    <g transform="translate(1140, 360) rotate(0) scale(0.75)" opacity="0.09">
+      
+      <path d="M 29 28 L 33 26 L 33 44 M 29 44 L 37 44" stroke="#FFFFFF" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" fill="none" />
+      <ellipse cx="68" cy="35" rx="6.5" ry="9" stroke="#FFFFFF" stroke-width="2.5" fill="none" />
+      <path d="M 26 67 C 42 67, 62 65, 76 56" stroke="#FFFFFF" stroke-width="2.8" stroke-linecap="round" fill="none" />
+    </g>
+  
+
+    <g transform="translate(180, 560) rotate(0) scale(0.75)" opacity="0.09">
+      
+      <circle cx="32" cy="35" r="7.5" fill="#FFFFFF" />
+      
+      <g transform="translate(68, 35) scale(0.7)">
+        <path d="M -9 -6 L 9 6 M -6 9 L 6 -9" stroke="#FFFFFF" stroke-width="3" stroke-linecap="round" />
+        <path d="M -5 -3 L 5 3 M -3 5 L 3 -5" stroke="#FFFFFF" stroke-width="4.5" stroke-linecap="round" />
+      </g>
+      <path d="M 24 72 C 34 54, 66 54, 76 72" stroke="#FFFFFF" stroke-width="2.6" stroke-linecap="round" fill="none" />
+    </g>
+  
+
+    <g transform="translate(420, 560) rotate(0) scale(0.75)" opacity="0.09">
+      
+      <ellipse cx="32" cy="35" rx="6.5" ry="9" stroke="#FFFFFF" stroke-width="2.5" fill="none" />
+      
+      <g transform="translate(68, 35) scale(0.7)">
+        <path d="M -9 -6 L 9 6 M -6 9 L 6 -9" stroke="#FFFFFF" stroke-width="3" stroke-linecap="round" />
+        <path d="M -5 -3 L 5 3 M -3 5 L 3 -5" stroke="#FFFFFF" stroke-width="4.5" stroke-linecap="round" />
+      </g>
+      <path d="M 22 55 C 32 78, 68 78, 78 55" stroke="#FFFFFF" stroke-width="2.8" stroke-linecap="round" fill="none" />
+    </g>
+  
+
+    <g transform="translate(660, 560) rotate(0) scale(0.75)" opacity="0.09">
+      
+      <circle cx="32" cy="35" r="7.5" fill="#FFFFFF" />
+      
+      <g transform="translate(68, 35) scale(0.7)">
+        <path d="M -9 -6 L 9 6 M -6 9 L 6 -9" stroke="#FFFFFF" stroke-width="3" stroke-linecap="round" />
+        <path d="M -5 -3 L 5 3 M -3 5 L 3 -5" stroke="#FFFFFF" stroke-width="4.5" stroke-linecap="round" />
+      </g>
+      <path d="M 22 55 C 32 78, 68 78, 78 55" stroke="#FFFFFF" stroke-width="2.8" stroke-linecap="round" fill="none" />
+    </g>
+  
+
+    <g transform="translate(900, 560) rotate(0) scale(0.75)" opacity="0.09">
+      
+      <ellipse cx="32" cy="35" rx="6.5" ry="9" stroke="#FFFFFF" stroke-width="2.5" fill="none" />
+      <path d="M 65 28 L 69 26 L 69 44 M 65 44 L 73 44" stroke="#FFFFFF" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" fill="none" />
+      <line x1="28" y1="64" x2="72" y2="64" stroke="#FFFFFF" stroke-width="2.5" stroke-linecap="round" />
+    </g>
+  
+
+    <g transform="translate(1140, 560) rotate(0) scale(0.75)" opacity="0.09">
+      
+      
+      <g transform="translate(32, 35) scale(0.7)">
+        <path d="M -9 -6 L 9 6 M -6 9 L 6 -9" stroke="#FFFFFF" stroke-width="3" stroke-linecap="round" />
+        <path d="M -5 -3 L 5 3 M -3 5 L 3 -5" stroke="#FFFFFF" stroke-width="4.5" stroke-linecap="round" />
+      </g>
+      
+      <g transform="translate(68, 35) scale(0.7)">
+        <path d="M -9 -6 L 9 6 M -6 9 L 6 -9" stroke="#FFFFFF" stroke-width="3" stroke-linecap="round" />
+        <path d="M -5 -3 L 5 3 M -3 5 L 3 -5" stroke="#FFFFFF" stroke-width="4.5" stroke-linecap="round" />
+      </g>
+      <path d="M 24 64 Q 36 57 48 64 T 76 64" stroke="#FFFFFF" stroke-width="2.6" stroke-linecap="round" fill="none" />
+    </g>
+  
+
+    <g transform="translate(180, 760) rotate(0) scale(0.75)" opacity="0.09">
+      
+      <ellipse cx="32" cy="35" rx="6.5" ry="9" stroke="#FFFFFF" stroke-width="2.5" fill="none" />
+      
+      <g transform="translate(68, 35) scale(0.7)">
+        <path d="M -9 -6 L 9 6 M -6 9 L 6 -9" stroke="#FFFFFF" stroke-width="3" stroke-linecap="round" />
+        <path d="M -5 -3 L 5 3 M -3 5 L 3 -5" stroke="#FFFFFF" stroke-width="4.5" stroke-linecap="round" />
+      </g>
+      <path d="M 26 67 C 42 67, 62 65, 76 56" stroke="#FFFFFF" stroke-width="2.8" stroke-linecap="round" fill="none" />
+    </g>
+  
+
+    <g transform="translate(420, 760) rotate(0) scale(0.75)" opacity="0.09">
+      
+      <circle cx="32" cy="35" r="7.5" fill="#FFFFFF" />
+      <circle cx="68" cy="35" r="7.5" fill="#FFFFFF" />
+      <path d="M 24 72 C 34 54, 66 54, 76 72" stroke="#FFFFFF" stroke-width="2.6" stroke-linecap="round" fill="none" />
+    </g>
+  
+
+    <g transform="translate(660, 760) rotate(0) scale(0.75)" opacity="0.09">
+      
+      <path d="M 29 28 L 33 26 L 33 44 M 29 44 L 37 44" stroke="#FFFFFF" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" fill="none" />
+      <path d="M 65 28 L 69 26 L 69 44 M 65 44 L 73 44" stroke="#FFFFFF" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" fill="none" />
+      <path d="M 22 55 C 32 78, 68 78, 78 55" stroke="#FFFFFF" stroke-width="2.8" stroke-linecap="round" fill="none" />
+    </g>
+  
+
+    <g transform="translate(900, 760) rotate(0) scale(0.75)" opacity="0.09">
+      
+      <line x1="24" y1="35" x2="40" y2="35" stroke="#FFFFFF" stroke-width="2.8" stroke-linecap="round" />
+      <line x1="60" y1="35" x2="76" y2="35" stroke="#FFFFFF" stroke-width="2.8" stroke-linecap="round" />
+      <path d="M 22 55 C 32 78, 68 78, 78 55" stroke="#FFFFFF" stroke-width="2.8" stroke-linecap="round" fill="none" />
+    </g>
+  
+
+    <g transform="translate(1140, 760) rotate(0) scale(0.75)" opacity="0.09">
+      
+      <ellipse cx="32" cy="35" rx="6.5" ry="9" stroke="#FFFFFF" stroke-width="2.5" fill="none" />
+      <ellipse cx="68" cy="35" rx="6.5" ry="9" stroke="#FFFFFF" stroke-width="2.5" fill="none" />
+      <line x1="28" y1="64" x2="72" y2="64" stroke="#FFFFFF" stroke-width="2.5" stroke-linecap="round" />
+    </g>
+  
+  </g>
+
+  <!-- Inverted smile base resonance line -->
+  <path d="M 180 820 C 500 870, 940 870, 1260 820" stroke="#FFFFFF" stroke-opacity="0.1" stroke-width="1.5" stroke-dasharray="4 6" />
+
+  <line x1="0" y1="899" x2="1440" y2="899" stroke="#FFFFFF" stroke-opacity="0.08" stroke-width="1" />
+</svg>

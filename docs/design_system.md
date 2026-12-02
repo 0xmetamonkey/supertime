@@ -490,3 +490,48 @@ Avoid:
 Supertime should feel like:
 
 "a calm place on the internet where meaningful human interaction can happen."
+
+---
+
+# Modern Component Toolkit & Micro-Libraries
+
+A curated inventory of lightweight, headless, and accessible libraries approved for Supertime's UI architecture:
+
+### 1. Sonner (`sonner`)
+* **Creator:** Emil Kowalski
+* **Role:** Lightweight, stacked toast notifications.
+* **Supertime Application:** Real-time call rings, wallet credits ("+₹250 received"), connection status pings, and clipboard notifications.
+* **Why it fits:** Extremely clean, unopinionated styling, native gestures, zero layout shift.
+* **Install:** `npm install sonner`
+
+### 2. Vaul (`vaul`)
+* **Creator:** Emil Kowalski
+* **Role:** Mobile-first unstyled drawer component with native iOS-like physics and drag-to-dismiss.
+* **Supertime Application:** Mobile creator storefront actions, tipping drawer, hardware audio/video device picker, and TalkTime attendee drawers.
+* **Why it fits:** Supports the "Mobile-first always" philosophy; transforms clunky desktop modals into fluid mobile sheets.
+* **Install:** `npm install vaul`
+
+### 3. cmdk (`cmdk`)
+* **Creator:** Paco Coursey
+* **Role:** Fast, unstyled command menu (Cmd+K).
+* **Supertime Application:** Creator Studio "Cockpit" command bar — jump directly to Studio, toggle live availability, launch TalkTime, or search creators with keyboard shortcuts.
+* **Why it fits:** Calm, invisible interface that stays out of the way until summoned. Powers the shadcn `<Command>` primitive.
+* **Install:** `npm install cmdk`
+
+### 4. Number Flow (`@number-flow/react`)
+* **Creator:** Barvian
+* **Role:** Accessible, physics-based animated transitions for numbers, currencies, and countdowns.
+* **Supertime Application:**
+  * Live online presence count (`1,420 online`) on landing page.
+  * Real-time creator wallet earnings counters (`₹48,250`).
+  * 30-second Supertalks countdown timer.
+  * Crowdfunding campaign goal trackers (`/fundraise/[username]`).
+* **Why it fits:** Seamless continuous digit roll without jerky DOM updates.
+* **Install:** `npm install @number-flow/react`
+
+### 5. ShitUI (`shitui.in`)
+* **Source:** Open-source animated React UI component library / shadcn registry.
+* **Role:** Copy-paste animated components and micro-interactions built with Tailwind CSS, TypeScript, and Motion (`motion/react` / `framer-motion`).
+* **Supertime Application:** Kinetic action buttons, glow borders, interactive card states, and tactile switches for creator stages.
+* **Why it fits:** Registry-based distribution via shadcn CLI (`npx shadcn@latest add https://shitui.in/r/[component-name].json`); 100% code ownership with zero runtime dependency lock-in.
+

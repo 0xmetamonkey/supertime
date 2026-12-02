@@ -13,6 +13,7 @@ import {
   Loader2,
   AlertCircle
 } from 'lucide-react';
+import SupertimeLogo from '../SupertimeLogo';
 
 interface STIdentityModalProps {
   isOpen: boolean;
@@ -84,10 +85,8 @@ export default function STIdentityModal({ isOpen, onClose, username }: STIdentit
         >
           {/* Header */}
           <div className="flex items-center justify-between pb-4 border-b border-border">
-            <div className="flex items-center gap-2">
-              <div className="w-8 h-8 rounded-xl bg-amber-500/10 border border-amber-500/20 text-amber-500 flex items-center justify-center font-bold text-sm">
-                ⚡
-              </div>
+            <div className="flex items-center gap-2.5">
+              <SupertimeLogo size="md" variant="mark" className="text-amber-500" />
               <div>
                 <h3 className="font-bold text-sm text-foreground flex items-center gap-1.5">
                   <span>{canonicalName}</span>

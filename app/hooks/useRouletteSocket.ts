@@ -8,6 +8,8 @@ export interface PartnerMeta {
   username: string;
   creatorEmail: string;
   videoRate: number;
+  showPrice?: boolean;
+  activity?: string;
   displayName: string;
 }
 
@@ -32,10 +34,14 @@ interface UseRouletteSocketProps {
   onSignal?: (signal: SignalEvent) => void;
   onPeerSkipped?: () => void;
   onPeerLeft?: () => void;
-  onPeerRequestedTime?: (payload: { cost: number; seconds: number }) => void;
-  onTimeExtended?: (payload: { addedSeconds: number; cost?: number }) => void;
+  onPeerRequestedTime?: (payload: { cost: number; seconds: number; unlimited?: boolean }) => void;
+  onTimeExtended?: (payload: { addedSeconds: number; unlimited?: boolean; cost?: number; isPayer?: boolean }) => void;
   onReaction?: (payload: { emoji: string }) => void;
+  onChatMessage?: (payload: { id: string; text: string; ts: number }) => void;
+  onPartnerActivity?: (payload: { activity: string }) => void;
   onQueued?: (payload: { queueLength: number }) => void;
+  onWaitingForPeer?: (payload: { roomId: string }) => void;
+  onRoomFull?: (payload: { roomId: string }) => void;
 }
 
 export function useRouletteSocket({
@@ -48,19 +54,23 @@ export function useRouletteSocket({
   onPeerRequestedTime,
   onTimeExtended,
   onReaction,
+  onChatMessage,
+  onPartnerActivity,
   onQueued,
+  onWaitingForPeer,
+  onRoomFull,
 }: UseRouletteSocketProps) {
   const socketRef = useRef<Socket | null>(null);
   const [isConnected, setIsConnected] = useState<boolean>(false);
   const [activeRoomId, setActiveRoomId] = useState<string | null>(null);
-  const [onlineCount, setOnlineCount] = useState<number>(1420);
+  const [onlineCount, setOnlineCount] = useState<number>(0);
 
   // Fetch real-time online pool metrics immediately on mount
   useEffect(() => {
     fetch('/api/roulette/online')
       .then((res) => res.json())
       .then((data) => {
-        if (typeof data?.count === 'number' && data.count > 0) {
+        if (typeof data?.count === 'number' && !socketRef.current?.connected) {
           setOnlineCount(data.count);
         }
       })
@@ -76,7 +86,11 @@ export function useRouletteSocket({
     onPeerRequestedTime,
     onTimeExtended,
     onReaction,
+    onChatMessage,
+    onPartnerActivity,
     onQueued,
+    onWaitingForPeer,
+    onRoomFull,
   });
 
   useEffect(() => {
@@ -88,7 +102,11 @@ export function useRouletteSocket({
       onPeerRequestedTime,
       onTimeExtended,
       onReaction,
+      onChatMessage,
+      onPartnerActivity,
       onQueued,
+      onWaitingForPeer,
+      onRoomFull,
     };
   }, [
     onMatched,
@@ -98,7 +116,11 @@ export function useRouletteSocket({
     onPeerRequestedTime,
     onTimeExtended,
     onReaction,
+    onChatMessage,
+    onPartnerActivity,
     onQueued,
+    onWaitingForPeer,
+    onRoomFull,
   ]);
 
   // Determine socket endpoint
@@ -128,7 +150,7 @@ export function useRouletteSocket({
     console.log('[Roulette Socket] Connecting to:', targetUrl);
 
     const socket = io(targetUrl, {
-      transports: ['websocket', 'polling'],
+      transports: ['polling', 'websocket'],
       extraHeaders: {
         'ngrok-skip-browser-warning': 'true',
       },
@@ -180,19 +202,44 @@ export function useRouletteSocket({
       callbacksRef.current.onPeerLeft?.();
     });
 
-    socket.on('peer_requested_time', (payload: { cost?: number; seconds?: number } = {}) => {
+    socket.on('peer_requested_time', (payload: { cost?: number; seconds?: number; unlimited?: boolean } = {}) => {
       callbacksRef.current.onPeerRequestedTime?.({
         cost: payload.cost || 0,
         seconds: payload.seconds || 30,
+        unlimited: !!payload.unlimited,
       });
     });
 
-    socket.on('time_extended', (data: { addedSeconds: number; cost?: number }) => {
-      callbacksRef.current.onTimeExtended?.(data);
+    socket.on('time_extended', (data: { addedSeconds: number; unlimited?: boolean; cost?: number; payerSocketId?: string }) => {
+      const isPayer =
+        data.payerSocketId === 'mutual' ||
+        (!!data.payerSocketId && data.payerSocketId === socket.id);
+      callbacksRef.current.onTimeExtended?.({
+        addedSeconds: data.addedSeconds,
+        unlimited: !!data.unlimited,
+        cost: data.cost,
+        isPayer,
+      });
     });
 
     socket.on('reaction', (data: { emoji: string }) => {
       callbacksRef.current.onReaction?.(data);
+    });
+
+    socket.on('chat_message', (data: { id: string; text: string; ts: number }) => {
+      callbacksRef.current.onChatMessage?.(data);
+    });
+
+    socket.on('partner_activity', (data: { activity: string }) => {
+      callbacksRef.current.onPartnerActivity?.(data);
+    });
+
+    socket.on('waiting_for_peer', (data: { roomId: string }) => {
+      callbacksRef.current.onWaitingForPeer?.(data);
+    });
+
+    socket.on('room_full', (data: { roomId: string }) => {
+      callbacksRef.current.onRoomFull?.(data);
     });
 
     socket.on('online_count', (data: { count: number }) => {
@@ -208,7 +255,7 @@ export function useRouletteSocket({
     };
   }, [getSocketUrl]);
 
-  const joinQueue = useCallback((recentPeers: string[] = [], meta?: Partial<PartnerMeta>, mode: 'video' | 'audio' = 'video') => {
+  const joinQueue = useCallback((recentPeers: string[] = [], meta?: Partial<PartnerMeta>, mode: 'video' | 'audio' = 'video', preferPeerId?: string) => {
     if (!socketRef.current || !socketRef.current.connected) {
       console.warn('[Roulette Socket] Cannot join queue: socket not connected');
       return;
@@ -217,6 +264,22 @@ export function useRouletteSocket({
     socketRef.current.emit('join_queue', {
       peerId,
       recentPeers,
+      mode,
+      ...(preferPeerId ? { preferPeerId } : {}),
+      ...meta,
+    });
+  }, [peerId]);
+
+  const joinRoom = useCallback((roomId: string, meta?: Partial<PartnerMeta>, mode: 'video' | 'audio' = 'video') => {
+    if (!socketRef.current || !socketRef.current.connected) {
+      console.warn('[Roulette Socket] Cannot join room: socket not connected');
+      return;
+    }
+    console.log('[Roulette Socket] Emitting join_room with roomId:', roomId, 'peerId:', peerId);
+    setActiveRoomId(roomId);
+    socketRef.current.emit('join_room', {
+      roomId,
+      peerId,
       mode,
       ...meta,
     });
@@ -234,16 +297,16 @@ export function useRouletteSocket({
     setActiveRoomId(null);
   }, [activeRoomId]);
 
-  const requestTimeExtension = useCallback((roomId?: string, cost: number = 0, amountSeconds: number = 30) => {
+  const requestTimeExtension = useCallback((roomId?: string, cost: number = 0, amountSeconds: number = 30, unlimited: boolean = false) => {
     if (!socketRef.current || !socketRef.current.connected) return;
     const targetRoom = roomId || activeRoomId;
-    socketRef.current.emit('request_time_extension', { roomId: targetRoom, cost, amountSeconds });
+    socketRef.current.emit('request_time_extension', { roomId: targetRoom, cost, amountSeconds, unlimited });
   }, [activeRoomId]);
 
-  const acceptTimeExtension = useCallback((roomId?: string, cost: number = 0, amountSeconds: number = 30) => {
+  const acceptTimeExtension = useCallback((roomId?: string, cost: number = 0, amountSeconds: number = 30, unlimited: boolean = false) => {
     if (!socketRef.current || !socketRef.current.connected) return;
     const targetRoom = roomId || activeRoomId;
-    socketRef.current.emit('accept_time_extension', { roomId: targetRoom, cost, amountSeconds });
+    socketRef.current.emit('accept_time_extension', { roomId: targetRoom, cost, amountSeconds, unlimited });
   }, [activeRoomId]);
 
   const sendReaction = useCallback((emoji: string, roomId?: string) => {
@@ -252,16 +315,31 @@ export function useRouletteSocket({
     socketRef.current.emit('reaction', { roomId: targetRoom, emoji });
   }, [activeRoomId]);
 
+  const sendChatMessage = useCallback((text: string, roomId?: string, id?: string) => {
+    if (!socketRef.current || !socketRef.current.connected) return;
+    const targetRoom = roomId || activeRoomId;
+    socketRef.current.emit('chat_message', { roomId: targetRoom, text, id, ts: Date.now() });
+  }, [activeRoomId]);
+
+  const updateActivity = useCallback((activity: string, roomId?: string) => {
+    if (!socketRef.current || !socketRef.current.connected) return;
+    const targetRoom = roomId || activeRoomId;
+    socketRef.current.emit('activity_update', { roomId: targetRoom, activity });
+  }, [activeRoomId]);
+
   return {
     socket: socketRef.current,
     isConnected,
     activeRoomId,
     joinQueue,
+    joinRoom,
     sendSignal,
     skip,
     requestTimeExtension,
     acceptTimeExtension,
     sendReaction,
+    sendChatMessage,
+    updateActivity,
     onlineCount,
   };
 }

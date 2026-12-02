@@ -2,11 +2,13 @@ import { NextRequest, NextResponse } from 'next/server';
 import Razorpay from 'razorpay';
 import { kv } from '@vercel/kv';
 import { currentUser } from "@clerk/nextjs/server";
+import { revalidatePath, revalidateTag } from 'next/cache';
 import { paymentRatelimit } from '@/app/lib/ratelimit';
 import { sendEmail } from '@/app/lib/email';
 import { verifyRazorpayPayment } from '@/app/lib/razorpay';
 import { escapeHtml, getCanonicalBaseUrl } from '@/app/lib/sanitize';
 import { createBooking } from '@/app/api/call/book/route';
+import { MoveDirection, MoveMeConfig, MoveMeSupporter } from '@/app/lib/moveme';
 
 interface Product {
   id: string;
@@ -31,7 +33,8 @@ export async function POST(req: NextRequest) {
     const body = await req.json();
     const { action, amount, productId, creatorUsername,
       razorpay_order_id, razorpay_payment_id, razorpay_signature,
-      bookingDetails, buyerEmail: providedBuyerEmail, buyerName: providedBuyerName } = body;
+      bookingDetails, buyerEmail: providedBuyerEmail, buyerName: providedBuyerName,
+      type: requestedType, moveDirection, moveDestination, donorName, donorNote } = body;
 
     // ─── VERIFY PAYMENT ───
     if (action === 'verify') {
@@ -52,7 +55,7 @@ export async function POST(req: NextRequest) {
       // SECURITY: server-side truth only — amount, product and creator come from
       // the order notes stored at create-order time, never from this request body.
       const notes: Record<string, string> = (order as any).notes || {};
-      if (notes.type !== 'product' && notes.type !== 'tip') {
+      if (notes.type !== 'product' && notes.type !== 'tip' && notes.type !== 'move') {
         return NextResponse.json({ error: 'Order type mismatch' }, { status: 400 });
       }
       const creatorUsername = notes.creatorUsername || '';
@@ -63,13 +66,15 @@ export async function POST(req: NextRequest) {
 
       // Get buyer info (use provided if guest, otherwise check Clerk)
       let buyerEmail = providedBuyerEmail || '';
-      let buyerName = providedBuyerName || 'Guest';
+      let buyerName = providedBuyerName || notes.donorName || 'Guest';
       
       if (!buyerEmail) {
         try {
           const user = await currentUser();
           buyerEmail = user?.emailAddresses?.[0]?.emailAddress || '';
-          buyerName = user?.firstName || user?.username || 'Guest';
+          if (!providedBuyerName && !notes.donorName) {
+            buyerName = user?.firstName || user?.username || 'Guest';
+          }
           console.log('[Purchase API] Clerk Buyer:', buyerEmail, buyerName);
         } catch (clerkErr) {
           console.warn('[Purchase API] Clerk currentUser() failed, continuing without buyer email:', clerkErr);
@@ -79,7 +84,10 @@ export async function POST(req: NextRequest) {
       }
 
       // Resolve product name and type
-      let productName = 'Tip';
+      const isMove = notes.type === 'move';
+      let productName = isMove
+        ? (notes.moveDestination ? `Move: ${notes.moveDestination}` : 'Move Me Support')
+        : 'Tip';
       let productType = '';
       if (productId && creatorUsername) {
         const products = (await kv.get<Product[]>(`user_products:${creatorUsername.toLowerCase()}`)) || [];
@@ -118,8 +126,9 @@ export async function POST(req: NextRequest) {
         }
       }
 
-      // Credit creator's withdrawable balance (90% — platform takes 10% commission)
+      // Credit creator's withdrawable balance (80% — platform takes 20% commission)
       let creatorEmail = '';
+      let moveUpdate: { moveMe: MoveMeConfig; supporter: MoveMeSupporter } | null = null;
       if (creatorUsername && process.env.KV_URL) {
         // Try lowercase first
         creatorEmail = (await kv.get<string>(`owner:${creatorUsername.toLowerCase()}`)) || '';
@@ -146,14 +155,56 @@ export async function POST(req: NextRequest) {
           const sales = (await kv.get<Sale[]>(`sales:${creatorEmail}`)) || [];
           sales.unshift({
             id: razorpay_payment_id,
-            productId: productId || 'tip',
+            productId: productId || (isMove ? 'move' : 'tip'),
             amount: grossAmount,
             netAmount,
             commission,
-            type: productId ? 'sale' : 'tip',
+            type: productId ? 'sale' : (isMove ? 'move' : 'tip'),
             timestamp: Date.now(),
           });
           await kv.set(`sales:${creatorEmail}`, sales.slice(0, 100));
+
+          if (isMove) {
+            const existingMove = await kv.get<MoveMeConfig>(`user:${creatorEmail}:moveMe`);
+            const moveDirection: MoveDirection =
+              notes.moveDirection === 'inward' || existingMove?.direction === 'inward'
+                ? 'inward'
+                : 'outward';
+            const moveDestination =
+              notes.moveDestination || existingMove?.destination || 'Next Move';
+
+            const updatedMove: MoveMeConfig = {
+              direction: existingMove?.direction || moveDirection,
+              destination: existingMove?.destination || moveDestination,
+              note: existingMove?.note || '',
+              goalAmount: existingMove?.goalAmount || 0,
+              raisedAmount: (Number(existingMove?.raisedAmount) || 0) + grossAmount,
+              supportersCount: (Number(existingMove?.supportersCount) || 0) + 1,
+              updatedAt: Date.now(),
+            };
+            await kv.set(`user:${creatorEmail}:moveMe`, updatedMove);
+
+            const supporters =
+              (await kv.get<MoveMeSupporter[]>(`user:${creatorEmail}:moveMeSupporters`)) || [];
+            const newSupporter: MoveMeSupporter = {
+              id: razorpay_payment_id,
+              name: notes.donorName || buyerName || 'Anonymous',
+              amount: grossAmount,
+              message: notes.donorNote || '',
+              direction: updatedMove.direction,
+              destination: updatedMove.destination,
+              timestamp: Date.now(),
+            };
+            supporters.unshift(newSupporter);
+            await kv.set(`user:${creatorEmail}:moveMeSupporters`, supporters.slice(0, 50));
+
+            revalidateTag(`creator-profile-${creatorEmail}`, "max");
+            if (creatorUsername) {
+              revalidatePath(`/${creatorUsername.toLowerCase()}`);
+            }
+
+            moveUpdate = { moveMe: updatedMove, supporter: newSupporter };
+          }
 
           console.log('[Purchase API] ✅ Sale recorded for creator:', creatorEmail);
         } else {
@@ -275,7 +326,10 @@ export async function POST(req: NextRequest) {
         }
       }
 
-      return NextResponse.json({ success: true });
+      return NextResponse.json({
+        success: true,
+        ...(moveUpdate ? moveUpdate : {}),
+      });
     }
 
     // ─── CREATE ORDER ───
@@ -320,14 +374,23 @@ export async function POST(req: NextRequest) {
       key_secret: process.env.RAZORPAY_KEY_SECRET!,
     });
 
+    const isMoveOrder = !productId && (requestedType === 'move' || Boolean(moveDestination));
+    const orderType = productId ? 'product' : (isMoveOrder ? 'move' : 'tip');
+
     const order = await instance.orders.create({
       amount: orderAmount * 100, // paise
       currency: 'INR',
-      receipt: `${productId ? 'purchase' : 'tip'}_${Date.now()}`,
+      receipt: `${productId ? 'purchase' : (isMoveOrder ? 'move' : 'tip')}_${Date.now()}`,
       notes: {
         productId: productId || '',
         creatorUsername: creatorUsername || '',
-        type: productId ? 'product' : 'tip',
+        type: orderType,
+        ...(isMoveOrder ? {
+          moveDirection: moveDirection === 'inward' ? 'inward' : 'outward',
+          moveDestination: typeof moveDestination === 'string' ? moveDestination.trim().slice(0, 100) : '',
+          donorName: typeof donorName === 'string' ? donorName.trim().slice(0, 60) : '',
+          donorNote: typeof donorNote === 'string' ? donorNote.trim().slice(0, 200) : '',
+        } : {}),
       },
     });
 

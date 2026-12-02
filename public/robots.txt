@@ -8,10 +8,22 @@ Disallow: /chat/
 Disallow: /live/
 Disallow: /talktime/
 Disallow: /setup/
+Disallow: /history/
+Disallow: /sentry-example-page/
+Disallow: /admin/
+Disallow: /roulette/
+Disallow: /hourglass/
+Disallow: /wallet/
+Disallow: /explore/
 
-# Allow indexing of home, explore, about, and public creator profiles
+# Allow indexing of public storefronts and marketing pages
 Allow: /
 Allow: /about
-Allow: /explore
+Allow: /supertalks
+Allow: /pricing
+Allow: /roadmap
+Allow: /protocol
 Allow: /terms
 Allow: /privacy
+
+Sitemap: https://supertime.wtf/sitemap.xml

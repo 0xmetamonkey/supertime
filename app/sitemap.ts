@@ -1,0 +1,89 @@
+import type { MetadataRoute } from 'next';
+import { kv } from '@vercel/kv';
+import { TEAM_MEMBERS } from './config';
+
+const BASE_URL = process.env.NEXT_PUBLIC_APP_URL || 'https://supertime.wtf';
+
+export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
+  const currentDate = new Date();
+
+  // Core public marketing & product routes
+  const staticRoutes: MetadataRoute.Sitemap = [
+    {
+      url: `${BASE_URL}`,
+      lastModified: currentDate,
+      changeFrequency: 'daily',
+      priority: 1.0,
+    },
+    {
+      url: `${BASE_URL}/supertalks`,
+      lastModified: currentDate,
+      changeFrequency: 'hourly',
+      priority: 0.9,
+    },
+    {
+      url: `${BASE_URL}/about`,
+      lastModified: currentDate,
+      changeFrequency: 'weekly',
+      priority: 0.8,
+    },
+    {
+      url: `${BASE_URL}/pricing`,
+      lastModified: currentDate,
+      changeFrequency: 'weekly',
+      priority: 0.8,
+    },
+    {
+      url: `${BASE_URL}/roadmap`,
+      lastModified: currentDate,
+      changeFrequency: 'weekly',
+      priority: 0.7,
+    },
+    {
+      url: `${BASE_URL}/protocol`,
+      lastModified: currentDate,
+      changeFrequency: 'weekly',
+      priority: 0.7,
+    },
+    {
+      url: `${BASE_URL}/terms`,
+      lastModified: currentDate,
+      changeFrequency: 'monthly',
+      priority: 0.4,
+    },
+    {
+      url: `${BASE_URL}/privacy`,
+      lastModified: currentDate,
+      changeFrequency: 'monthly',
+      priority: 0.4,
+    },
+  ];
+
+  // Dynamic creator profiles: seed with team members + any registered owners in KV
+  const creatorUsernames = new Set<string>(
+    TEAM_MEMBERS.map((m) => m.username.toLowerCase()).filter((u) => !u.includes(' '))
+  );
+
+  if (process.env.KV_URL) {
+    try {
+      const keys = await kv.keys('owner:*');
+      for (const key of keys) {
+        const username = key.replace('owner:', '').trim().toLowerCase();
+        if (username && !username.includes(':') && !username.includes(' ')) {
+          creatorUsernames.add(username);
+        }
+      }
+    } catch (err) {
+      console.warn('[Sitemap] Failed to scan KV owner keys, falling back to static roster:', err);
+    }
+  }
+
+  const creatorRoutes: MetadataRoute.Sitemap = Array.from(creatorUsernames).map((username) => ({
+    url: `${BASE_URL}/${username}`,
+    lastModified: currentDate,
+    changeFrequency: 'daily',
+    priority: 0.85,
+  }));
+
+  return [...staticRoutes, ...creatorRoutes];
+}
