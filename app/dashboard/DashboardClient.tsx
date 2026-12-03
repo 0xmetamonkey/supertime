@@ -9,34 +9,32 @@ import {
   Settings,
   LogOut,
   LayoutDashboard,
-  Store,
-  Wrench,
-  Bot,
+  Calendar,
   Share,
   CheckCircle,
-  FileText,
   MessageSquare,
   User,
   Sun,
   Moon,
-  Heart,
+  Sparkles,
+  PhoneCall,
   Zap,
+  QrCode,
+  PanelLeftClose,
 } from 'lucide-react';
 import { useClerk, UserButton } from "@clerk/nextjs";
 
 import OverviewTab from './OverviewTab';
 import WalletTab from './WalletTab';
-// import ToolsTab from './ToolsTab';
-import StorefrontTab from './StorefrontTab';
-import FeastTab from './FeastTab';
+import BookingsTab from './BookingsTab';
 import ProfileEditor from './ProfileEditor';
 import SettingsClient from '../studio/settings/SettingsClient';
-import GlobalStudioRecorder from './GlobalStudioRecorder';
+import SupertimeLogo from '../components/SupertimeLogo';
 import InboxTab from './InboxTab';
 import { useTheme } from '../components/ThemeProvider';
-import FundraiserManager from './FundraiserManager';
 import MessagesPanel from '../components/chat/upgrade/MessagesPanel';
 import ActiveChatWindow from '../components/chat/upgrade/ActiveChatWindow';
+import ProfileQRModal from '../components/ProfileQRModal';
 
 interface UIProps {
   session: any;
@@ -47,7 +45,7 @@ interface UIProps {
   initialSettings?: any;
 }
 
-type Tab = 'overview' | 'storefront' | 'wallet' | 'settings' | 'feast' | 'inbox' | 'fundraise';
+type Tab = 'overview' | 'bookings' | 'wallet' | 'settings' | 'inbox';
 
 export default function DashboardClient({ session, username: initialUsername, role: initialRole, initialBalance, initialWithdrawable, initialSettings }: UIProps) {
   const router = useRouter();
@@ -70,6 +68,7 @@ export default function DashboardClient({ session, username: initialUsername, ro
   const [balance, setBalance] = useState(initialBalance);
   const [withdrawable, setWithdrawable] = useState(initialWithdrawable);
   const [copiedLink, setCopiedLink] = useState(false);
+  const [showQRModal, setShowQRModal] = useState(false);
   const [activeChatUser, setActiveChatUser] = useState<string | null>(null);
   const [unreadFrom, setUnreadFrom] = useState<Set<string>>(new Set());
   const [chatListRefreshKey, setChatListRefreshKey] = useState(0);
@@ -106,8 +105,32 @@ export default function DashboardClient({ session, username: initialUsername, ro
     }
   }, [activeTab, activeChatUser, unreadFrom]);
 
-  // Derived state: sidebar is collapsed when a chat is open
-  const isSidebarCollapsed = activeTab === 'inbox' && !!activeChatUser;
+  // User-controlled collapsible sidebar state with persistent preference
+  const [isSidebarManuallyCollapsed, setIsSidebarManuallyCollapsed] = useState(false);
+
+  useEffect(() => {
+    try {
+      const saved = localStorage.getItem('supertime_sidebar_collapsed');
+      if (saved !== null) {
+        setIsSidebarManuallyCollapsed(saved === 'true');
+      }
+    } catch (e) {
+      // Ignore in SSR/restricted environments
+    }
+  }, []);
+
+  const toggleSidebar = () => {
+    setIsSidebarManuallyCollapsed(prev => {
+      const next = !prev;
+      try {
+        localStorage.setItem('supertime_sidebar_collapsed', String(next));
+      } catch (e) {}
+      return next;
+    });
+  };
+
+  // Derived state: sidebar is collapsed when manually toggled OR when a chat is open
+  const isSidebarCollapsed = isSidebarManuallyCollapsed || (activeTab === 'inbox' && !!activeChatUser);
   // Chat view mode: split-screen when a chat is active
   const isChatSplitView = activeTab === 'inbox' && !!activeChatUser;
 
@@ -115,7 +138,7 @@ export default function DashboardClient({ session, username: initialUsername, ro
   useEffect(() => {
     const tabParam = searchParams.get('tab');
     const toParam = searchParams.get('to');
-    if (tabParam && ['overview', 'storefront', 'wallet', 'settings', 'feast', 'inbox', 'fundraise', 'tools'].includes(tabParam)) {
+    if (tabParam && ['overview', 'bookings', 'wallet', 'settings', 'inbox'].includes(tabParam)) {
       setActiveTab(tabParam as Tab);
     } else if (toParam) {
       setActiveTab('inbox');
@@ -207,11 +230,11 @@ export default function DashboardClient({ session, username: initialUsername, ro
                   className="w-full flex items-center p-4 border border-border rounded-xl hover:border-foreground hover:bg-foreground/5 transition-all text-left group"
                 >
                   <div className="w-12 h-12 bg-surface border border-border rounded-lg flex items-center justify-center group-hover:bg-foreground/10 transition-colors shrink-0 mr-4">
-                    <Store className="w-6 h-6 text-foreground" />
+                    <Sparkles className="w-6 h-6 text-foreground" />
                   </div>
                   <div>
-                    <h3 className="font-semibold text-foreground">I am a Creator</h3>
-                    <p className="text-sm text-muted">I want to host paid calls, sell digital products, and manage my audience.</p>
+                    <h3 className="font-semibold text-foreground">I am an Artist</h3>
+                    <p className="text-sm text-muted">I want to host paid calls, receive tips, and connect with my believers.</p>
                   </div>
                 </button>
 
@@ -224,7 +247,7 @@ export default function DashboardClient({ session, username: initialUsername, ro
                   </div>
                   <div>
                     <h3 className="font-semibold text-foreground">I am a Fan</h3>
-                    <p className="text-sm text-muted">I just want to message and book calls with my favorite creators.</p>
+                    <p className="text-sm text-muted">I just want to message and book calls with my favorite artists.</p>
                   </div>
                 </button>
               </div>
@@ -291,12 +314,8 @@ export default function DashboardClient({ session, username: initialUsername, ro
 
   const menuItems = [
     { label: 'Overview', icon: LayoutDashboard, id: 'overview' as const },
-    { label: 'Feast', icon: FileText, id: 'feast' as const },
+    { label: 'Bookings', icon: Calendar, id: 'bookings' as const },
     { label: 'Inbox', icon: MessageSquare, id: 'inbox' as const },
-    ...(isCreator ? [
-      { label: 'Storefront', icon: Store, id: 'storefront' as const },
-      { label: 'Fundraise', icon: Heart, id: 'fundraise' as const },
-    ] : []),
     { label: 'Wallet', icon: Wallet, id: 'wallet' as const },
     ...(isCreator ? [
       { label: 'Settings', icon: Settings, id: 'settings' as const },
@@ -307,20 +326,43 @@ export default function DashboardClient({ session, username: initialUsername, ro
     <div className="min-h-screen bg-background text-foreground font-sans flex overflow-hidden transition-colors">
       {/* COLLAPSIBLE SIDEBAR */}
       <aside
-        className={`hidden lg:flex flex-col bg-surface border-r border-border h-screen sticky top-0 z-50 sidebar-collapsible ${isSidebarCollapsed ? 'sidebar-collapsed' : ''}`}
+        className={`hidden lg:flex flex-col bg-surface border-r border-border h-screen sticky top-0 z-50 sidebar-collapsible relative ${isSidebarCollapsed ? 'sidebar-collapsed' : ''}`}
         style={{ width: isSidebarCollapsed ? 'var(--sidebar-collapsed)' : 'var(--sidebar-expanded)' }}
       >
-        <div className={`p-6 ${isSidebarCollapsed ? 'px-4 flex justify-center' : ''}`}>
-          <div className="flex items-center gap-1.5 cursor-pointer" onClick={() => router.push('/')}>
+        {/* Minimalist Right Edge Border Hover Strip (only when collapsed) */}
+        {isSidebarCollapsed && (
+          <button
+            type="button"
+            onClick={toggleSidebar}
+            className="absolute -right-2 top-0 bottom-0 w-4 z-50 cursor-ew-resize outline-none select-none bg-transparent"
+            title="Expand sidebar"
+            aria-label="Expand sidebar"
+          />
+        )}
+
+        <div className={`p-4 sm:p-5 flex items-center ${isSidebarCollapsed ? 'px-4 flex justify-center' : 'justify-between'}`}>
+          <div className="flex items-center gap-2.5 cursor-pointer select-none group" onClick={() => router.push('/')}>
             {isSidebarCollapsed ? (
-              <span className="text-lg font-bold text-foreground">S</span>
+              <SupertimeLogo size="sm" variant="mark" />
             ) : (
               <>
-                <span className="text-lg font-medium tracking-tight text-foreground sidebar-logo-text">Supertime</span>
-                <span className="text-[9px] font-bold uppercase tracking-widest bg-foreground text-background px-1.5 py-0.5 rounded-full shadow-sm">Beta</span>
+                <SupertimeLogo size="sm" variant="mark" />
+                <span className="text-lg font-bold tracking-tight text-foreground sidebar-logo-text group-hover:opacity-90">supertime.</span>
+                <span className="text-[9px] font-black uppercase tracking-wider bg-foreground text-background px-1.5 py-0.5 rounded-full shadow-sm">Beta</span>
               </>
             )}
           </div>
+          {!isSidebarCollapsed && (
+            <button
+              type="button"
+              onClick={toggleSidebar}
+              className="p-1.5 rounded-lg text-muted hover:text-foreground hover:bg-background border border-transparent hover:border-border/60 transition-all cursor-pointer active:scale-95"
+              title="Collapse sidebar"
+              aria-label="Collapse sidebar"
+            >
+              <PanelLeftClose className="w-4 h-4" />
+            </button>
+          )}
         </div>
 
         <nav className={`flex-1 space-y-1 ${isSidebarCollapsed ? 'p-2' : 'p-4'}`}>
@@ -349,6 +391,16 @@ export default function DashboardClient({ session, username: initialUsername, ro
 
         <div className={`${isSidebarCollapsed ? 'p-2' : 'p-4'} space-y-2`}>
           <button
+            onClick={() => router.push('/roulette')}
+            className={`sidebar-nav-item relative w-full flex items-center gap-2 text-sm font-bold bg-amber-500/10 text-amber-500 hover:bg-amber-500 hover:text-black rounded-md transition-all ${
+              isSidebarCollapsed ? 'justify-center px-0 py-3' : 'justify-center px-4 py-2.5'
+            }`}
+          >
+            <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse shrink-0" />
+            {!isSidebarCollapsed && <span>Live Roulette</span>}
+            {isSidebarCollapsed && <span className="sidebar-tooltip">Roulette</span>}
+          </button>
+          <button
             onClick={() => window.location.href = "/pricing"}
             className={`sidebar-nav-item relative w-full flex items-center gap-2 text-sm font-bold bg-rose-500/10 text-rose-500 hover:bg-rose-500 hover:text-white rounded-md transition-all ${
               isSidebarCollapsed ? 'justify-center px-0 py-3' : 'justify-center px-4 py-2.5'
@@ -370,68 +422,7 @@ export default function DashboardClient({ session, username: initialUsername, ro
         </div>
       </aside>
 
-      {/* MOBILE NAV BOTTOM — hidden when chat is open on mobile */}
-      {!isChatSplitView && (
-        <nav className="lg:hidden fixed bottom-0 left-0 right-0 bg-surface border-t border-border z-50 px-2 py-3 shadow-[0_-4px_10px_rgba(0,0,0,0.05)] dark:shadow-none transition-colors">
-          <div className="flex justify-around items-center">
-            <button
-              onClick={() => handleTabChange('overview')}
-              className={`flex flex-col items-center gap-1 p-2 transition-colors ${activeTab === 'overview' ? 'text-foreground' : 'text-muted hover:text-foreground'}`}
-            >
-              <LayoutDashboard className="w-5 h-5" />
-              <span className="text-[10px] font-medium tracking-wide text-center">Home</span>
-            </button>
-            {isCreator && (
-              <button
-                onClick={() => handleTabChange('storefront')}
-                className={`flex flex-col items-center gap-1 p-2 transition-colors ${activeTab === 'storefront' ? 'text-foreground' : 'text-muted hover:text-foreground'}`}
-              >
-                <Store className="w-5 h-5" />
-                <span className="text-[10px] font-medium tracking-wide text-center">Store</span>
-              </button>
-            )}
-            <button
-              onClick={() => handleTabChange('inbox')}
-              className={`relative flex flex-col items-center gap-1 p-2 transition-colors ${activeTab === 'inbox' ? 'text-foreground' : 'text-muted hover:text-foreground'}`}
-            >
-              <MessageSquare className="w-5 h-5" />
-              <span className="text-[10px] font-medium tracking-wide text-center">Inbox</span>
-              {hasUnreadInbox && (
-                <span className="absolute top-1 right-1 flex h-2.5 w-2.5">
-                  <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-neo-pink opacity-75" />
-                  <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-neo-pink" />
-                </span>
-              )}
-            </button>
-
-            {isCreator && (
-              <button
-                onClick={() => handleTabChange('fundraise')}
-                className={`flex flex-col items-center gap-1 p-2 transition-colors ${activeTab === 'fundraise' ? 'text-foreground' : 'text-muted hover:text-foreground'}`}
-              >
-                <Heart className="w-5 h-5" />
-                <span className="text-[10px] font-medium tracking-wide text-center">Fundraise</span>
-              </button>
-            )}
-            <button
-              onClick={() => handleTabChange('wallet')}
-              className={`flex flex-col items-center gap-1 p-2 transition-colors ${activeTab === 'wallet' ? 'text-foreground' : 'text-muted hover:text-foreground'}`}
-            >
-              <Wallet className="w-5 h-5" />
-              <span className="text-[10px] font-medium tracking-wide text-center">Vault</span>
-            </button>
-            {isCreator && (
-              <button
-                onClick={() => handleTabChange('settings')}
-                className={`flex flex-col items-center gap-1 p-2 transition-colors ${activeTab === 'settings' ? 'text-foreground' : 'text-muted hover:text-foreground'}`}
-              >
-                <Settings className="w-5 h-5" />
-                <span className="text-[10px] font-medium tracking-wide text-center">Settings</span>
-              </button>
-            )}
-          </div>
-        </nav>
-      )}
+      {/* MOBILE DASHBOARD VIEW — sub-tabs moved to header for clean native navigation */}
 
       {/* MAIN CONTENT AREA */}
       {isChatSplitView ? (
@@ -481,48 +472,55 @@ export default function DashboardClient({ session, username: initialUsername, ro
       ) : (
         /* ── NORMAL DASHBOARD MODE ── */
         <main className="flex-1 h-screen overflow-y-auto custom-scrollbar bg-background pb-20 lg:pb-0 transition-colors">
-          <header className="sticky top-0 z-40 bg-background/80 backdrop-blur-md px-6 py-4 flex justify-between items-center lg:px-12 lg:py-8 border-b border-border transition-colors">
-            <h2 className="text-lg font-medium text-foreground">
-              {menuItems.find(m => m.id === activeTab)?.label}
-            </h2>
-            <div className="flex items-center gap-3">
-              {username && (
-                <>
-                  <a
-                    href={`/${username}`}
-                    target="_blank"
-                    className="hidden md:flex items-center gap-2 text-sm font-medium text-gray-500 hover:text-gray-900 transition-colors"
-                  >
-                    supertime.wtf/{username}
-                  </a>
-                  <button
-                    onClick={async () => {
-                      const url = `https://supertime.wtf/${username}`;
-                      if (navigator.share) {
-                        try {
-                          await navigator.share({ url });
-                          setCopiedLink(true);
-                          setTimeout(() => setCopiedLink(false), 2000);
-                        } catch (e) {
-                          navigator.clipboard.writeText(url);
-                          setCopiedLink(true);
-                          setTimeout(() => setCopiedLink(false), 2000);
-                        }
-                      } else {
-                        navigator.clipboard.writeText(url);
-                        setCopiedLink(true);
-                        setTimeout(() => setCopiedLink(false), 2000);
-                      }
-                    }}
-                    className="flex items-center gap-1.5 px-3 py-1.5 rounded-md border border-border text-sm font-medium text-foreground hover:bg-surface transition-colors"
-                  >
-                    {copiedLink ? <><CheckCircle className="w-4 h-4 text-green-500" /> Shared</> : <><Share className="w-4 h-4" /> Share</>}
-                  </button>
-                  <div className="ml-2 flex items-center">
-                    <UserButton afterSignOutUrl="/" />
-                  </div>
-                </>
-              )}
+          <header className="sticky top-0 z-40 bg-background/85 backdrop-blur-md px-4 sm:px-6 py-3.5 lg:px-12 lg:py-6 border-b border-border/60 transition-colors">
+            <div className="flex justify-between items-center w-full">
+              <h2 className="text-base sm:text-lg font-bold text-foreground">
+                {menuItems.find(m => m.id === activeTab)?.label}
+              </h2>
+              <div className="flex items-center gap-2 sm:gap-3">
+                {username && (
+                  <>
+                    <a
+                      href={`/${username}`}
+                      target="_blank"
+                      className="hidden md:flex items-center gap-2 text-xs font-medium text-muted hover:text-foreground transition-colors"
+                    >
+                      @{username}
+                    </a>
+                    <button
+                      onClick={() => setShowQRModal(true)}
+                      className="flex items-center gap-1.5 px-3 py-1.5 rounded-full border border-border text-xs font-semibold text-foreground hover:bg-surface transition-colors cursor-pointer"
+                    >
+                      <QrCode className="w-3.5 h-3.5 text-foreground" />
+                      <span className="hidden sm:inline">QR & Share</span>
+                    </button>
+                    <div className="flex items-center">
+                      <UserButton afterSignOutUrl="/" />
+                    </div>
+                  </>
+                )}
+              </div>
+            </div>
+
+            {/* Mobile Horizontal Sub-Tab Strip */}
+            <div className="lg:hidden flex items-center gap-1.5 overflow-x-auto no-scrollbar pt-2.5 -mx-1 px-1">
+              {menuItems.map((item) => (
+                <button
+                  key={item.id}
+                  onClick={() => handleTabChange(item.id)}
+                  className={`flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold whitespace-nowrap transition-all cursor-pointer ${
+                    activeTab === item.id
+                      ? 'bg-foreground text-background shadow-xs'
+                      : 'bg-surface border border-border/50 text-muted hover:text-foreground'
+                  }`}
+                >
+                  <item.icon className="w-3.5 h-3.5" />
+                  <span>{item.label}</span>
+                  {item.id === 'inbox' && hasUnreadInbox && (
+                    <span className="w-1.5 h-1.5 rounded-full bg-rose-500 animate-pulse" />
+                  )}
+                </button>
+              ))}
             </div>
           </header>
 
@@ -543,22 +541,8 @@ export default function DashboardClient({ session, username: initialUsername, ro
                 />
               )}
 
-              {activeTab === 'wallet' && (
-                <WalletTab
-                  balance={balance}
-                  withdrawable={withdrawable}
-                />
-              )}
-
-              {activeTab === 'storefront' && (
-                <StorefrontTab
-                  username={username}
-                  initialSettings={initialSettings}
-                />
-              )}
-
-              {activeTab === 'feast' && (
-                <FeastTab
+              {activeTab === 'bookings' && (
+                <BookingsTab
                   username={username || ''}
                 />
               )}
@@ -572,8 +556,12 @@ export default function DashboardClient({ session, username: initialUsername, ro
                 />
               )}
 
-              {activeTab === 'fundraise' && (
-                <FundraiserManager username={username || ''} />
+              {activeTab === 'wallet' && (
+                <WalletTab
+                  balance={balance}
+                  withdrawable={withdrawable}
+                  username={username}
+                />
               )}
 
               {activeTab === 'settings' && (
@@ -581,11 +569,14 @@ export default function DashboardClient({ session, username: initialUsername, ro
                   <div className="mb-12">
                     <ProfileEditor username={username || ''} initialSettings={{
                       profileImage: initialSettings?.profileImage || '',
+                      coverImage: initialSettings?.coverImage || '',
+                      introVideo: initialSettings?.introVideo || '',
                       socials: initialSettings?.socials ?? { instagram: '', x: '', youtube: '', website: '' },
                       faqs: initialSettings?.faqs || [],
                       templates: initialSettings?.templates || [],
                       displayName: initialSettings?.displayName || '',
                       bio: initialSettings?.bio || '',
+                      moveMe: initialSettings?.moveMe || null,
                     }} />
                   </div>
                   <div className="w-full h-px bg-border my-8" />
@@ -605,8 +596,16 @@ export default function DashboardClient({ session, username: initialUsername, ro
         </main>
       )}
 
-      {/* Floating Studio Recorder */}
-      {username && <GlobalStudioRecorder username={username} />}
+      {/* Profile QR & Share Modal */}
+      {username && (
+        <ProfileQRModal
+          isOpen={showQRModal}
+          onClose={() => setShowQRModal(false)}
+          username={username}
+          profileImage={initialSettings?.profileImage}
+          bio={initialSettings?.bio}
+        />
+      )}
     </div>
   );
 }

@@ -1,0 +1,714 @@
+'use client';
+
+import { useState, useEffect, useRef, useCallback } from 'react';
+
+export interface UseWebRTCOptions {
+  onIceCandidate?: (candidate: RTCIceCandidate) => void;
+  onConnectionStateChange?: (state: RTCPeerConnectionState) => void;
+  iceServers?: RTCConfiguration;
+  initialStream?: MediaStream | null;
+  mode?: 'video' | 'audio';
+}
+
+const DEFAULT_ICE_SERVERS: RTCConfiguration = {
+  iceServers: [
+    { urls: 'stun:stun.l.google.com:19302' },
+    { urls: 'stun:stun1.l.google.com:19302' },
+    { urls: 'stun:stun.cloudflare.com:3478' },
+  ],
+};
+
+// Module-level short-lived ICE server cache (Cloudflare TURN keys have 24h TTL)
+let cachedIceServers: RTCIceServer[] | null = null;
+let cachedIceExpiresAt = 0;
+let inFlightIcePromise: Promise<RTCIceServer[]> | null = null;
+
+async function fetchPooledIceServers(): Promise<RTCIceServer[]> {
+  if (typeof window === 'undefined') {
+    return DEFAULT_ICE_SERVERS.iceServers || [];
+  }
+
+  const now = Date.now();
+  if (cachedIceServers && now < cachedIceExpiresAt) {
+    return cachedIceServers;
+  }
+
+  if (inFlightIcePromise) {
+    return inFlightIcePromise;
+  }
+
+  inFlightIcePromise = fetch('/api/turn', {
+    cache: 'no-store',
+    signal: AbortSignal.timeout(3000),
+  })
+    .then(async (res) => {
+      if (!res.ok) throw new Error(`TURN API returned ${res.status}`);
+      const data = await res.json();
+      if (Array.isArray(data?.iceServers) && data.iceServers.length > 0) {
+        cachedIceServers = data.iceServers;
+        // Refresh halfway through TTL (12h) or minimum 1h
+        const ttlMs = (typeof data.ttl === 'number' ? data.ttl : 86400) * 500;
+        cachedIceExpiresAt = Date.now() + Math.max(ttlMs, 3600_000);
+        console.log('[WebRTC] Loaded pooled ICE/TURN servers from:', data.providers);
+        return data.iceServers as RTCIceServer[];
+      }
+      throw new Error('Empty iceServers list');
+    })
+    .catch((err) => {
+      console.warn('[WebRTC] TURN fetch fallback to default STUN servers:', err);
+      return DEFAULT_ICE_SERVERS.iceServers || [];
+    })
+    .finally(() => {
+      inFlightIcePromise = null;
+    });
+
+  return inFlightIcePromise;
+}
+
+/**
+ * Generates a synthetic animated canvas video stream with optional real/silent audio.
+ * Prevents local multi-tab testing failures on Windows when another tab locks the physical webcam.
+ */
+function createSyntheticMediaStream(label = 'Local Peer (Cam Busy)'): MediaStream {
+  if (typeof window === 'undefined') return new MediaStream();
+
+  const canvas = document.createElement('canvas');
+  canvas.width = 640;
+  canvas.height = 480;
+  const ctx = canvas.getContext('2d');
+
+  let hue = Math.floor(Math.random() * 360);
+  let frame = 0;
+
+  const draw = () => {
+    if (!ctx) return;
+    frame++;
+    hue = (hue + 0.6) % 360;
+
+    const grad = ctx.createLinearGradient(0, 0, 640, 480);
+    grad.addColorStop(0, `hsl(${hue}, 65%, 15%)`);
+    grad.addColorStop(1, `hsl(${(hue + 60) % 360}, 75%, 10%)`);
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, 640, 480);
+
+    const radius = 75 + Math.sin(frame * 0.08) * 12;
+    ctx.beginPath();
+    ctx.arc(320, 200, radius, 0, Math.PI * 2);
+    ctx.fillStyle = `hsl(${hue}, 80%, 45%)`;
+    ctx.fill();
+    ctx.lineWidth = 4;
+    ctx.strokeStyle = '#ffffff';
+    ctx.stroke();
+
+    ctx.font = 'bold 44px sans-serif';
+    ctx.fillStyle = '#ffffff';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('⚡', 320, 200);
+
+    ctx.font = 'bold 22px sans-serif';
+    ctx.fillText(label, 320, 310);
+
+    ctx.font = 'bold 13px sans-serif';
+    ctx.fillStyle = '#fbbf24';
+    ctx.fillText('● Virtual Cam Feed (Hardware Cam Locked)', 320, 340);
+
+    ctx.font = '12px monospace';
+    ctx.fillStyle = 'rgba(255,255,255,0.7)';
+    ctx.fillText(new Date().toLocaleTimeString(), 320, 370);
+  };
+
+  draw();
+  const timer = setInterval(draw, 1000 / 25);
+
+  const stream = canvas.captureStream(25);
+  const videoTrack = stream.getVideoTracks()[0];
+  if (videoTrack) {
+    const origStop = videoTrack.stop.bind(videoTrack);
+    videoTrack.stop = () => {
+      clearInterval(timer);
+      origStop();
+    };
+  }
+
+  try {
+    const AudioCtx = window.AudioContext || (window as any).webkitAudioContext;
+    if (AudioCtx) {
+      const audioCtx = new AudioCtx();
+      const osc = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
+      gain.gain.value = 0.0001;
+      const dst = audioCtx.createMediaStreamDestination();
+      osc.connect(gain);
+      gain.connect(dst);
+      osc.start();
+      const audioTrack = dst.stream.getAudioTracks()[0];
+      if (audioTrack) stream.addTrack(audioTrack);
+    }
+  } catch (e) {
+    console.warn('[WebRTC] Synthetic audio generator note:', e);
+  }
+
+  return stream;
+}
+
+export function useWebRTC(options?: UseWebRTCOptions) {
+  const [localStream, setLocalStream] = useState<MediaStream | null>(() => {
+    if (options?.initialStream && options.initialStream.active) {
+      return options.initialStream;
+    }
+    return null;
+  });
+  const [remoteStream, setRemoteStream] = useState<MediaStream | null>(null);
+  const [connectionState, setConnectionState] = useState<RTCPeerConnectionState>('new');
+  const [isAudioMuted, setIsAudioMuted] = useState(false);
+  const [isVideoMuted, setIsVideoMuted] = useState(false);
+  const [facingMode, setFacingMode] = useState<'user' | 'environment'>('user');
+  const [hasCameraPermission, setHasCameraPermission] = useState<boolean | null>(() => {
+    if (options?.initialStream && options.initialStream.active) {
+      return true;
+    }
+    return null;
+  });
+  const [error, setError] = useState<string | null>(null);
+
+  const pcRef = useRef<RTCPeerConnection | null>(null);
+  const localStreamRef = useRef<MediaStream | null>(options?.initialStream || null);
+  const remoteStreamRef = useRef<MediaStream | null>(null);
+  const pendingCandidatesRef = useRef<RTCIceCandidateInit[]>([]);
+  const iceConfigRef = useRef<RTCConfiguration>(options?.iceServers || DEFAULT_ICE_SERVERS);
+  const optionsRef = useRef(options);
+  optionsRef.current = options;
+
+  const ensureIceConfig = useCallback(async (): Promise<RTCConfiguration> => {
+    if (optionsRef.current?.iceServers) {
+      iceConfigRef.current = optionsRef.current.iceServers;
+      return iceConfigRef.current;
+    }
+    const servers = await fetchPooledIceServers();
+    iceConfigRef.current = { iceServers: servers };
+    return iceConfigRef.current;
+  }, []);
+
+  // Pre-warm TURN credentials immediately on hook mount so matchmaking stays instant
+  useEffect(() => {
+    if (!options?.iceServers) {
+      ensureIceConfig().catch(() => {});
+    }
+  }, [ensureIceConfig, options?.iceServers]);
+
+  useEffect(() => {
+    if (options?.initialStream && options.initialStream.active) {
+      localStreamRef.current = options.initialStream;
+      setLocalStream(options.initialStream);
+      setHasCameraPermission(true);
+    }
+  }, [options?.initialStream]);
+
+  // Initialize or fetch local user media (camera + mic OR audio-only)
+  const initLocalStream = useCallback(async (desiredFacingMode = facingMode, overrideAudioOnly?: boolean) => {
+    try {
+      if (typeof window === 'undefined') return null;
+
+      const isAudioOnly = overrideAudioOnly ?? (optionsRef.current?.mode === 'audio');
+
+      // Fast-path: if stream was already provided and active, reuse it
+      if (
+        localStreamRef.current &&
+        localStreamRef.current.active &&
+        (isAudioOnly ? localStreamRef.current.getAudioTracks().length > 0 : localStreamRef.current.getVideoTracks().length > 0)
+      ) {
+        setHasCameraPermission(true);
+        setLocalStream(localStreamRef.current);
+        return localStreamRef.current;
+      }
+
+      const mediaDevices = navigator.mediaDevices || (navigator as any).webkitGetUserMedia;
+      if (!mediaDevices || !navigator.mediaDevices?.getUserMedia) {
+        throw new Error('Media access is not supported by this browser. Please open in Chrome or Safari.');
+      }
+
+      // Stop existing tracks if switching media mode or camera
+      if (localStreamRef.current) {
+        localStreamRef.current.getTracks().forEach((track) => track.stop());
+      }
+
+      let stream: MediaStream | null = null;
+      let lastMediaError: unknown = null;
+
+      if (isAudioOnly) {
+        // Pure audio capture — no camera turned on, zero battery/camera strain
+        stream = await navigator.mediaDevices.getUserMedia({
+          audio: {
+            echoCancellation: true,
+            noiseSuppression: true,
+            autoGainControl: true,
+          },
+          video: false,
+        });
+      } else {
+        // Primary Strategy: Request both video & audio together.
+        try {
+          stream = await navigator.mediaDevices.getUserMedia({
+            video: {
+              facingMode: desiredFacingMode,
+              width: { ideal: 640 },
+              height: { ideal: 480 },
+            },
+            audio: {
+              echoCancellation: true,
+              noiseSuppression: true,
+              autoGainControl: true,
+            },
+          });
+        } catch (errCombined) {
+          lastMediaError = errCombined;
+          console.warn('[WebRTC] Preferred video+audio failed, trying basic video+audio...', errCombined);
+          try {
+            stream = await navigator.mediaDevices.getUserMedia({
+              video: true,
+              audio: true,
+            });
+          } catch (errRelaxed) {
+            lastMediaError = errRelaxed;
+            console.warn('[WebRTC] Basic video+audio failed, falling back to video-only...', errRelaxed);
+            try {
+              stream = await navigator.mediaDevices.getUserMedia({
+                video: { facingMode: desiredFacingMode },
+              });
+            } catch (errVideoFacing) {
+              lastMediaError = errVideoFacing;
+              console.warn('[WebRTC] Video with facingMode failed, trying unconstrained video...', errVideoFacing);
+              try {
+                stream = await navigator.mediaDevices.getUserMedia({
+                  video: true,
+                });
+              } catch (errUnconstrained) {
+                lastMediaError = errUnconstrained;
+                console.warn('[WebRTC] Unconstrained hardware video failed:', errUnconstrained);
+              }
+            }
+          }
+        }
+
+        // Brief retry if camera handle was just released by previous route preview (e.g., Landing -> /supertalks)
+        const lastErrName = lastMediaError instanceof Error ? lastMediaError.name : '';
+        if (!stream && (lastErrName === 'NotReadableError' || lastErrName === 'TrackStartError')) {
+          await new Promise((r) => setTimeout(r, 350));
+          try {
+            stream = await navigator.mediaDevices.getUserMedia({ video: true, audio: true });
+          } catch (retryErr) {
+            lastMediaError = retryErr;
+            try {
+              stream = await navigator.mediaDevices.getUserMedia({ video: true });
+            } catch (retryVideoErr) {
+              lastMediaError = retryVideoErr;
+            }
+          }
+        }
+      }
+
+      // Never hide permission denial behind a virtual camera
+      const finalErrName = lastMediaError instanceof Error ? lastMediaError.name : '';
+      const isPermissionDenied = finalErrName === 'NotAllowedError' || finalErrName === 'PermissionDeniedError';
+      if (!stream && isPermissionDenied) {
+        throw lastMediaError;
+      }
+
+      // Only use virtual camera fallback for same-PC multi-tab localhost testing when camera is locked
+      const isLocalhost =
+        window.location.hostname === 'localhost' ||
+        window.location.hostname === '127.0.0.1';
+      if (!stream && !isAudioOnly && isLocalhost && (finalErrName === 'NotReadableError' || finalErrName === 'TrackStartError' || finalErrName === 'NotFoundError')) {
+        console.warn('[WebRTC] Localhost hardware camera busy/unavailable. Falling back to virtual camera stream...');
+        const synthetic = createSyntheticMediaStream('Localhost Tab 2 (Cam In Use)');
+        try {
+          const audioStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+          const realAudioTrack = audioStream.getAudioTracks()[0];
+          if (realAudioTrack) {
+            synthetic.getAudioTracks().forEach((t) => t.stop());
+            synthetic.addTrack(realAudioTrack);
+          }
+        } catch {
+          console.log('[WebRTC] Real microphone unavailable; keeping synthetic audio.');
+        }
+        stream = synthetic;
+      }
+
+      if (!stream) {
+        if (lastMediaError) throw lastMediaError;
+        throw new Error(isAudioOnly ? 'Unable to capture microphone.' : 'Unable to capture camera stream.');
+      }
+
+      // If video-only fallback succeeded, attempt to attach audio non-blockingly
+      if (stream.getAudioTracks().length === 0) {
+        try {
+          const audioStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+          const audioTrack = audioStream.getAudioTracks()[0];
+          if (audioTrack && stream.active) {
+            stream.addTrack(audioTrack);
+          }
+        } catch (audioErr) {
+          console.warn('[WebRTC] Optional audio track attachment failed:', audioErr);
+        }
+      }
+
+      // Render local media
+      localStreamRef.current = stream;
+      setLocalStream(stream);
+      setHasCameraPermission(true);
+      setError(null);
+
+      return stream;
+    } catch (err: unknown) {
+      let errMsg = 'Camera / Microphone access denied';
+      if (err instanceof Error) {
+        if (err.name === 'NotAllowedError' || err.name === 'PermissionDeniedError') {
+          errMsg = 'Permission blocked. Click the tune/lock icon in your browser address bar and set Camera & Mic to "Allow".';
+        } else if (err.name === 'NotFoundError' || err.name === 'DevicesNotFoundError') {
+          errMsg = 'No camera or microphone found on your device.';
+        } else if (err.name === 'NotReadableError' || err.name === 'TrackStartError') {
+          errMsg = 'Camera/Mic is currently in use by another app or phone call. Please close other apps and retry.';
+        } else {
+          errMsg = `${err.name}: ${err.message}`;
+        }
+      }
+      console.error('[WebRTC] Error acquiring media stream:', err);
+      setHasCameraPermission(false);
+      setError(errMsg);
+      return null;
+    }
+  }, [facingMode]);
+
+  // Clean up RTCPeerConnection safely
+  const cleanupPeerConnection = useCallback(() => {
+    if (pcRef.current) {
+      pcRef.current.onicecandidate = null;
+      pcRef.current.onicecandidateerror = null;
+      pcRef.current.ontrack = null;
+      pcRef.current.onconnectionstatechange = null;
+      pcRef.current.oniceconnectionstatechange = null;
+      pcRef.current.close();
+      pcRef.current = null;
+    }
+    if (remoteStreamRef.current) {
+      remoteStreamRef.current.getTracks().forEach((t) => t.stop());
+      remoteStreamRef.current = null;
+    }
+    setRemoteStream(null);
+    pendingCandidatesRef.current = [];
+    setConnectionState('closed');
+  }, []);
+
+  // Create a new RTCPeerConnection instance (forceNew wipes any stale session)
+  const createPeerConnection = useCallback((forceNew = false, overrideConfig?: RTCConfiguration) => {
+    if (!forceNew && pcRef.current && pcRef.current.signalingState !== 'closed') {
+      return pcRef.current;
+    }
+
+    if (pcRef.current) {
+      try {
+        pcRef.current.onicecandidate = null;
+        pcRef.current.onicecandidateerror = null;
+        pcRef.current.ontrack = null;
+        pcRef.current.onconnectionstatechange = null;
+        pcRef.current.oniceconnectionstatechange = null;
+        pcRef.current.close();
+      } catch {}
+      pcRef.current = null;
+    }
+
+    const baseConfig = overrideConfig || optionsRef.current?.iceServers || iceConfigRef.current || DEFAULT_ICE_SERVERS;
+    const config: RTCConfiguration = {
+      ...baseConfig,
+      bundlePolicy: 'max-bundle',
+      rtcpMuxPolicy: 'require',
+    };
+    const pc = new RTCPeerConnection(config);
+    pcRef.current = pc;
+
+    // Send local ICE candidates to remote peer via signaling callback
+    pc.onicecandidate = (event) => {
+      if (event.candidate && optionsRef.current?.onIceCandidate) {
+        optionsRef.current.onIceCandidate(event.candidate);
+      }
+    };
+
+    pc.onicecandidateerror = (event) => {
+      // Surface TURN/STUN auth or firewall drops concisely for network diagnostics
+      if (event.errorCode && event.errorCode !== 701) {
+        console.warn('[WebRTC] ICE candidate error:', event.errorCode, event.errorText, event.url);
+      }
+    };
+
+    // Receive remote tracks and attach to a single persistent MediaStream container
+    // so the HTML5 video pipeline is never aborted by srcObject reassignment
+    pc.ontrack = (event) => {
+      console.log('[WebRTC] Received remote track:', event.track.kind, event.track.id, 'enabled:', event.track.enabled);
+      event.track.enabled = true;
+
+      if (!remoteStreamRef.current) {
+        remoteStreamRef.current = new MediaStream();
+      }
+      const container = remoteStreamRef.current;
+
+      if (!container.getTracks().some((t) => t.id === event.track.id)) {
+        container.addTrack(event.track);
+      }
+
+      if (event.streams && event.streams[0]) {
+        event.streams[0].getTracks().forEach((streamTrack) => {
+          if (!container.getTracks().some((t) => t.id === streamTrack.id)) {
+            container.addTrack(streamTrack);
+          }
+        });
+      }
+
+      event.track.onunmute = () => {
+        console.log('[WebRTC] Remote track unmuted and active:', event.track.kind);
+        setRemoteStream(new MediaStream(container.getTracks()));
+      };
+
+      setRemoteStream(new MediaStream(container.getTracks()));
+      setConnectionState('connected');
+    };
+
+    // Monitor connection health
+    pc.onconnectionstatechange = () => {
+      const state = pc.connectionState;
+      console.log('[WebRTC] Connection state changed:', state);
+      setConnectionState(state);
+      if (optionsRef.current?.onConnectionStateChange) {
+        optionsRef.current.onConnectionStateChange(state);
+      }
+    };
+
+    pc.oniceconnectionstatechange = () => {
+      const iceState = pc.iceConnectionState;
+      console.log('[WebRTC] ICE connection state changed:', iceState);
+      if (iceState === 'connected' || iceState === 'completed') {
+        setConnectionState('connected');
+        if (optionsRef.current?.onConnectionStateChange) {
+          optionsRef.current.onConnectionStateChange('connected');
+        }
+        // Log selected candidate pair (host vs srflx vs TURN relay) for firewall diagnostics
+        pc.getStats()
+          .then((stats) => {
+            stats.forEach((report) => {
+              if (report.type === 'candidate-pair' && report.state === 'succeeded') {
+                const local = stats.get(report.localCandidateId);
+                const remote = stats.get(report.remoteCandidateId);
+                console.log(
+                  `[WebRTC] Active ICE Route: local=${local?.candidateType}(${local?.protocol}:${local?.port}) <-> remote=${remote?.candidateType}(${remote?.protocol}:${remote?.port})`
+                );
+              }
+            });
+          })
+          .catch(() => {});
+      } else if (iceState === 'failed' && typeof pc.restartIce === 'function') {
+        console.warn('[WebRTC] ICE failed, attempting automatic restartIce()...');
+        try {
+          pc.restartIce();
+        } catch {}
+      }
+    };
+
+    // Attach local media tracks to peer connection
+    if (localStreamRef.current) {
+      localStreamRef.current.getTracks().forEach((track) => {
+        pc.addTrack(track, localStreamRef.current!);
+      });
+    }
+
+    return pc;
+  }, [cleanupPeerConnection]);
+
+  // Create an SDP offer (Initiator role)
+  const createOffer = useCallback(async (): Promise<RTCSessionDescriptionInit | null> => {
+    try {
+      const config = await ensureIceConfig();
+      const pc = createPeerConnection(true, config);
+
+      // Ensure local tracks are attached before creating offer
+      if (localStreamRef.current) {
+        const senders = pc.getSenders();
+        localStreamRef.current.getTracks().forEach((track) => {
+          const exists = senders.some((s) => s.track === track);
+          if (!exists) {
+            pc.addTrack(track, localStreamRef.current!);
+          }
+        });
+      }
+
+      const isAudioOnly = optionsRef.current?.mode === 'audio';
+      const offer = await pc.createOffer({
+        offerToReceiveAudio: true,
+        offerToReceiveVideo: !isAudioOnly,
+      });
+      await pc.setLocalDescription(offer);
+      console.log(`[WebRTC] Created and set local offer (mode: ${isAudioOnly ? 'audio' : 'video'})`);
+      return offer;
+    } catch (err: unknown) {
+      const errMsg = err instanceof Error ? err.message : 'Failed to create offer';
+      console.error('[WebRTC] Error creating offer:', err);
+      setError(errMsg);
+      return null;
+    }
+  }, [createPeerConnection, ensureIceConfig]);
+
+  // Handle incoming SDP offer and return SDP answer (Receiver role)
+  const handleOffer = useCallback(async (offer: RTCSessionDescriptionInit): Promise<RTCSessionDescriptionInit | null> => {
+    try {
+      const config = await ensureIceConfig();
+      const pc = createPeerConnection(true, config);
+
+      // Ensure local tracks are attached before creating answer
+      if (localStreamRef.current) {
+        const senders = pc.getSenders();
+        localStreamRef.current.getTracks().forEach((track) => {
+          const exists = senders.some((s) => s.track === track);
+          if (!exists) {
+            pc.addTrack(track, localStreamRef.current!);
+          }
+        });
+      }
+
+      await pc.setRemoteDescription(new RTCSessionDescription(offer));
+      console.log('[WebRTC] Set remote offer');
+
+      // Process any candidates that arrived before the offer was set
+      while (pendingCandidatesRef.current.length > 0) {
+        const candidate = pendingCandidatesRef.current.shift();
+        if (candidate && candidate.candidate) {
+          try {
+            await pc.addIceCandidate(new RTCIceCandidate(candidate));
+          } catch (e) {
+            console.warn('[WebRTC] Queued ICE candidate addition warning:', e);
+          }
+        }
+      }
+
+      const isAudioOnly = optionsRef.current?.mode === 'audio';
+      const answer = await pc.createAnswer();
+      await pc.setLocalDescription(answer);
+      console.log(`[WebRTC] Created and set local answer (mode: ${isAudioOnly ? 'audio' : 'video'})`);
+      return answer;
+    } catch (err: unknown) {
+      const errMsg = err instanceof Error ? err.message : 'Failed to handle offer';
+      console.error('[WebRTC] Error handling offer:', err);
+      setError(errMsg);
+      return null;
+    }
+  }, [createPeerConnection, ensureIceConfig]);
+
+  // Handle incoming SDP answer (Initiator receives answer from Receiver)
+  const handleAnswer = useCallback(async (answer: RTCSessionDescriptionInit) => {
+    try {
+      const pc = pcRef.current;
+      if (!pc) throw new Error('PeerConnection does not exist to accept answer');
+      await pc.setRemoteDescription(new RTCSessionDescription(answer));
+      console.log('[WebRTC] Set remote answer');
+
+      // Process queued candidates
+      while (pendingCandidatesRef.current.length > 0) {
+        const candidate = pendingCandidatesRef.current.shift();
+        if (candidate && candidate.candidate) {
+          try {
+            await pc.addIceCandidate(new RTCIceCandidate(candidate));
+          } catch (e) {
+            console.warn('[WebRTC] Queued ICE candidate addition warning:', e);
+          }
+        }
+      }
+    } catch (err: unknown) {
+      const errMsg = err instanceof Error ? err.message : 'Failed to handle answer';
+      console.error('[WebRTC] Error handling answer:', err);
+      setError(errMsg);
+    }
+  }, []);
+
+  // Handle incoming remote ICE candidate
+  const handleIceCandidate = useCallback(async (candidate: RTCIceCandidateInit) => {
+    try {
+      if (!candidate || !candidate.candidate) return;
+      const pc = pcRef.current;
+      if (pc && pc.remoteDescription && pc.remoteDescription.type) {
+        await pc.addIceCandidate(new RTCIceCandidate(candidate));
+      } else {
+        // Remote description not ready yet, queue candidate
+        pendingCandidatesRef.current.push(candidate);
+      }
+    } catch (err) {
+      console.warn('[WebRTC] Warning adding ICE candidate:', err);
+    }
+  }, []);
+
+  // Controls: Toggle Audio
+  const toggleAudio = useCallback(() => {
+    if (localStreamRef.current) {
+      const audioTrack = localStreamRef.current.getAudioTracks()[0];
+      if (audioTrack) {
+        audioTrack.enabled = !audioTrack.enabled;
+        setIsAudioMuted(!audioTrack.enabled);
+      }
+    }
+  }, []);
+
+  // Controls: Toggle Video
+  const toggleVideo = useCallback(() => {
+    if (localStreamRef.current) {
+      const videoTrack = localStreamRef.current.getVideoTracks()[0];
+      if (videoTrack) {
+        videoTrack.enabled = !videoTrack.enabled;
+        setIsVideoMuted(!videoTrack.enabled);
+      }
+    }
+  }, []);
+
+  // Controls: Flip camera (ideal for mobile phone testing)
+  const flipCamera = useCallback(async () => {
+    const nextMode = facingMode === 'user' ? 'environment' : 'user';
+    setFacingMode(nextMode);
+    const newStream = await initLocalStream(nextMode);
+
+    // Replace video track on active peer connection if connected
+    if (newStream && pcRef.current) {
+      const newVideoTrack = newStream.getVideoTracks()[0];
+      const senders = pcRef.current.getSenders();
+      const videoSender = senders.find((s) => s.track?.kind === 'video');
+      if (videoSender && newVideoTrack) {
+        await videoSender.replaceTrack(newVideoTrack);
+      }
+    }
+  }, [facingMode, initLocalStream]);
+
+  // Total teardown on unmount
+  useEffect(() => {
+    return () => {
+      cleanupPeerConnection();
+      if (localStreamRef.current) {
+        localStreamRef.current.getTracks().forEach((track) => track.stop());
+      }
+    };
+  }, [cleanupPeerConnection]);
+
+  return {
+    localStream,
+    remoteStream,
+    connectionState,
+    isAudioMuted,
+    isVideoMuted,
+    facingMode,
+    hasCameraPermission,
+    error,
+    initLocalStream,
+    createOffer,
+    handleOffer,
+    handleAnswer,
+    handleIceCandidate,
+    cleanupPeerConnection,
+    toggleAudio,
+    toggleVideo,
+    flipCamera,
+  };
+}

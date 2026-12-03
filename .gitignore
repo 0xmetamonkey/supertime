@@ -1,7 +1,8 @@
 # See https://help.github.com/articles/ignoring-files/ for more about ignoring files.
 
 # dependencies
-/node_modules
+node_modules/
+.expo/
 /.pnp
 .pnp.*
 .yarn/*
@@ -63,3 +64,17 @@ SUPERTIME_FEATURES.md
 # local test uploads
 public/uploads/*.webm
 dump.rdb
+
+# Mobile native & gradle
+mobile/android/
+mobile/ios/
+.gradle/
+android/
+ios/
+
+*.secret*
+*monkey-keys*
+*.apk
+
+# Local rendered commercials
+commercials/

@@ -1,7 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { kv } from '@vercel/kv';
 import { currentUser } from "@clerk/nextjs/server";
-import { revalidateTag } from 'next/cache';
+import { revalidateTag, revalidatePath } from 'next/cache';
+import { MoveMeConfig, sanitizeMoveMeInput } from '@/app/lib/moveme';
 
 export async function POST(req: NextRequest) {
   const user = await currentUser();
@@ -12,7 +13,9 @@ export async function POST(req: NextRequest) {
 
   const email = emailAddr.toLowerCase();
   const requestData = await req.json();
-  const { socials, videoRate, audioRate, isLive, isAcceptingCalls, templates, availability, artifact, roomType, isRoomFree, mode, faqs, upiId, displayName, videoProvider, bio, subscriptionPrice, subscriptionBenefits } = requestData;
+  const { socials, videoRate, audioRate, isLive, isAcceptingCalls, templates, availability, artifact, roomType, isRoomFree, mode, faqs, upiId, displayName, videoProvider, bio, subscriptionPrice, subscriptionBenefits, introVideo, moveMe } = requestData;
+
+  let savedMoveMe: MoveMeConfig | null | undefined = undefined;
 
   try {
     if (process.env.KV_URL) {
@@ -21,8 +24,27 @@ export async function POST(req: NextRequest) {
       if (socials) await kv.set(`user:${email}:socials`, socials);
       if (videoRate !== undefined) await kv.set(`user:${email}:rate:video`, videoRate);
       if (audioRate !== undefined) await kv.set(`user:${email}:rate:audio`, audioRate);
-      if (requestData.profileImage) await kv.set(`user:${email}:profileImage`, requestData.profileImage);
-      if (requestData.coverImage) await kv.set(`user:${email}:coverImage`, requestData.coverImage);
+      if (requestData.profileImage !== undefined) {
+        if (requestData.profileImage) {
+          await kv.set(`user:${email}:profileImage`, requestData.profileImage);
+        } else {
+          await kv.del(`user:${email}:profileImage`);
+        }
+      }
+      if (requestData.coverImage !== undefined) {
+        if (requestData.coverImage) {
+          await kv.set(`user:${email}:coverImage`, requestData.coverImage);
+        } else {
+          await kv.del(`user:${email}:coverImage`);
+        }
+      }
+      if (requestData.introVideo !== undefined) {
+        if (requestData.introVideo) {
+          await kv.set(`user:${email}:introVideo`, requestData.introVideo);
+        } else {
+          await kv.del(`user:${email}:introVideo`);
+        }
+      }
       if (isLive !== undefined) await kv.set(`user:${email}:isLive`, isLive);
       if (isAcceptingCalls !== undefined) await kv.set(`user:${email}:isAcceptingCalls`, isAcceptingCalls);
       if (roomType !== undefined) await kv.set(`user:${email}:roomType`, roomType);
@@ -36,6 +58,23 @@ export async function POST(req: NextRequest) {
       if (bio !== undefined) await kv.set(`user:${email}:bio`, bio);
       if (subscriptionPrice !== undefined) await kv.set(`user:${email}:subscriptionPrice`, subscriptionPrice);
       if (subscriptionBenefits !== undefined) await kv.set(`user:${email}:subscriptionBenefits`, subscriptionBenefits);
+
+      if (moveMe !== undefined) {
+        if (moveMe === null) {
+          await kv.del(`user:${email}:moveMe`);
+          savedMoveMe = null;
+        } else {
+          const existingMove = await kv.get<MoveMeConfig>(`user:${email}:moveMe`);
+          const sanitized = sanitizeMoveMeInput(moveMe, existingMove);
+          if (sanitized) {
+            await kv.set(`user:${email}:moveMe`, sanitized);
+            savedMoveMe = sanitized;
+          } else {
+            await kv.del(`user:${email}:moveMe`);
+            savedMoveMe = null;
+          }
+        }
+      }
 
       if (artifact) {
         const existingArtifacts = await kv.get(`user:${email}:artifacts`) as any[] || [];
@@ -52,9 +91,17 @@ export async function POST(req: NextRequest) {
       revalidateTag(`creator-profile-${email}`, "max");
       revalidateTag('featured-creators', "max");
       revalidateTag('all-creators', "max");
+      const creatorUsername = await kv.get(`user:${email}:username`);
+      if (creatorUsername) {
+        revalidatePath(`/${creatorUsername}`);
+      }
+      revalidatePath('/dashboard');
     }
 
-    return NextResponse.json({ success: true });
+    return NextResponse.json({
+      success: true,
+      ...(savedMoveMe !== undefined ? { moveMe: savedMoveMe } : {}),
+    });
   } catch (error) {
     console.error("Update Error:", error);
     return NextResponse.json({ error: 'Failed to update' }, { status: 500 });

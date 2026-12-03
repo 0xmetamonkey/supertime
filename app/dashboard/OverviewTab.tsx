@@ -2,6 +2,7 @@
 'use client';
 
 import React from 'react';
+import { useRouter } from 'next/navigation';
 import { motion, Variants } from 'framer-motion';
 import {
   ArrowRight,
@@ -10,7 +11,6 @@ import {
   Clock,
   Store,
 } from 'lucide-react';
-import SetupChecklist from './SetupChecklist';
 
 interface OverviewTabProps {
   username: string | null;
@@ -26,6 +26,8 @@ const itemVariants: Variants = {
 };
 
 export default function OverviewTab({ username, withdrawable, balance, initialSettings, setActiveTab }: OverviewTabProps) {
+  const router = useRouter();
+
   return (
     <>
       {/* HEADER SECTION */}
@@ -38,16 +40,13 @@ export default function OverviewTab({ username, withdrawable, balance, initialSe
         </div>
         {username && (
           <button
-            onClick={() => window.open('/studio', '_blank')}
-            className="flex items-center gap-2 bg-foreground text-background px-5 py-2.5 rounded-lg font-medium text-sm hover:opacity-90 transition-opacity shadow-sm"
+            onClick={() => router.push('/studio')}
+            className="flex items-center gap-2 bg-foreground text-background px-5 py-2.5 rounded-full font-medium text-sm hover:opacity-90 active:scale-95 transition-all shadow-sm cursor-pointer"
           >
             <Sparkles className="w-4 h-4" /> Access Studio
           </button>
         )}
       </motion.section>
-
-      {/* SETUP CHECKLIST */}
-      <SetupChecklist username={username || ''} initialSettings={initialSettings} onNavigateTab={setActiveTab} />
 
       {/* ANALYTICS GRID */}
       <div className="grid md:grid-cols-2 gap-8">
@@ -75,33 +74,33 @@ export default function OverviewTab({ username, withdrawable, balance, initialSe
           </button>
         </motion.div>
 
-        {/* Storefront Card */}
+        {/* Sessions & Believers Card */}
         <motion.div variants={itemVariants} className="bg-surface p-6 rounded-2xl border border-border shadow-sm transition-colors">
           <div className="flex justify-between items-start mb-6">
             <div>
-              <span className="text-xs font-medium text-muted uppercase tracking-wider">Storefront</span>
-              <h2 className="text-3xl font-medium text-foreground mt-2">Your Store</h2>
+              <span className="text-xs font-medium text-muted uppercase tracking-wider">Sessions & Believers</span>
+              <h2 className="text-3xl font-medium text-foreground mt-2">1:1 Calls</h2>
             </div>
-            <Store className="w-5 h-5 text-gray-400" />
+            <Clock className="w-5 h-5 text-gray-400" />
           </div>
           <div className="space-y-4">
             <div className="flex justify-between items-center py-2 border-b border-border">
-              <span className="text-muted">Active Products</span>
-              <span className="font-semibold text-foreground">0</span>
+              <span className="text-muted">Video Rate</span>
+              <span className="font-semibold text-foreground">₹{initialSettings?.videoRate ?? 100} / 30m</span>
             </div>
             <div className="flex justify-between items-center py-2 border-b border-border">
-              <span className="text-muted">Booking Templates</span>
-              <span className="font-semibold text-foreground">0</span>
+              <span className="text-muted">Audio Rate</span>
+              <span className="font-semibold text-foreground">₹{initialSettings?.audioRate ?? 50} / 30m</span>
             </div>
             <div className="flex justify-between items-center py-2">
-              <span className="text-muted">Digital Revenue</span>
-              <span className="font-semibold text-foreground">₹0</span>
+              <span className="text-muted">Believer Monthly Pass</span>
+              <span className="font-semibold text-foreground">₹{initialSettings?.subscriptionPrice ?? 199}/mo</span>
             </div>
             <button
-              onClick={() => setActiveTab('storefront')}
+              onClick={() => setActiveTab('bookings')}
               className="w-full py-2.5 bg-background text-foreground text-xs font-semibold rounded-lg hover:bg-surface transition-colors flex items-center justify-center gap-2 mt-2"
             >
-              Configure Storefront <ArrowRight className="w-3.5 h-3.5 text-gray-400" />
+              View Bookings & Calls <ArrowRight className="w-3.5 h-3.5 text-gray-400" />
             </button>
           </div>
         </motion.div>

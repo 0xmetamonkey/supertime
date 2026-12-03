@@ -22,7 +22,6 @@ import {
   ShoppingBag,
   Package,
   Calendar,
-  Coffee,
   Download,
   ExternalLink,
   Check,
@@ -33,6 +32,11 @@ import {
   X,
   Lock,
   FileText,
+  QrCode,
+  Coins,
+  Play,
+  Compass,
+  Rocket,
 } from 'lucide-react';
 import WalletManager from '../components/WalletManager';
 import dynamic from 'next/dynamic';
@@ -40,6 +44,13 @@ const SuperCall = dynamic(() => import('../components/SuperCall'), { ssr: false 
 const BroadcastViewer = dynamic(() => import('../components/Broadcast/BroadcastViewer'), { ssr: false });
 import { useUser, useClerk } from "@clerk/nextjs";
 import { useAlertDialog } from '../components/AlertDialog';
+import PingModal from '../components/PingModal';
+import ProfileQRModal from '../components/ProfileQRModal';
+import CreatorLinksSheet from '../components/CreatorLinksSheet';
+import NetWorthModal from '../components/NetWorthModal';
+import IntroVideoModal from '../components/IntroVideoModal';
+import MoveMeModal from '../components/MoveMeModal';
+import { MoveMeConfig, MoveMeSupporter } from '../lib/moveme';
 
 interface CreatorClientProps {
   username: string,
@@ -52,6 +63,7 @@ interface CreatorClientProps {
   audioRate?: number;
   profileImage?: string;
   coverImage?: string;
+  introVideo?: string;
   fundraiser?: any;
   isLive?: boolean;
   isAcceptingCalls?: boolean;
@@ -66,6 +78,8 @@ interface CreatorClientProps {
   bio?: string;
   subscriptionPrice?: number;
   subscriptionBenefits?: string[];
+  moveMe?: MoveMeConfig | null;
+  moveMeSupporters?: MoveMeSupporter[];
 }
 
 // FAQ Accordion component for public profile
@@ -120,6 +134,7 @@ export default function CreatorClient({
   audioRate = 50,
   profileImage = "",
   coverImage = "",
+  introVideo = "",
   fundraiser = null,
   isLive = true,
   isAcceptingCalls = true,
@@ -133,7 +148,9 @@ export default function CreatorClient({
   _ablySignaling,
   bio = "",
   subscriptionPrice = 199,
-  subscriptionBenefits = []
+  subscriptionBenefits = [],
+  moveMe: initialMoveMe = null,
+  moveMeSupporters: initialMoveMeSupporters = []
 }: CreatorClientProps) {
   const { user: clerkUser, isLoaded } = useUser();
   const { openSignIn } = useClerk();
@@ -157,6 +174,7 @@ export default function CreatorClient({
   const [creditsSpent, setCreditsSpent] = useState(0);
   const [isCreatorOnline, setIsCreatorOnline] = useState(isLive);
   const [activeChannelName, setActiveChannelName] = useState<string | null>(null);
+  const [showQRModal, setShowQRModal] = useState(false);
   const [showBookingModal, setShowBookingModal] = useState(false);
   const [bookingDate, setBookingDate] = useState('');
   const [bookingTime, setBookingTime] = useState('');
@@ -168,7 +186,17 @@ export default function CreatorClient({
 
   const [admirerList, setAdmirerList] = useState<{ email: string; username: string | null }[]>([]);
   const [showAdmirersModal, setShowAdmirersModal] = useState(false);
+  const [showPingModal, setShowPingModal] = useState(false);
   const [isLoadingAdmirers, setIsLoadingAdmirers] = useState(false);
+  const [isLinksSheetOpen, setIsLinksSheetOpen] = useState(false);
+  const [showNetWorthModal, setShowNetWorthModal] = useState(false);
+  const [showIntroVideoModal, setShowIntroVideoModal] = useState(false);
+
+  useEffect(() => {
+    if (searchParams.get('tab') === 'networth') {
+      setShowNetWorthModal(true);
+    }
+  }, [searchParams]);
 
   const [profileTab, setProfileTab] = useState<'sessions' | 'products' | 'feast' | 'about'>('sessions');
   const [shows, setShows] = useState<any[]>([]);
@@ -197,11 +225,11 @@ export default function CreatorClient({
     if (username) fetchShows();
   }, [username]);
   const [products, setProducts] = useState<any[]>([]);
-  const [tipAmount, setTipAmount] = useState('');
   const [purchasedProduct, setPurchasedProduct] = useState<any>(null);
   const [buyingId, setBuyingId] = useState<string | null>(null);
-  const [tipping, setTipping] = useState(false);
-  const [tipSuccess, setTipSuccess] = useState(false);
+  const [isMoveMeModalOpen, setIsMoveMeModalOpen] = useState(false);
+  const [moveMe, setMoveMe] = useState<MoveMeConfig | null>(initialMoveMe);
+  const [moveMeSupporters, setMoveMeSupporters] = useState<MoveMeSupporter[]>(initialMoveMeSupporters);
 
   useEffect(() => {
     fetch(`/api/user/products?username=${username}`)
@@ -385,69 +413,6 @@ export default function CreatorClient({
     } catch (err) {
       console.error('Purchase error:', err);
       setBuyingId(null);
-    }
-  };
-
-  const handleTip = async () => {
-    const amount = parseInt(tipAmount);
-    if (!amount || amount < 1) return;
-    setTipping(true);
-    try {
-      const res = await fetch('/api/payment/purchase', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ amount, creatorUsername: username }),
-      });
-      const order = await res.json();
-      if (!order.orderId) { setTipping(false); return; }
-
-      const options = {
-        key: order.keyId,
-        amount: order.amount,
-        currency: order.currency,
-        order_id: order.orderId,
-        name: `Tip for @${username}`,
-        description: `₹${amount} tip`,
-        handler: async (response: any) => {
-          await fetch('/api/payment/purchase', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-              action: 'verify',
-              amount,
-              creatorUsername: username,
-              razorpay_order_id: response.razorpay_order_id,
-              razorpay_payment_id: response.razorpay_payment_id,
-              razorpay_signature: response.razorpay_signature,
-            }),
-          });
-          setTipSuccess(true);
-          setTipAmount('');
-          setTipping(false);
-          setTimeout(() => setTipSuccess(false), 3000);
-        },
-        modal: { ondismiss: () => setTipping(false) },
-        theme: { color: '#000000' },
-      };
-      const loadRazorpay = () => new Promise((resolve) => {
-        if ((window as any).Razorpay) return resolve(true);
-        const script = document.createElement('script');
-        script.src = 'https://checkout.razorpay.com/v1/checkout.js';
-        script.onload = () => resolve(true);
-        script.onerror = () => resolve(false);
-        document.body.appendChild(script);
-      });
-
-      const isLoaded = await loadRazorpay();
-      if (!isLoaded) {
-        throw new Error("Razorpay SDK failed to load.");
-      }
-
-      const rzp = new (window as any).Razorpay(options);
-      rzp.open();
-    } catch (err) {
-      console.error('Tip error:', err);
-      setTipping(false);
     }
   };
 
@@ -1017,79 +982,217 @@ export default function CreatorClient({
       </div>
 
       <main className="max-w-2xl mx-auto px-5 -mt-16 pb-24 relative z-10">
-        {isOwner && (
-          <div className="absolute top-0 left-5">
-            <a href="/dashboard" className="flex items-center gap-2 text-xs font-semibold text-muted hover:text-foreground transition-colors bg-surface border border-border px-3 py-1.5 rounded-lg shadow-sm">
-              <ArrowLeft className="w-3.5 h-3.5" /> Dashboard
+        {/* Apple Translucent Floating Top Pill Bar */}
+        <div className="flex items-center justify-between mb-4">
+          {isOwner ? (
+            <a
+              href="/dashboard"
+              className="flex items-center gap-1.5 text-xs font-medium text-foreground hover:text-foreground/80 bg-surface/80 dark:bg-surface/80 backdrop-blur-xl border border-border/80 dark:border-white/10 px-3.5 py-1.5 rounded-full shadow-[0_2px_8px_rgba(0,0,0,0.03)] active:scale-95 transition-all"
+            >
+              <ArrowLeft className="w-3.5 h-3.5" /> Studio
             </a>
-          </div>
-        )}
+          ) : (
+            <a
+              href="/explore"
+              className="flex items-center gap-1.5 text-xs font-medium text-foreground hover:text-foreground/80 bg-surface/80 dark:bg-surface/80 backdrop-blur-xl border border-border/80 dark:border-white/10 px-3.5 py-1.5 rounded-full shadow-[0_2px_8px_rgba(0,0,0,0.03)] active:scale-95 transition-all"
+            >
+              <ArrowLeft className="w-3.5 h-3.5" /> Explore
+            </a>
+          )}
 
-        {/* ── Profile Header ── */}
-        <div className="flex flex-col items-center text-center mb-10">
-          <div className="w-28 h-28 rounded-full overflow-hidden mb-5 shadow-sm border-4 border-background bg-background relative">
-            {profileImage ? (
-              <img src={profileImage} alt={username} className="w-full h-full object-cover" />
+          <div className="flex items-center gap-2">
+            <button
+              onClick={() => setShowQRModal(true)}
+              className="flex items-center gap-1.5 text-xs font-medium text-foreground hover:text-foreground/80 bg-surface/80 dark:bg-surface/80 backdrop-blur-xl border border-border/80 dark:border-white/10 px-3 py-1.5 rounded-full shadow-[0_2px_8px_rgba(0,0,0,0.03)] active:scale-95 transition-all cursor-pointer"
+              title="Scan QR Code / Share Profile"
+            >
+              <QrCode className="w-3.5 h-3.5 text-foreground" />
+              <span>Share</span>
+            </button>
+          </div>
+        </div>
+
+        {/* ── Profile Header (Apple Translucent Vibrancy + Flat Clean Surfaces) ── */}
+        <div className="flex flex-col items-center text-center mb-8">
+          {/* Avatar Container with Subtle Translucent Ring or Story Ring */}
+          <div className="relative mb-4 group">
+            {introVideo ? (
+              <button
+                type="button"
+                onClick={() => setShowIntroVideoModal(true)}
+                className="relative block rounded-full p-[3px] bg-gradient-to-tr from-purple-500 via-pink-500 to-amber-400 shadow-[0_4px_20px_rgba(168,85,247,0.25)] hover:scale-105 active:scale-95 transition-all duration-300 cursor-pointer"
+                title="Watch 30s Intro Video"
+                aria-label={`Watch 30s intro video for ${username}`}
+              >
+                <div className="w-28 h-28 rounded-full p-1 bg-background">
+                  <div className="w-full h-full rounded-full overflow-hidden bg-surface relative">
+                    {profileImage ? (
+                      <img src={profileImage} alt={username} className="w-full h-full object-cover" />
+                    ) : (
+                      <img
+                        src={`https://api.dicebear.com/7.x/initials/svg?seed=${username}`}
+                        alt={username}
+                        className="w-full h-full object-cover bg-surface"
+                      />
+                    )}
+                  </div>
+                </div>
+                {/* Story Play Badge Pill */}
+                <div className="absolute -bottom-1.5 left-1/2 -translate-x-1/2 px-2.5 py-0.5 rounded-full bg-gradient-to-r from-purple-600 to-pink-600 text-white font-bold text-[10px] tracking-wider uppercase flex items-center gap-1 shadow-md border border-white/20 whitespace-nowrap">
+                  <Play className="w-2.5 h-2.5 fill-white" />
+                  <span>30s Intro</span>
+                </div>
+              </button>
             ) : (
-              <img src={`https://api.dicebear.com/7.x/initials/svg?seed=${username}`} alt={username} className="w-full h-full object-cover bg-surface" />
+              <div className="w-28 h-28 rounded-full p-1 bg-surface/80 dark:bg-surface/80 backdrop-blur-xl border border-border/80 dark:border-white/10 shadow-[0_4px_20px_rgba(0,0,0,0.04)]">
+                <div className="w-full h-full rounded-full overflow-hidden bg-surface relative">
+                  {profileImage ? (
+                    <img src={profileImage} alt={username} className="w-full h-full object-cover" />
+                  ) : (
+                    <img
+                      src={`https://api.dicebear.com/7.x/initials/svg?seed=${username}`}
+                      alt={username}
+                      className="w-full h-full object-cover bg-surface"
+                    />
+                  )}
+                </div>
+              </div>
+            )}
+            {isCreatorOnline && (
+              <span
+                className="absolute bottom-1 right-2 w-4 h-4 bg-emerald-500 border-2 border-background rounded-full animate-pulse shadow-xs z-10"
+                title="Live Now"
+              />
             )}
           </div>
 
-          <h1 className="text-3xl font-semibold mb-2 flex items-center gap-1.5 text-foreground">
-            {username}
-            {isVerified && <span className="text-foreground"><Check className="w-5 h-5 bg-foreground text-background rounded-full p-0.5" /></span>}
+          {/* Artist Name Header with Tiny Hyperlink Icon (Alphabet-sized) */}
+          <h1 className="text-3xl font-semibold mb-2 flex items-center justify-center gap-2 text-foreground tracking-tight">
+            <span>{username}</span>
+            {isVerified && (
+              <span title="Verified Artist" className="text-foreground inline-flex items-center">
+                <Check className="w-4.5 h-4.5 bg-foreground text-background rounded-full p-0.5" />
+              </span>
+            )}
+            <button
+              onClick={() => setIsLinksSheetOpen(true)}
+              className="group relative inline-flex items-center justify-center text-muted hover:text-foreground transition-all duration-150 p-1 rounded-md hover:bg-foreground/5 dark:hover:bg-foreground/10 active:scale-95 cursor-pointer"
+              title="All links of artist"
+              aria-label={`Open all links for ${username}`}
+            >
+              <LinkIcon className="w-4 h-4 text-muted group-hover:text-foreground transition-colors" />
+              <span className="sr-only">All links of artist</span>
+            </button>
           </h1>
 
           {bio && (
-            <p className="text-sm text-muted max-w-sm mb-6 leading-relaxed whitespace-pre-wrap">
+            <p className="text-sm text-muted max-w-sm mb-4 leading-relaxed whitespace-pre-wrap font-normal">
               {bio}
             </p>
           )}
 
-          {/* Social links */}
-          <div className="flex items-center gap-5 mb-2">
-            {socials?.instagram && (
-              <a href={socials.instagram.startsWith('http') ? socials.instagram : `https://instagram.com/${socials.instagram.replace('@', '')}`} target="_blank" rel="noopener noreferrer" className="text-muted hover:text-foreground transition-colors">
-                <Instagram className="w-5 h-5" />
-              </a>
+          {/* Watch 30s Intro CTA Pill */}
+          {introVideo && (
+            <motion.button
+              whileHover={{ scale: 1.03 }}
+              whileTap={{ scale: 0.97 }}
+              onClick={() => setShowIntroVideoModal(true)}
+              className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-purple-500/10 hover:bg-purple-500/20 text-purple-600 dark:text-purple-400 border border-purple-500/30 text-xs font-semibold tracking-tight shadow-xs mb-3 transition-colors cursor-pointer group"
+              title="Watch 30-second artist introduction"
+            >
+              <span className="w-4 h-4 rounded-full bg-purple-600 text-white flex items-center justify-center shadow-xs group-hover:scale-110 transition-transform">
+                <Play className="w-2.5 h-2.5 ml-0.5 fill-white text-white" />
+              </span>
+              <span>Watch 30s Intro</span>
+            </motion.button>
+          )}
+
+          {/* Believe (Like-style) Button & Simple Believer Count */}
+          <div className="flex items-center justify-center gap-2 mb-2.5">
+            {!isOwner && (
+              <motion.button
+                whileTap={{ scale: 0.92 }}
+                onClick={toggleAdmire}
+                className={`group flex items-center gap-1.5 px-4 py-2 rounded-full text-xs font-semibold transition-all duration-200 cursor-pointer shadow-2xs ${
+                  isAdmiring
+                    ? 'bg-rose-500/10 text-rose-600 dark:text-rose-400 border border-rose-500/30 shadow-[0_0_12px_rgba(244,63,94,0.12)]'
+                    : 'bg-surface dark:bg-surface text-foreground border border-border/80 dark:border-white/10 hover:border-foreground/30 hover:bg-foreground/5'
+                }`}
+                title={isAdmiring ? 'Believing' : 'Believe in artist'}
+              >
+                <Heart
+                  className={`w-3.5 h-3.5 transition-all duration-200 ${
+                    isAdmiring
+                      ? 'fill-rose-500 text-rose-500 scale-110'
+                      : 'text-muted group-hover:text-foreground'
+                  }`}
+                />
+                <span>{isAdmiring ? 'Believing' : 'Believe'}</span>
+              </motion.button>
             )}
-            {socials?.youtube && (
-              <a href={socials.youtube.startsWith('http') ? socials.youtube : `https://youtube.com/${socials.youtube.replace('@', '')}`} target="_blank" rel="noopener noreferrer" className="text-muted hover:text-foreground transition-colors">
-                <Youtube className="w-5 h-5" />
-              </a>
-            )}
-            {socials?.x && (
-              <a href={socials.x.startsWith('http') ? socials.x : `https://x.com/${socials.x.replace('@', '')}`} target="_blank" rel="noopener noreferrer" className="text-muted hover:text-foreground transition-colors font-serif text-xl leading-none flex items-center justify-center">
-                <span className="mb-0.5">𝕏</span>
-              </a>
-            )}
-            {socials?.website && (
-              <a href={socials.website.startsWith('http') ? socials.website : `https://${socials.website}`} target="_blank" rel="noopener noreferrer" className="text-muted hover:text-foreground transition-colors">
-                <Globe className="w-5 h-5" />
-              </a>
-            )}
+
+            <button
+              onClick={handleFetchAdmirers}
+              className="flex items-center gap-1.5 px-3 py-2 rounded-full text-xs font-medium text-muted hover:text-foreground hover:bg-foreground/5 transition-all cursor-pointer"
+              title="View all believers"
+            >
+              <span className="font-semibold text-foreground">{admirerCount}</span>
+              <span>{admirerCount === 1 ? 'believer' : 'believers'}</span>
+            </button>
+          </div>
+
+          {/* Action Row: Move Me & Net Worth Buttons */}
+          <div className="flex items-center justify-center flex-wrap gap-2 mb-6">
+            <button
+              onClick={() => setIsMoveMeModalOpen(true)}
+              className="flex items-center gap-1.5 px-4 py-2 rounded-full text-xs font-medium bg-surface dark:bg-surface border border-border/80 dark:border-white/10 hover:border-foreground/30 hover:bg-foreground/5 text-foreground transition-all duration-150 active:scale-95 shadow-2xs cursor-pointer group"
+              title={
+                moveMe?.destination
+                  ? `${moveMe.direction === 'inward' ? 'Moving inwards' : 'Moving outwards'}: ${moveMe.destination}`
+                  : `Move @${username}`
+              }
+            >
+              {moveMe?.direction === 'inward' ? (
+                <Compass className="w-3.5 h-3.5 text-amber-500 transition-transform group-hover:scale-110" />
+              ) : (
+                <Rocket className="w-3.5 h-3.5 text-emerald-500 transition-transform group-hover:scale-110" />
+              )}
+              <span>Move Me</span>
+              {moveMe?.destination && (
+                <span className="text-muted max-w-[140px] truncate">· {moveMe.destination}</span>
+              )}
+            </button>
+
+            <button
+              onClick={() => setShowNetWorthModal(true)}
+              className="flex items-center gap-1.5 px-4 py-2 rounded-full text-xs font-semibold bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/20 hover:bg-amber-500/20 hover:border-amber-500/30 transition-all duration-150 active:scale-95 shadow-2xs cursor-pointer group"
+              title={`View ${username}'s Net Worth & Artwork Market Valuations`}
+            >
+              <Coins className="w-3.5 h-3.5 text-amber-500 transition-transform group-hover:scale-110" />
+              <span>Net Worth</span>
+            </button>
           </div>
         </div>
 
         {/* ── Quick Actions ── */}
         <div className="space-y-3 mb-10">
           
-          {/* Inner Circle / Membership */}
+          {/* Believer Circle / Direct Backing */}
           <div className="bg-surface border border-border rounded-2xl p-5 flex items-center justify-between shadow-sm">
             <div className="flex items-start gap-3">
-              <div className="mt-1"><Sparkles className="w-5 h-5 text-muted" /></div>
+              <div className="mt-1"><Sparkles className="w-5 h-5 text-amber-500 fill-amber-500/20" /></div>
               <div className="text-left">
-                <h3 className="font-semibold text-foreground text-sm mb-1">Join my inner circle</h3>
-                <p className="text-[11px] text-muted max-w-[180px] leading-tight">Monthly updates, behind the scenes, early access and more.</p>
+                <h3 className="font-semibold text-foreground text-sm mb-1">Believer Circle: Back @{username}</h3>
+                <p className="text-[11px] text-muted max-w-[200px] leading-tight">Monthly patron backing, behind-the-scenes art process, and direct live priority.</p>
               </div>
             </div>
             {isSubscribed ? (
               <button disabled className="bg-background text-foreground border border-border text-xs font-semibold px-4 py-2.5 rounded-lg shrink-0 flex items-center gap-1.5 opacity-70">
-                <Check className="w-3.5 h-3.5 text-green-500" /> Member
+                <Check className="w-3.5 h-3.5 text-green-500" /> Believer
               </button>
             ) : (
               <button onClick={handleSubscribe} disabled={isSubscribing} className="bg-foreground text-background text-xs font-semibold px-4 py-2.5 rounded-lg shrink-0 hover:opacity-90 transition-opacity disabled:opacity-50">
-                {isSubscribing ? <><Loader2 className="w-3.5 h-3.5 animate-spin inline mr-1" /> Loading...</> : 'Subscribe · ₹199 / 30 Days'}
+                {isSubscribing ? <><Loader2 className="w-3.5 h-3.5 animate-spin inline mr-1" /> Loading...</> : 'Back Art · ₹199 / 30 Days'}
               </button>
             )}
           </div>
@@ -1139,15 +1242,38 @@ export default function CreatorClient({
             </button>
           </div>
 
-          <button onClick={() => {
-            if (isOwner) {
-              showError("This is a preview! Fans will use this to DM you.");
-              return;
-            }
-            router.push(`/dashboard?tab=inbox&to=${username}`);
-          }} className="w-full bg-surface border border-border rounded-2xl py-3.5 flex items-center justify-center gap-2 hover:bg-background transition-colors font-medium text-sm text-foreground shadow-sm">
-            <MessageSquare className="w-4 h-4" /> Message
-          </button>
+          <div className="grid grid-cols-2 gap-3">
+            <button
+              onClick={() => {
+                if (isOwner) {
+                  showError("This is a preview! Fans will use this to ping you.");
+                  return;
+                }
+                setShowPingModal(true);
+              }}
+              className="bg-amber-400 border border-black rounded-2xl py-3.5 flex items-center justify-center gap-2 hover:bg-amber-300 transition-colors font-black text-sm text-black shadow-[3px_3px_0px_0px_rgba(0,0,0,1)] active:translate-x-[1px] active:translate-y-[1px] active:shadow-none"
+            >
+              <Zap className="w-4 h-4 fill-black" /> Ping for Sesh
+            </button>
+
+            <button onClick={() => {
+              if (isOwner) {
+                showError("This is a preview! Fans will use this to DM you.");
+                return;
+              }
+              router.push(`/dashboard?tab=inbox&to=${username}`);
+            }} className="bg-surface border border-border rounded-2xl py-3.5 flex items-center justify-center gap-2 hover:bg-background transition-colors font-medium text-sm text-foreground shadow-sm">
+              <MessageSquare className="w-4 h-4" /> Message
+            </button>
+          </div>
+
+          {showPingModal && (
+            <PingModal
+              isOpen={showPingModal}
+              onClose={() => setShowPingModal(false)}
+              targetUsername={username}
+            />
+          )}
 
           {/* Fundraiser Card */}
           {fundraiser && fundraiser.isActive && (
@@ -1312,53 +1438,6 @@ export default function CreatorClient({
                   </div>
                 );
                 })()}
-              </div>
-
-              {/* Tip Jar integrated into Products Tab as per design */}
-              <div className="bg-surface border border-border rounded-2xl p-6 mt-8">
-                <div className="flex items-center gap-2 mb-1">
-                  <Coffee className="w-4 h-4 text-muted" />
-                  <h4 className="font-semibold text-sm text-foreground">Support {username}</h4>
-                </div>
-                <p className="text-[11px] text-muted mb-4">Love what I do? Support & help me create more.</p>
-                <div className="flex gap-2 mb-3">
-                  {[49, 99, 199, 499].map(amt => (
-                    <button
-                      key={amt}
-                      onClick={() => setTipAmount(String(amt))}
-                      className={`flex-1 py-2.5 rounded-lg text-sm font-semibold border transition-colors ${
-                        tipAmount === String(amt)
-                          ? 'bg-foreground text-background border-foreground'
-                          : 'bg-background border-border hover:bg-surface text-foreground'
-                      }`}
-                    >
-                      ₹{amt}
-                    </button>
-                  ))}
-                </div>
-                <div className="flex gap-2">
-                  <input
-                    type="number"
-                    value={tipAmount}
-                    onChange={e => setTipAmount(e.target.value)}
-                    placeholder="Custom amount"
-                    min="1"
-                    className="flex-1 bg-background text-foreground border border-border rounded-lg px-4 py-2.5 text-sm font-medium focus:outline-none focus:border-foreground"
-                  />
-                  <button
-                    onClick={handleTip}
-                    disabled={tipping || !tipAmount || parseInt(tipAmount) < 1}
-                    className="bg-neo-pink text-white font-semibold px-6 py-2.5 rounded-lg text-sm disabled:opacity-50 hover:opacity-90 flex items-center gap-2 shrink-0 transition-opacity"
-                  >
-                    {tipping ? (
-                      <><Loader2 className="w-4 h-4 animate-spin" /> Sending</>
-                    ) : tipSuccess ? (
-                      <><Check className="w-4 h-4" /> Sent!</>
-                    ) : (
-                      <><Heart className="w-4 h-4" /> Send Tip</>
-                    )}
-                  </button>
-                </div>
               </div>
 
             </div>
@@ -1588,8 +1667,8 @@ export default function CreatorClient({
               <div className="flex items-center gap-3">
                 <div className="w-10 h-10 bg-red-500/10 rounded-xl flex items-center justify-center shrink-0"><Heart className="w-5 h-5 text-red-500"/></div>
                 <div>
-                  <h4 className="font-semibold text-sm text-foreground leading-tight mb-0.5">100% creator earnings</h4>
-                  <p className="text-[10px] text-muted leading-tight">Your support goes directly to creator.</p>
+                  <h4 className="font-semibold text-sm text-foreground leading-tight mb-0.5">100% artist earnings</h4>
+                  <p className="text-[10px] text-muted leading-tight">Your support goes directly to artist.</p>
                 </div>
               </div>
             </div>
@@ -1600,37 +1679,46 @@ export default function CreatorClient({
 
       {/* ── Modals ── */}
 
-      {/* Admirers Modal */}
+      {/* Believers Modal */}
       <AnimatePresence>
         {showAdmirersModal && (
-          <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="fixed inset-0 z-[400] bg-black/30 backdrop-blur-sm flex items-center justify-center p-6">
-            <motion.div initial={{ scale: 0.95, y: 10 }} animate={{ scale: 1, y: 0 }} exit={{ scale: 0.95, y: 10 }} className="bg-surface rounded-xl border border-border shadow-lg p-6 max-w-md w-full max-h-[80vh] flex flex-col">
-              <div className="flex justify-between items-center mb-6">
-                <h2 className="text-lg font-semibold text-foreground">Admirers</h2>
-                <button onClick={() => setShowAdmirersModal(false)} className="w-8 h-8 rounded-full hover:bg-background flex items-center justify-center text-muted transition-colors">✕</button>
+          <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="fixed inset-0 z-[400] bg-black/40 backdrop-blur-sm flex items-center justify-center p-6">
+            <motion.div initial={{ scale: 0.95, y: 10 }} animate={{ scale: 1, y: 0 }} exit={{ scale: 0.95, y: 10 }} className="bg-surface rounded-2xl border border-border shadow-2xl p-6 max-w-md w-full max-h-[80vh] flex flex-col">
+              <div className="flex justify-between items-center mb-4">
+                <div>
+                  <h2 className="text-lg font-bold text-foreground flex items-center gap-2">
+                    <Sparkles className="w-5 h-5 text-amber-500 fill-amber-500/20" />
+                    Believers
+                  </h2>
+                  <p className="text-xs text-muted">People backing @{username}'s craft</p>
+                </div>
+                <button onClick={() => setShowAdmirersModal(false)} className="w-8 h-8 rounded-full hover:bg-background flex items-center justify-center text-muted hover:text-foreground transition-colors">✕</button>
               </div>
-              <div className="flex-1 overflow-y-auto space-y-2">
+              <div className="flex-1 overflow-y-auto space-y-2 mt-2">
                 {isLoadingAdmirers ? (
                   <div className="flex flex-col items-center justify-center py-12">
-                    <Loader2 className="w-6 h-6 animate-spin text-gray-300 mb-3" />
-                    <p className="text-sm text-gray-400">Loading...</p>
+                    <Loader2 className="w-6 h-6 animate-spin text-muted mb-3" />
+                    <p className="text-sm text-muted">Loading believers...</p>
                   </div>
                 ) : admirerList.length > 0 ? (
                   admirerList.map((admirer, idx) => (
-                    <div key={idx} className="flex items-center gap-3 p-3 rounded-lg hover:bg-background">
+                    <div key={idx} className="flex items-center gap-3 p-3 rounded-xl hover:bg-background border border-transparent hover:border-border transition-all">
                       <div className="w-10 h-10 rounded-full overflow-hidden border border-border">
                         <img src={`https://api.dicebear.com/7.x/initials/svg?seed=${admirer.username || admirer.email}`} alt="avatar" className="w-full h-full object-cover" />
                       </div>
-                      <span className="flex-1 text-sm font-medium truncate">{admirer.username || 'Anonymous'}</span>
+                      <span className="flex-1 text-sm font-semibold text-foreground truncate">{admirer.username || 'Anonymous Believer'}</span>
                       {admirer.username && (
-                        <button onClick={() => window.location.href = `/${admirer.username}`} className="text-gray-400 hover:text-black transition-colors">
+                        <button onClick={() => window.location.href = `/${admirer.username}`} className="text-muted hover:text-foreground transition-colors p-1 rounded-lg">
                           <ArrowRight className="w-4 h-4" />
                         </button>
                       )}
                     </div>
                   ))
                 ) : (
-                  <p className="text-center py-12 text-sm text-gray-400">No admirers yet</p>
+                  <div className="text-center py-12">
+                    <p className="text-sm text-muted">No believers yet.</p>
+                    <p className="text-xs text-muted/70 mt-1">Be the first to back @{username}!</p>
+                  </div>
                 )}
               </div>
             </motion.div>
@@ -1695,12 +1783,37 @@ export default function CreatorClient({
                   {!['digital', 'link', 'booking', 'recording'].includes(purchasedProduct.type) && <><Download className="w-4 h-4" /> Access Content</>}
                 </a>
               ) : (
-                <p className="text-xs text-gray-400 text-center">The creator will share the deliverable with you soon.</p>
+                <p className="text-xs text-gray-400 text-center">The artist will share the deliverable with you soon.</p>
               )}
             </motion.div>
           </motion.div>
         )}
       </AnimatePresence>
+
+      {/* Move Me Bottom Sheet / Modal */}
+      <MoveMeModal
+        isOpen={isMoveMeModalOpen}
+        onClose={() => setIsMoveMeModalOpen(false)}
+        username={username}
+        profileImage={profileImage}
+        moveMe={moveMe}
+        supporters={moveMeSupporters}
+        isOwner={isOwner}
+        onMoveUpdated={(next) => setMoveMe(next)}
+        onDonationSuccess={(supporter, nextRaised, nextCount) => {
+          setMoveMeSupporters((prev) => [supporter, ...prev]);
+          setMoveMe((prev) =>
+            prev
+              ? { ...prev, raisedAmount: nextRaised, supportersCount: nextCount }
+              : {
+                  direction: supporter.direction,
+                  destination: supporter.destination,
+                  raisedAmount: nextRaised,
+                  supportersCount: nextCount,
+                }
+          );
+        }}
+      />
 
       {/* Footer */}
       <footer className="py-8 border-t border-gray-100">
@@ -1709,6 +1822,51 @@ export default function CreatorClient({
         </div>
       </footer>
       {AlertDialog}
+
+      {/* In-House Profile QR Modal */}
+      <ProfileQRModal
+        isOpen={showQRModal}
+        onClose={() => setShowQRModal(false)}
+        username={username}
+        profileImage={profileImage}
+        bio={bio}
+      />
+
+      {/* Net Worth & Creative Wealth Modal */}
+      <NetWorthModal
+        isOpen={showNetWorthModal}
+        onClose={() => setShowNetWorthModal(false)}
+        username={username}
+        believersCount={admirerCount}
+        products={products}
+        artifacts={artifacts}
+        hourlyVideoRate={videoRate}
+        hourlyAudioRate={audioRate}
+        liquidBalance={balance}
+      />
+
+      {/* Artist Links Drawer (Sliding from down) */}
+      <CreatorLinksSheet
+        isOpen={isLinksSheetOpen}
+        onClose={() => setIsLinksSheetOpen(false)}
+        username={username}
+        profileImage={profileImage}
+        isVerified={isVerified}
+        socials={socials}
+        bio={bio}
+        onStartCall={handleStartCall}
+      />
+
+      {/* 30s Intro Video Story Modal */}
+      <IntroVideoModal
+        isOpen={showIntroVideoModal}
+        onClose={() => setShowIntroVideoModal(false)}
+        videoUrl={introVideo}
+        username={username}
+        profileImage={profileImage}
+        bio={bio}
+        isVerified={isVerified}
+      />
     </div>
   );
 }

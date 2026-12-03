@@ -44,7 +44,7 @@ export default function AboutPage() {
             </div>
             <h3 className="text-xl font-semibold text-foreground">2. Mutual respect for time</h3>
             <p className="text-muted text-base leading-relaxed">
-              We believe a creator's time is valuable. By offering structured, paid micro-consultations, we foster conversations where both sides are fully present, prepared, and respectful of the exchange.
+              We believe an artist's time is valuable. By offering structured, paid micro-consultations, we foster conversations where both sides are fully present, prepared, and respectful of the exchange.
             </p>
           </div>
 

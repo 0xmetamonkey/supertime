@@ -14,7 +14,7 @@ export default function RoadmapPage() {
       items: [
         {
           title: "The Persistent Audio Studio",
-          desc: "Floating global recording widget enabling creators to instantly capture audio 'Feasts' while navigating the dashboard, powered by 100% free browser-native SpeechRecognition."
+          desc: "Floating global recording widget enabling artists to instantly capture audio 'Feasts' while navigating the dashboard, powered by 100% free browser-native SpeechRecognition."
         },
         {
           title: "Supabase & WhatsApp/Truecaller Migration",
@@ -32,7 +32,7 @@ export default function RoadmapPage() {
       items: [
         {
           title: "The Supertime NFT Engine",
-          desc: "Every moment recorded is an asset. Allowing creators to mint their audio/text Feasts as NFTs, and introducing on-chain reputation badges for top subscribers."
+          desc: "Every moment recorded is an asset. Allowing artists to mint their audio/text Feasts as NFTs, and introducing on-chain reputation badges for top subscribers."
         },
         {
           title: "DAO Governance Portals",
@@ -50,11 +50,11 @@ export default function RoadmapPage() {
       items: [
         {
           title: "Inner Circle Subscriptions",
-          desc: "Launched 30-day recurring-style access passes powered by Razorpay, unlocking exclusive creator content and generating stable revenue."
+          desc: "Launched 30-day recurring-style access passes powered by Razorpay, unlocking exclusive artist content and generating stable revenue."
         },
         {
           title: "The Feast Editorial Hub",
-          desc: "A beautifully styled, markdown-powered timeline where creators can publish locked articles and audio snippets directly to their subscribers."
+          desc: "A beautifully styled, markdown-powered timeline where artists can publish locked articles and audio snippets directly to their subscribers."
         },
         {
           title: "0ms Local Authentication",

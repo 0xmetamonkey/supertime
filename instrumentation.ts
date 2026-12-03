@@ -1,13 +1,16 @@
-import * as Sentry from "@sentry/nextjs";
+import type { Instrumentation } from "next";
 
-export async function register() {
-  if (process.env.NEXT_RUNTIME === "nodejs") {
-    await import("./sentry.server.config");
-  }
-
-  if (process.env.NEXT_RUNTIME === "edge") {
-    await import("./sentry.edge.config");
-  }
-}
-
-export const onRequestError = Sentry.captureRequestError;
+export const onRequestError: Instrumentation.onRequestError = async (
+  err,
+  request,
+  context
+) => {
+  console.error("[Server Request Error]", {
+    path: request.path,
+    method: request.method,
+    error: err instanceof Error ? err.message : String(err),
+    digest: (err as { digest?: string })?.digest,
+    routerKind: context.routerKind,
+    routePath: context.routePath,
+  });
+};

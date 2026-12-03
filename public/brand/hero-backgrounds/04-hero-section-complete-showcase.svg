@@ -1,0 +1,174 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg width="1440" height="900" viewBox="0 0 1440 900" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&amp;display=swap');
+    text { font-family: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+  </style>
+
+  <!-- Background Base from Variant 1 -->
+  <rect width="1440" height="900" fill="#080808" />
+
+  <defs>
+    <radialGradient id="scCenterAura" cx="50%" cy="38%" r="48%">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.08" />
+      <stop offset="45%" stop-color="#FFFFFF" stop-opacity="0.025" />
+      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0" />
+    </radialGradient>
+    <radialGradient id="scOrbGlow" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.32" />
+      <stop offset="40%" stop-color="#FFFFFF" stop-opacity="0.08" />
+      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0" />
+    </radialGradient>
+    <linearGradient id="scSmileGlow" x1="720" y1="450" x2="720" y2="900" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.14" />
+      <stop offset="60%" stop-color="#FFFFFF" stop-opacity="0.03" />
+      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0" />
+    </linearGradient>
+    <linearGradient id="scStrokeGrad" x1="120" y1="620" x2="1320" y2="620" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0" />
+      <stop offset="25%" stop-color="#FFFFFF" stop-opacity="0.3" />
+      <stop offset="50%" stop-color="#FFFFFF" stop-opacity="0.65" />
+      <stop offset="75%" stop-color="#FFFFFF" stop-opacity="0.3" />
+      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0" />
+    </linearGradient>
+    <linearGradient id="scRippleGrad" x1="100" y1="650" x2="1340" y2="650" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0" />
+      <stop offset="50%" stop-color="#FFFFFF" stop-opacity="0.16" />
+      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0" />
+    </linearGradient>
+  </defs>
+
+  
+  <defs>
+    <pattern id="dotGrid" x="0" y="0" width="48" height="48" patternUnits="userSpaceOnUse">
+      <circle cx="24" cy="24" r="1" fill="#FFFFFF" fill-opacity="0.06" />
+    </pattern>
+    <radialGradient id="gridMask" cx="50%" cy="45%" r="55%">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="1" />
+      <stop offset="65%" stop-color="#FFFFFF" stop-opacity="0.4" />
+      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0" />
+    </radialGradient>
+    <mask id="fadeMask">
+      <rect width="1440" height="900" fill="url(#gridMask)" />
+    </mask>
+  </defs>
+  <rect width="1440" height="900" fill="url(#dotGrid)" mask="url(#fadeMask)" />
+
+
+  <rect x="0" y="0" width="1440" height="900" fill="url(#scCenterAura)" />
+
+  <!-- Left Celestial Orb -->
+  <g transform="translate(190, 240)">
+    <circle cx="90" cy="90" r="150" stroke="#FFFFFF" stroke-opacity="0.03" stroke-width="1" />
+    <circle cx="90" cy="90" r="100" stroke="#FFFFFF" stroke-opacity="0.05" stroke-width="1" stroke-dasharray="2 6" />
+    <circle cx="90" cy="90" r="55" stroke="#FFFFFF" stroke-opacity="0.08" stroke-width="1" />
+    <circle cx="90" cy="90" r="30" fill="url(#scOrbGlow)" />
+    <circle cx="90" cy="90" r="5.5" fill="#FFFFFF" fill-opacity="0.8" />
+    <circle cx="150" cy="90" r="2" fill="#FFFFFF" fill-opacity="0.4" />
+  </g>
+
+  <!-- Right Celestial Winking X -->
+  <g transform="translate(1120, 210)">
+    <path d="M -70 110 A 130 130 0 0 1 110 -70" stroke="#FFFFFF" stroke-opacity="0.04" stroke-width="1" stroke-dasharray="3 7" />
+    <g transform="translate(35, 45)">
+      <circle cx="0" cy="0" r="42" fill="url(#scOrbGlow)" />
+      <path d="M -20 -13 L 20 13 M -13 20 L 13 -20" stroke="#FFFFFF" stroke-width="2.5" stroke-linecap="round" stroke-opacity="0.85" />
+      <path d="M -11 -7 L 11 7 M -7 11 L 7 -11" stroke="#FFFFFF" stroke-width="4.5" stroke-linecap="round" stroke-opacity="0.9" />
+      <circle cx="0" cy="0" r="2.5" fill="#FFFFFF" />
+    </g>
+    <g transform="translate(-50, 150)" opacity="0.45">
+      <path d="M -7 -4.5 L 7 4.5 M -4.5 7 L 4.5 -7" stroke="#FFFFFF" stroke-width="1.5" stroke-linecap="round" />
+    </g>
+  </g>
+
+  <!-- Sweeping Smile Horizon -->
+  <path d="M 100 580 C 440 850, 1000 850, 1340 580 C 1340 580, 1070 880, 720 880 C 370 880, 100 580, 100 580 Z" fill="url(#scSmileGlow)" />
+  <path d="M 20 510 C 410 930, 1030 930, 1420 510" stroke="url(#scRippleGrad)" stroke-width="1" stroke-dasharray="4 8" opacity="0.4" />
+  <path d="M 60 550 C 430 890, 1010 890, 1380 550" stroke="url(#scRippleGrad)" stroke-width="1.2" opacity="0.6" />
+  <path d="M 90 580 C 440 860, 1000 860, 1350 580" stroke="url(#scRippleGrad)" stroke-width="1.5" opacity="0.8" />
+  <path d="M 120 600 C 450 840, 990 840, 1320 600" stroke="url(#scStrokeGrad)" stroke-width="2.5" stroke-linecap="round" />
+
+  <!-- ==================== UI FOREGROUND LAYER ==================== -->
+
+  <!-- Top Navigation Header -->
+  <g transform="translate(64, 24)">
+    <!-- Logo Mark -->
+    <g transform="translate(0, 3) scale(0.04)">
+      <circle cx="811.5" cy="781.5" r="74" fill="#FFFFFF" />
+      <g transform="translate(1215, 778) scale(1.45) translate(-1215, -778)">
+        <path d="M1248 737.4C1247.87 739.267 1247.07 741.667 1245.6 744.6C1238.27 757.667 1229.27 771.867 1218.6 787.2C1226.47 806.267 1230.4 817.533 1230.4 821C1230.4 822.467 1230 823.8 1229.2 825C1228.4 826.067 1227.33 826.6 1226 826.6C1224.8 826.6 1223.73 826.133 1222.8 825.2C1217.87 820.4 1212.6 813.267 1207 803.8C1206.73 804.2 1206 805.2 1204.8 806.8C1203.6 808.4 1202.87 809.467 1202.6 810C1202.33 810.533 1201.87 811.467 1201.2 812.8C1200.27 814.4 1199.6 816.933 1199.2 820.4C1198.93 823.733 1198.07 825.4 1196.6 825.4C1195.13 825.4 1192.47 823.533 1188.6 819.8C1184.87 815.933 1183 812 1183 808C1183 802 1187.2 793.067 1195.6 781.2C1187.2 760.667 1183 749.6 1183 748C1183 746.267 1183.6 744.2 1184.8 741.8C1186 739.4 1187.33 738.2 1188.8 738.2C1190.27 738.2 1193.4 741.867 1198.2 749.2C1203 756.533 1206.33 762.067 1208.2 765.8C1211.93 761.8 1218.73 755.133 1228.6 745.8C1238.6 736.333 1244.4 731.6 1246 731.6C1247.33 731.6 1248 733 1248 735.8V737.4Z" fill="#FFFFFF" stroke="#FFFFFF" stroke-width="14" stroke-linejoin="round" stroke-linecap="round"/>
+      </g>
+      <path d="M582.739 976.387C592.485 1085.11 642.68 1185.92 723.032 1258.13C803.384 1330.34 907.803 1368.49 1014.87 1364.75C1121.95 1361.01 1223.55 1315.66 1298.87 1238.01C1374.18 1160.36 1417.48 1056.29 1419.89 947.138L1388.69 946.421C1386.45 1047.45 1346.37 1143.78 1276.66 1215.65C1206.96 1287.52 1112.91 1329.49 1013.8 1332.96C914.7 1336.42 818.051 1301.11 743.678 1234.27C669.305 1167.43 622.845 1074.13 613.825 973.494L582.739 976.387Z" fill="#FFFFFF" stroke="#FFFFFF" stroke-width="10" stroke-linejoin="round"/>
+    </g>
+    <!-- Brand Wordmark -->
+    <text x="46" y="24" fill="#FFFFFF" font-size="20" font-weight="700" letter-spacing="-0.02em">supertime.</text>
+    <!-- Beta Pill -->
+    <rect x="162" y="10" width="36" height="18" rx="9" fill="#FFFFFF" fill-opacity="0.08" />
+    <text x="170" y="22" fill="#A0A0A0" font-size="8" font-weight="700" letter-spacing="0.06em">BETA</text>
+
+    <!-- Nav Items -->
+    <text x="420" y="22" fill="#A0A0A0" font-size="14" font-weight="500">Explore</text>
+    <text x="520" y="22" fill="#A0A0A0" font-size="14" font-weight="500">How It Works</text>
+    <text x="660" y="22" fill="#A0A0A0" font-size="14" font-weight="500">Supertalks</text>
+    <text x="790" y="22" fill="#A0A0A0" font-size="14" font-weight="500">Pricing</text>
+
+    <!-- Sign In CTA -->
+    <g transform="translate(1220, 2)">
+      <rect width="90" height="36" rx="18" fill="#FFFFFF" fill-opacity="0.08" stroke="#FFFFFF" stroke-opacity="0.14" stroke-width="1" />
+      <text x="24" y="22" fill="#FFFFFF" font-size="13" font-weight="600">Sign in</text>
+    </g>
+  </g>
+
+  <!-- Hero Content Center -->
+  <g transform="translate(720, 180)">
+    <!-- Status Pill -->
+    <g transform="translate(-140, 0)">
+      <rect width="280" height="30" rx="15" fill="#141414" stroke="#FFFFFF" stroke-opacity="0.1" stroke-width="1" />
+      <circle cx="16" cy="15" r="3.5" fill="#10B981" />
+      <text x="30" y="19" fill="#CCCCCC" font-size="11" font-weight="500">Monetize your time &amp; presence directly</text>
+    </g>
+
+    <!-- Headline -->
+    <text x="0" y="90" text-anchor="middle" fill="#FFFFFF" font-size="56" font-weight="800" letter-spacing="-0.03em">
+      Your presence has value.
+    </text>
+    <text x="0" y="155" text-anchor="middle" fill="#FFFFFF" font-size="56" font-weight="800" letter-spacing="-0.03em">
+      Get paid to talk live.
+    </text>
+
+    <!-- Subtitle -->
+    <text x="0" y="220" text-anchor="middle" fill="#999999" font-size="16" font-weight="400">
+      Claim your custom link, set your rate, and host 1:1 video calls with clients, fans, and peers.
+    </text>
+    <text x="0" y="246" text-anchor="middle" fill="#999999" font-size="16" font-weight="400">
+      Direct browser HD calls, upfront payments, and instant payouts.
+    </text>
+
+    <!-- Claim Handle Input & Button -->
+    <g transform="translate(-270, 290)">
+      <rect width="540" height="56" rx="28" fill="#121212" stroke="#FFFFFF" stroke-opacity="0.15" stroke-width="1" />
+      <text x="26" y="34" fill="#777777" font-size="15" font-weight="500">supertime.wtf/</text>
+      <text x="140" y="34" fill="#444444" font-size="15" font-weight="400">yourname</text>
+      <!-- Button -->
+      <g transform="translate(382, 6)">
+        <rect width="152" height="44" rx="22" fill="#FFFFFF" />
+        <text x="28" y="27" fill="#0A0A0A" font-size="13" font-weight="700">Claim Link  →</text>
+      </g>
+    </g>
+
+    <!-- Secondary CTA Button -->
+    <g transform="translate(-105, 368)">
+      <rect width="210" height="42" rx="21" fill="#FFFFFF" fill-opacity="0.06" stroke="#FFFFFF" stroke-opacity="0.12" stroke-width="1" />
+      <text x="32" y="26" fill="#DDDDDD" font-size="13" font-weight="500">⚡  Try Free Supertalk</text>
+    </g>
+
+    <!-- Social Proof Online Indicator -->
+    <g transform="translate(-120, 432)">
+      <circle cx="0" cy="5" r="3.5" fill="#10B981" />
+      <text x="14" y="9" fill="#888888" font-size="12" font-weight="500">1,801 creators online now   ·   Explore creators →</text>
+    </g>
+  </g>
+
+  <!-- Bottom Baseline -->
+  <line x1="0" y1="899" x2="1440" y2="899" stroke="#FFFFFF" stroke-opacity="0.08" stroke-width="1" />
+</svg>

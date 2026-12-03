@@ -20,45 +20,45 @@ const translations: Record<Language, Record<string, string>> = {
     dashboard: "Dashboard",
     backToSupertime: "Back to supertime",
     wantToSearch: "Want to search instead?",
-    exploreHumans: "explore humans",
+    exploreHumans: "explore artists",
     
     // Hero Section
-    heroTitle: "Intentional time with humans.",
-    heroSubtitle: "Supertime is a calm space to connect with creators, thinkers, artists and experts. Real conversations. Not endless content.",
-    claimUsername: "username",
+    heroTitle: "Make your time matter.",
+    heroSubtitle: "Supertime is a calm sanctuary where Believers back hustling Artists. Real conversations. Zero algorithm noise.",
+    claimUsername: "artist handle",
     claimBtn: "Claim",
     
     // Features Column
-    featHeader: "A better way to connect",
+    featHeader: "The Artist-Believer bond",
     feat1Title: "100% Focused Presence",
-    feat1Desc: "Zero-latency dedicated live stream slots. No scrolling distractions.",
-    feat2Title: "Fair Compensation",
-    feat2Desc: "Respect creators' expertise with secure, direct micro-consulting micro-payments.",
-    feat3Title: "Zero Algorithm bias",
-    feat3Desc: "No feed manipulation. You choose when and with whom you want to talk.",
+    feat1Desc: "Zero-latency dedicated live stream slots. No endless scrolling or distractions.",
+    feat2Title: "Direct Believer Backing",
+    feat2Desc: "Believers directly support artists through real-time sessions and instant micro-payments.",
+    feat3Title: "Zero Algorithm Bias",
+    feat3Desc: "No feed manipulation. Artists and Believers choose when and how they connect.",
     
     // Grid Section
-    meetHumans: "Meet some humans",
-    exploreAll: "explore all creators",
+    meetHumans: "Meet some artists",
+    exploreAll: "explore all artists",
     
     // Belief Section
-    beliefTitle: "We believe the internet can be calm, intentional and human.",
-    beliefDesc: "Supertime was built to rescue digital relationships from the clickbait economy. By providing focused, compensated 1:1 sessions, we unlock authentic human presence without the artificial noise of feeds and alerts.",
+    beliefTitle: "We believe artists should focus on art, backed by true believers.",
+    beliefDesc: "Supertime was built to rescue artists and their supporters from the clickbait economy. By providing focused, compensated 1:1 sessions, we unlock authentic human presence without the artificial noise of feeds and alerts.",
     readThoughts: "Read our thoughts",
     
     // Pricing
-    pricingTitle: "Simple, straightforward pricing",
-    pricingDesc: "We believe in direct relationships. Supertime charging is fully transparent, putting the creator first.",
-    pricingFreeTitle: "For Members",
+    pricingTitle: "Simple, transparent backing",
+    pricingDesc: "We believe in direct relationships. Supertime puts the artist first with zero hidden cuts.",
+    pricingFreeTitle: "For Believers",
     pricingFreePrice: "Free",
-    pricingFreeDesc: "No subscriptions. Explore creators, look up availability, and pay only for the exact live slot you book.",
-    pricingProTitle: "For Creators",
+    pricingFreeDesc: "No subscriptions required. Discover artists, check availability, and back them per live session.",
+    pricingProTitle: "For Artists",
     pricingProPrice: "10%",
     pricingProDesc: "Keep 90% of your earnings. We only take a 10% flat platform fee to support ultra-low latency streams and fast global routing.",
     
     // Roadmap Section
     roadmapTitle: "On our roadmap",
-    roadmapDesc: "Follow our transparent progress as we build the next generation of borderless human video calling."
+    roadmapDesc: "Follow our transparent progress as we build the next generation of borderless artist-believer connection."
   },
   hi: {
     // Nav & Common
@@ -72,7 +72,7 @@ const translations: Record<Language, Record<string, string>> = {
     exploreHumans: "लोगों को खोजें",
     
     // Hero Section
-    heroTitle: "लोगों के साथ सार्थक समय।",
+    heroTitle: "अपने समय को सार्थक बनाएं।",
     heroSubtitle: "सुपरटाइम रचनाकारों, विचारकों, कलाकारों और विशेषज्ञों से जुड़ने का एक शांत स्थान है। वास्तविक बातचीत। कोई अंतहीन सामग्री नहीं।",
     claimUsername: "यूज़रनेम",
     claimBtn: "दावा करें",
@@ -121,7 +121,7 @@ const translations: Record<Language, Record<string, string>> = {
     exploreHumans: "explorar humanos",
     
     // Hero Section
-    heroTitle: "Tiempo intencional con humanos.",
+    heroTitle: "Haz que tu tiempo importe.",
     heroSubtitle: "Supertime es un espacio tranquilo para conectar con creadores, pensadores, artistas y expertos. Conversaciones reales. No contenido infinito.",
     claimUsername: "usuario",
     claimBtn: "Reclamar",
@@ -170,7 +170,7 @@ const translations: Record<Language, Record<string, string>> = {
     exploreHumans: "explorer des humains",
     
     // Hero Section
-    heroTitle: "Du temps intentionnel avec des humains.",
+    heroTitle: "Faites que votre temps compte.",
     heroSubtitle: "Supertime est un espace calme pour se connecter avec des créateurs, des penseurs, des artistes et des experts. Vraies conversations. Pas de contenu infini.",
     claimUsername: "nom d'utilisateur",
     claimBtn: "Réclamer",
@@ -219,7 +219,7 @@ const translations: Record<Language, Record<string, string>> = {
     exploreHumans: "మనుషులను అన్వేషించండి",
     
     // Hero Section
-    heroTitle: "మనుషులతో విలువైన సమయం.",
+    heroTitle: "మీ సమయాన్ని విలువైనదిగా మార్చుకోండి.",
     heroSubtitle: "సూపర్‌టైమ్ అనేది సృష్టికర్తలు, ఆలోచనాపరులు, కళాకారులు మరియు నిపుణులతో కనెక్ట్ కావడానికి ఒక ప్రశాंतమైన స్థలం. నిజమైన సంభాషణలు. అంతులేని కంటెంట్ కాదు.",
     claimUsername: "వినియోగదారు పేరు",
     claimBtn: "క్లెయిమ్",
@@ -268,7 +268,7 @@ const translations: Record<Language, Record<string, string>> = {
     exploreHumans: "மனிதர்களை ஆராயுங்கள்",
     
     // Hero Section
-    heroTitle: "மனிதர்களுடன் பயனுள்ள நேரம்.",
+    heroTitle: "உங்கள் நேரத்தை பயனுள்ளதாக்குங்கள்.",
     heroSubtitle: "சூப்பர்டைம் என்பது படைப்பாளிகள், சிந்தனையாளர்கள், கலைஞர்கள் மற்றும் நிபுணர்களுடன் இணைவதற்கான ஒரு அமைதியான இடமாகும். உண்மையான உரையாடல்கள். அம்துலாடி உள்ளடக்கங்கள் இல்லை.",
     claimUsername: "பயனர் பெயர்",
     claimBtn: "கோரு",

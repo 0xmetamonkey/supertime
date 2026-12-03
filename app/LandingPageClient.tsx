@@ -1,14 +1,15 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
-import { ArrowRight } from 'lucide-react';
+import { ArrowRight, Video, Camera, Mic, ChevronDown, Sparkles, DollarSign, Globe, Zap, CheckCircle2 } from 'lucide-react';
 import { useUser } from "@clerk/nextjs";
 import { checkAvailability, completeOnboarding } from './actions';
 import Header from './components/Header';
 import Footer from './components/Footer';
-import { useLanguage } from './components/LanguageContext';
+import HowItWorks from './components/landing/HowItWorks';
+import EarningsCalculator from './components/landing/EarningsCalculator';
 
 export default function LandingPageClient({
   session,
@@ -21,12 +22,161 @@ export default function LandingPageClient({
 }) {
   const router = useRouter();
   const { user: clerkUser } = useUser();
-  const { t } = useLanguage();
 
   const [username, setUsername] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
+  const [onlineCount, setOnlineCount] = useState<number | null>(null);
+  const [talkMode, setTalkMode] = useState<'video' | 'audio'>('video');
   const isLoggedIn = !!clerkUser;
+
+  // Ref for smooth-scrolling to claim input from calculator / how-it-works
+  const claimInputRef = useRef<HTMLInputElement>(null);
+
+  const scrollToClaim = () => {
+    if (claimInputRef.current) {
+      claimInputRef.current.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      claimInputRef.current.focus();
+    }
+  };
+
+  // Live selfie camera preview for signed-in users
+  const videoRef = useRef<HTMLVideoElement>(null);
+  const streamRef = useRef<MediaStream | null>(null);
+  const [cameraActive, setCameraActive] = useState(false);
+  const [cameraError, setCameraError] = useState<string | null>(null);
+
+  // Hardware device selection (Camera & Mic)
+  const [videoDevices, setVideoDevices] = useState<MediaDeviceInfo[]>([]);
+  const [audioDevices, setAudioDevices] = useState<MediaDeviceInfo[]>([]);
+  const [selectedVideoId, setSelectedVideoId] = useState<string>('');
+  const [selectedAudioId, setSelectedAudioId] = useState<string>('');
+
+  useEffect(() => {
+    fetch('/api/roulette/online')
+      .then((res) => res.json())
+      .then((data) => {
+        if (typeof data?.count === 'number') {
+          setOnlineCount(data.count);
+        }
+      })
+      .catch(() => { });
+  }, []);
+
+  const refreshDevices = async () => {
+    try {
+      if (typeof navigator === 'undefined' || !navigator.mediaDevices?.enumerateDevices) return;
+      const devices = await navigator.mediaDevices.enumerateDevices();
+      const vInputs = devices.filter((d) => d.kind === 'videoinput');
+      const aInputs = devices.filter((d) => d.kind === 'audioinput');
+      setVideoDevices(vInputs);
+      setAudioDevices(aInputs);
+
+      if (vInputs.length > 0) {
+        setSelectedVideoId((prev) => {
+          if (prev && vInputs.some((d) => d.deviceId === prev)) return prev;
+          const saved = typeof window !== 'undefined' ? localStorage.getItem('supertime_selected_cam') : null;
+          const matching = vInputs.find((d) => d.deviceId === saved);
+          return matching ? matching.deviceId : vInputs[0].deviceId;
+        });
+      }
+      if (aInputs.length > 0) {
+        setSelectedAudioId((prev) => {
+          if (prev && aInputs.some((d) => d.deviceId === prev)) return prev;
+          const saved = typeof window !== 'undefined' ? localStorage.getItem('supertime_selected_mic') : null;
+          const matching = aInputs.find((d) => d.deviceId === saved);
+          return matching ? matching.deviceId : aInputs[0].deviceId;
+        });
+      }
+    } catch (err) {
+      console.warn('[Landing Hero Preview] enumerateDevices error:', err);
+    }
+  };
+
+  useEffect(() => {
+    if (typeof navigator !== 'undefined' && navigator.mediaDevices?.addEventListener) {
+      navigator.mediaDevices.addEventListener('devicechange', refreshDevices);
+      return () => {
+        navigator.mediaDevices.removeEventListener('devicechange', refreshDevices);
+      };
+    }
+  }, []);
+
+  const startCameraStream = async (targetVideoId?: string) => {
+    try {
+      if (typeof navigator === 'undefined' || !navigator.mediaDevices?.getUserMedia) return;
+      if (streamRef.current) {
+        streamRef.current.getTracks().forEach((track) => track.stop());
+        streamRef.current = null;
+      }
+
+      const videoConstraints: MediaTrackConstraints = targetVideoId
+        ? { deviceId: { exact: targetVideoId }, width: { ideal: 640 }, height: { ideal: 480 } }
+        : { facingMode: 'user', width: { ideal: 640 }, height: { ideal: 480 } };
+
+      const stream = await navigator.mediaDevices.getUserMedia({
+        video: videoConstraints,
+        audio: false, // muted self-preview
+      });
+
+      streamRef.current = stream;
+      if (videoRef.current) {
+        videoRef.current.srcObject = stream;
+      }
+      setCameraActive(true);
+      setCameraError(null);
+
+      // Populate labeled devices after permission is granted
+      await refreshDevices();
+    } catch (err: any) {
+      console.warn('[Landing Hero Preview] Camera mirror error:', err);
+      setCameraActive(false);
+      setCameraError(err.message || 'Camera preview not available');
+    }
+  };
+
+  // Initialize camera preview if user is signed in and in video mode
+  useEffect(() => {
+    if (!isLoggedIn) return;
+
+    if (talkMode === 'audio') {
+      // In audio mode, turn off camera mirror completely
+      if (streamRef.current) {
+        streamRef.current.getTracks().forEach((track) => track.stop());
+        streamRef.current = null;
+      }
+      setCameraActive(false);
+      // Still refresh audio devices so mic can be selected
+      refreshDevices();
+      return;
+    }
+
+    startCameraStream(selectedVideoId);
+
+    return () => {
+      if (streamRef.current) {
+        streamRef.current.getTracks().forEach((track) => track.stop());
+        streamRef.current = null;
+      }
+    };
+  }, [isLoggedIn, talkMode]);
+
+  const handleVideoChange = async (newDeviceId: string) => {
+    setSelectedVideoId(newDeviceId);
+    try {
+      localStorage.setItem('supertime_selected_cam', newDeviceId);
+    } catch {}
+    if (talkMode === 'video' && isLoggedIn) {
+      await startCameraStream(newDeviceId);
+    }
+  };
+
+  const handleAudioChange = (newDeviceId: string) => {
+    setSelectedAudioId(newDeviceId);
+    try {
+      localStorage.setItem('supertime_selected_mic', newDeviceId);
+    } catch {}
+  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -46,294 +196,374 @@ export default function LandingPageClient({
         await completeOnboarding(username, 'creator');
         window.location.href = '/dashboard';
       } else {
-        // Just send them to dashboard after sign-in; the new Onboarding Gate handles the rest
         router.push(`/sign-in?forceRedirectUrl=/dashboard`);
       }
     } catch (e: any) {
-      console.error("Claim Hub Error:", e);
+      console.error("Claim Error:", e);
       setError(e.message || "Failed to process request. Try again.");
       setLoading(false);
     }
   };
 
-  // Mock fallback creators
-  const mockCreators = [
-    {
-      name: "Ananya",
-      role: "Writer",
-      desc: "Sunday letters & life conversations",
-      time: "30 min",
-      price: "₹299",
-      image: "https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&q=80&w=400&h=400",
-      isReal: false
-    },
-    {
-      name: "Kabir",
-      role: "Musician",
-      desc: "Music, process and everything in between",
-      time: "45 min",
-      price: "₹399",
-      image: "https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?auto=format&fit=crop&q=80&w=400&h=400",
-      isReal: false
-    },
-    {
-      name: "Mei",
-      role: "Artist",
-      desc: "Show your work sessions",
-      time: "30 min",
-      price: "₹299",
-      image: "https://images.unsplash.com/photo-1517841905240-472988babdf9?auto=format&fit=crop&q=80&w=400&h=400",
-      isReal: false
-    },
-    {
-      name: "Arjun",
-      role: "Filmmaker",
-      desc: "Script notes & story discussions",
-      time: "45 min",
-      price: "₹399",
-      image: "https://images.unsplash.com/photo-1500648767791-00dcc994a43e?auto=format&fit=crop&q=80&w=400&h=400",
-      isReal: false
-    }
-  ];
+  const currentHandle = savedUsername || clerkUser?.username;
+  const supertalksHref = `/supertalks?mode=${talkMode}${
+    selectedVideoId ? `&cam=${encodeURIComponent(selectedVideoId)}` : ''
+  }${selectedAudioId ? `&mic=${encodeURIComponent(selectedAudioId)}` : ''}`;
 
-  // Merge real creators from KV with mock fallback creators
-  const displayCreators = [...featuredCreators];
-  if (displayCreators.length < 4) {
-    const needed = 4 - displayCreators.length;
-    for (let i = 0; i < needed; i++) {
-      const mock = mockCreators[i % mockCreators.length];
-      displayCreators.push(mock);
-    }
+  if (isLoggedIn) {
+    return (
+      <div className="h-[100dvh] bg-neutral-950 text-white font-sans selection:bg-white selection:text-black antialiased flex flex-col relative overflow-hidden">
+        {/* Always-Visible Top Navigation Bar */}
+        <div className="relative z-30 shrink-0">
+          <Header />
+        </div>
+
+        {/* Full-Screen Live Viewfinder Backdrop */}
+        <div className="absolute inset-0 z-0 pointer-events-none">
+          {talkMode === 'audio' ? (
+            <div className="w-full h-full flex flex-col items-center justify-center bg-neutral-950 select-none">
+              <div className="relative flex items-center justify-center mb-4">
+                <div className="w-40 h-40 rounded-full bg-white/5 animate-ping absolute" />
+                <div className="w-28 h-28 rounded-full bg-white/10 animate-pulse absolute" />
+                <div className="w-16 h-16 rounded-full bg-white text-black flex items-center justify-center shadow-2xl relative z-10">
+                  <Mic className="w-7 h-7" />
+                </div>
+              </div>
+              <p className="text-sm font-semibold text-white tracking-tight">Audio Mode Ready</p>
+              <p className="text-xs text-neutral-400 mt-1">Camera off · Matching voice-first</p>
+            </div>
+          ) : (
+            <>
+              <video
+                ref={videoRef}
+                autoPlay
+                playsInline
+                muted
+                className={`w-full h-full object-cover -scale-x-100 transition-opacity duration-500 ${
+                  cameraActive ? 'opacity-100' : 'opacity-0'
+                }`}
+              />
+              {!cameraActive && (
+                <div className="absolute inset-0 flex flex-col items-center justify-center p-6 text-center bg-neutral-950">
+                  <div className="w-12 h-12 rounded-full bg-white/5 border border-white/15 flex items-center justify-center mb-3">
+                    <Camera className="w-5 h-5 text-neutral-400" />
+                  </div>
+                  <p className="text-xs sm:text-sm text-neutral-400 max-w-xs">
+                    {cameraError ? cameraError : 'Starting full-screen camera mirror...'}
+                  </p>
+                </div>
+              )}
+            </>
+          )}
+
+          {/* Subtle Atmospheric Gradient Vignette so foreground text and icons always pop */}
+          <div className="absolute inset-0 bg-gradient-to-t from-black/85 via-black/25 to-black/50" />
+        </div>
+
+        {/* Always-Visible Foreground Text, CTA & Icons */}
+        <main className="relative z-20 flex-1 flex flex-col justify-end w-full max-w-6xl mx-auto px-5 sm:px-8 md:px-12 pb-5 sm:pb-8">
+          <div className="flex flex-col md:flex-row md:items-end justify-between gap-6">
+            {/* Bottom-Left: Hero Text & Action Stack */}
+            <div className="space-y-3.5 max-w-md">
+              <h1 className="text-3xl sm:text-4xl md:text-5xl font-bold tracking-tight text-white leading-[1.08] drop-shadow-lg">
+                Talk live in Supertime.
+              </h1>
+
+              <p className="text-xs sm:text-sm text-neutral-200 leading-relaxed max-w-sm drop-shadow">
+                Spontaneous 1-on-1 conversations with real people. Pure human presence, full frame.
+              </p>
+
+              {/* Media Mode Switcher (Video vs Audio-Only) */}
+              <div className="flex items-center p-1 rounded-2xl bg-black/60 backdrop-blur-xl border border-white/15 shadow-lg max-w-sm">
+                <button
+                  type="button"
+                  onClick={() => setTalkMode('video')}
+                  className={`flex-1 flex items-center justify-center gap-2 py-2 px-3 rounded-xl text-xs font-semibold transition-all cursor-pointer ${
+                    talkMode === 'video'
+                      ? 'bg-white text-black shadow-xs'
+                      : 'text-neutral-300 hover:text-white'
+                  }`}
+                >
+                  <Video className="w-3.5 h-3.5" />
+                  <span>Video Mode</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setTalkMode('audio')}
+                  className={`flex-1 flex items-center justify-center gap-2 py-2 px-3 rounded-xl text-xs font-semibold transition-all cursor-pointer ${
+                    talkMode === 'audio'
+                      ? 'bg-white text-black shadow-xs'
+                      : 'text-neutral-300 hover:text-white'
+                  }`}
+                >
+                  <Mic className="w-3.5 h-3.5" />
+                  <span>Audio Only</span>
+                </button>
+              </div>
+
+              {/* Primary CTA */}
+              <div className="max-w-sm">
+                <Link
+                  href={supertalksHref}
+                  className="w-full flex items-center justify-center gap-2 py-3.5 px-6 rounded-2xl bg-white text-black font-bold text-sm sm:text-base hover:bg-neutral-200 active:scale-[0.99] transition-all cursor-pointer shadow-2xl"
+                >
+                  <span>{talkMode === 'audio' ? 'Start an Audio Supertalk' : 'Start a Supertalk'}</span>
+                  <ArrowRight className="w-4 h-4" />
+                </Link>
+              </div>
+
+              {/* Honest Live Count & Quick Links */}
+              <div className="flex items-center justify-between text-xs text-neutral-300 max-w-sm px-1 pt-0.5">
+                <span className="flex items-center gap-1.5 font-medium text-white">
+                  <span className="w-1.5 h-1.5 rounded-full bg-white animate-pulse" />
+                  {onlineCount !== null && onlineCount > 0 ? `${onlineCount.toLocaleString()} live now` : 'Live talks ready'}
+                </span>
+                <div className="flex items-center gap-3">
+                  <Link href="/dashboard" className="text-white hover:underline font-semibold flex items-center gap-1">
+                    Studio <ArrowRight className="w-3 h-3" />
+                  </Link>
+                  {currentHandle && (
+                    <>
+                      <span className="text-white/30">•</span>
+                      <Link href={`/${currentHandle}`} className="text-white hover:underline font-semibold">
+                        Profile
+                      </Link>
+                    </>
+                  )}
+                </div>
+              </div>
+            </div>
+
+            {/* Bottom-Right: Always-Visible Camera & Mic Hardware Selectors */}
+            <div className="flex items-center gap-2 p-1.5 rounded-2xl bg-black/65 backdrop-blur-xl border border-white/15 shadow-xl w-full sm:w-auto max-w-sm">
+              {talkMode === 'video' && (
+                <div className="flex-1 sm:w-40 relative min-w-0">
+                  <div className="flex items-center gap-1.5 px-2.5 py-2 rounded-xl bg-white/10 hover:bg-white/15 text-white text-[11px] font-medium transition-colors cursor-pointer min-w-0">
+                    <Camera className="w-3.5 h-3.5 text-neutral-300 shrink-0" />
+                    <select
+                      value={selectedVideoId}
+                      onChange={(e) => handleVideoChange(e.target.value)}
+                      className="bg-transparent text-white text-[11px] font-medium outline-none cursor-pointer w-full truncate appearance-none pr-3"
+                      title="Select Camera"
+                    >
+                      {videoDevices.length > 0 ? (
+                        videoDevices.map((d, i) => (
+                          <option key={d.deviceId || i} value={d.deviceId} className="bg-neutral-900 text-white text-xs">
+                            {d.label || `Camera ${i + 1}`}
+                          </option>
+                        ))
+                      ) : (
+                        <option value="" className="bg-neutral-900 text-white text-xs">
+                          {cameraActive ? 'Camera Connected' : 'Default Camera'}
+                        </option>
+                      )}
+                    </select>
+                    <ChevronDown className="w-3 h-3 text-neutral-400 absolute right-2 pointer-events-none shrink-0" />
+                  </div>
+                </div>
+              )}
+
+              <div className="flex-1 sm:w-40 relative min-w-0">
+                <div className="flex items-center gap-1.5 px-2.5 py-2 rounded-xl bg-white/10 hover:bg-white/15 text-white text-[11px] font-medium transition-colors cursor-pointer min-w-0">
+                  <Mic className="w-3.5 h-3.5 text-neutral-300 shrink-0" />
+                  <select
+                    value={selectedAudioId}
+                    onChange={(e) => handleAudioChange(e.target.value)}
+                    className="bg-transparent text-white text-[11px] font-medium outline-none cursor-pointer w-full truncate appearance-none pr-3"
+                    title="Select Microphone"
+                  >
+                    {audioDevices.length > 0 ? (
+                      audioDevices.map((d, i) => (
+                        <option key={d.deviceId || i} value={d.deviceId} className="bg-neutral-900 text-white text-xs">
+                          {d.label || `Mic ${i + 1}`}
+                        </option>
+                      ))
+                    ) : (
+                      <option value="" className="bg-neutral-900 text-white text-xs">Default Mic</option>
+                    )}
+                  </select>
+                  <ChevronDown className="w-3 h-3 text-neutral-400 absolute right-2 pointer-events-none shrink-0" />
+                </div>
+              </div>
+            </div>
+          </div>
+        </main>
+
+        {/* Always-Visible Bottom Bar / Footer */}
+        <Footer className="relative z-20 py-2.5 bg-black/55 backdrop-blur-md border-t border-white/10 text-neutral-400" showFearless={false} />
+      </div>
+    );
   }
 
-  // Pre-configured neutral portraits for real creators who haven't uploaded an avatar yet
-  const fallbackAvatars = [
-    "https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&q=80&w=400&h=400",
-    "https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?auto=format&fit=crop&q=80&w=400&h=400",
-    "https://images.unsplash.com/photo-1517841905240-472988babdf9?auto=format&fit=crop&q=80&w=400&h=400",
-    "https://images.unsplash.com/photo-1500648767791-00dcc994a43e?auto=format&fit=crop&q=80&w=400&h=400"
-  ];
-
   return (
-    <div className="min-h-screen bg-background text-foreground font-sans selection:bg-foreground selection:text-background antialiased transition-colors duration-300">
+    <div className="min-h-screen bg-background text-foreground font-sans selection:bg-foreground selection:text-background antialiased transition-colors duration-300 flex flex-col justify-between">
       {/* Navigation */}
       <Header />
 
-      {/* Hero Section */}
-      <section className="pt-20 md:pt-28 pb-20 md:pb-32">
-        <div className="w-full px-6 sm:px-8 md:px-12 grid md:grid-cols-12 gap-12 md:gap-16 items-start">
-          <div className="md:col-span-8 space-y-8">
-            <h1 className="text-4xl sm:text-5xl md:text-7xl font-semibold tracking-tight text-foreground leading-[1.05]">
-              {t('heroTitle')}
-            </h1>
-            <p className="text-lg md:text-xl text-muted leading-relaxed max-w-xl">
-              {t('heroSubtitle')}
-            </p>
+      {/* Hero Section — Balanced, Modern & Fit Within Viewport */}
+      <section className="py-6 sm:py-8 md:py-10 flex-1 flex flex-col justify-center">
+        <div className="w-full px-5 sm:px-8 md:px-12 max-w-5xl mx-auto">
 
-            {/* Claim Box & Explore Duality */}
-            <div className="max-w-lg pt-4 space-y-4">
-              <form onSubmit={handleSubmit} className="w-full">
-                <div className="flex flex-col sm:flex-row items-stretch gap-3 sm:gap-0 bg-transparent sm:bg-surface sm:border sm:border-border sm:rounded-xl sm:overflow-hidden sm:shadow-sm sm:hover:border-foreground sm:focus-within:border-foreground transition-all">
-                  <div className="flex-1 flex items-center px-4 py-3.5 bg-surface border border-border sm:border-none rounded-xl sm:rounded-none shadow-sm sm:shadow-none hover:border-foreground focus-within:border-foreground sm:hover:border-transparent sm:focus-within:border-transparent transition-all">
-                    <span className="text-muted font-medium mr-0.5 select-none text-sm sm:text-base">supertime.wtf/</span>
-                    <input
-                      type="text"
-                      value={username}
-                      onChange={(e) => setUsername(e.target.value.toLowerCase().replace(/[^a-z0-9_]/g, ''))}
-                      placeholder={t('claimUsername')}
-                      className="flex-1 bg-transparent border-none outline-none text-foreground font-medium text-sm sm:text-base placeholder:text-muted/65 lowercase min-w-0"
-                    />
+          {/* ============================================================== */}
+          {/* SIGNED-OUT HERO STATE: Left Content + Right Claim Card        */}
+          {/* ============================================================== */}
+          <div className="grid md:grid-cols-12 gap-8 lg:gap-12 items-center">
+              {/* Left Column: Heading, Subtitle, Switcher, Button & Online Count */}
+              <div className="md:col-span-7 space-y-4">
+                <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-surface border border-border text-xs font-semibold text-muted shadow-2xs">
+                  <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
+                  <span>Monetize your time & presence directly</span>
+                </div>
+
+                <h1 className="text-3xl sm:text-4xl md:text-5xl font-extrabold tracking-tight text-foreground leading-[1.1]">
+                  Your presence has value.<br />
+                  Get paid to talk live.
+                </h1>
+
+                <p className="text-sm sm:text-base text-muted leading-relaxed max-w-md">
+                  Claim your custom link, set your rate per minute or session, and host 1:1 video calls with clients, fans, and peers. Direct browser HD calls, upfront payments, and instant payouts.
+                </p>
+
+                {/* Primary Action Buttons */}
+                <div className="flex flex-col sm:flex-row gap-2.5 max-w-md pt-1">
+                  <button
+                    type="button"
+                    onClick={scrollToClaim}
+                    className="flex-1 flex items-center justify-center gap-2 py-3 px-5 rounded-2xl bg-black dark:bg-white text-white dark:text-black font-bold text-sm hover:opacity-90 active:scale-[0.99] transition-all cursor-pointer shadow-sm"
+                  >
+                    <span>Claim Your Link</span>
+                    <ArrowRight className="w-4 h-4" />
+                  </button>
+
+                  <Link
+                    href={supertalksHref}
+                    className="flex items-center justify-center gap-2 py-3 px-4 rounded-2xl bg-surface border border-border text-foreground font-semibold text-xs hover:border-foreground/30 transition-all cursor-pointer shrink-0"
+                  >
+                    <Video className="w-3.5 h-3.5 text-muted" />
+                    <span>Try Free Supertalk</span>
+                  </Link>
+                </div>
+
+                {/* Online status & Discovery */}
+                <div className="flex flex-wrap items-center gap-2 text-xs text-muted max-w-sm px-1 pt-0.5">
+                  <span className="flex items-center gap-1.5 font-medium text-emerald-600 dark:text-emerald-400">
+                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
+                    {onlineCount !== null && onlineCount > 0 ? `${onlineCount.toLocaleString()} live now` : 'Live talks open'}
+                  </span>
+                  <span>·</span>
+                  <Link href="/explore" className="hover:text-foreground underline underline-offset-2 font-medium">
+                    Explore artists →
+                  </Link>
+                </div>
+              </div>
+
+              {/* Right Column: Claim Handle Card */}
+              <div className="md:col-span-5 flex justify-center">
+                <div className="w-full max-w-sm p-5 sm:p-6 rounded-3xl bg-surface border border-border shadow-xs space-y-4">
+                  <div>
+                    <div className="text-xs font-semibold text-muted uppercase tracking-wider mb-1">
+                      Claim your personal link
+                    </div>
+                    <p className="text-xs text-muted leading-relaxed">
+                      Reserve your personal handle for direct paid calls, bookings, and live presence.
+                    </p>
                   </div>
+
+                  <form onSubmit={handleSubmit} className="w-full">
+                    <div className="flex items-center bg-background border border-border rounded-xl overflow-hidden focus-within:border-foreground transition-all p-1 shadow-xs">
+                      <span className="text-muted text-[11px] sm:text-xs font-medium pl-2 sm:pl-2.5 select-none shrink-0">supertime.wtf/</span>
+                      <input
+                        ref={claimInputRef}
+                        type="text"
+                        value={username}
+                        onChange={(e) => setUsername(e.target.value.toLowerCase().replace(/[^a-z0-9_]/g, ''))}
+                        placeholder="yourname"
+                        className="flex-1 bg-transparent border-none outline-none text-foreground font-medium text-xs placeholder:text-muted/50 px-1.5 py-2 min-w-0"
+                      />
+                      <button
+                        type="submit"
+                        disabled={!username || loading}
+                        className="bg-black dark:bg-white text-white dark:text-black text-xs font-semibold px-3 py-1.5 rounded-lg hover:opacity-90 disabled:opacity-40 transition-all shrink-0 cursor-pointer"
+                      >
+                        {loading ? '...' : 'Claim'}
+                      </button>
+                    </div>
+                    {error && (
+                      <div className="text-xs font-medium text-red-500 pt-1.5 pl-1">
+                        {error}
+                      </div>
+                    )}
+                  </form>
+                </div>
+              </div>
+            </div>
+
+        </div>
+      </section>
+
+      {/* Marketing sections — only shown to visitors/logged-out users */}
+      {!isLoggedIn && (
+        <>
+          {/* How It Works Section */}
+          <section id="how-it-works" className="py-20 px-4 sm:px-6 md:px-8 border-t border-border bg-surface/30 scroll-mt-14">
+            <HowItWorks onClaimClick={scrollToClaim} />
+          </section>
+
+          {/* Earnings Calculator Section */}
+          <section id="calculator" className="py-20 px-4 sm:px-6 md:px-8 border-t border-border scroll-mt-14">
+            <EarningsCalculator onClaimClick={scrollToClaim} />
+          </section>
+
+          {/* Bottom CTA Banner */}
+          <section className="py-20 px-4 sm:px-6 md:px-8 border-t border-border bg-surface/50 text-center relative overflow-hidden">
+            <div className="max-w-2xl mx-auto space-y-6 relative z-10">
+              <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 text-xs font-semibold uppercase tracking-wider">
+                <Sparkles className="w-3.5 h-3.5" />
+                <span>Launch Today · 100% Free to Claim</span>
+              </div>
+
+              <h2 className="text-3xl sm:text-4xl font-extrabold tracking-tight text-foreground">
+                Your link is waiting for you.
+              </h2>
+
+              <p className="text-sm sm:text-base text-muted leading-relaxed max-w-lg mx-auto">
+                Reserve your handle today before someone else takes it. Set your rate and host your first paid 1-on-1 session tonight.
+              </p>
+
+              <form onSubmit={handleSubmit} className="max-w-md mx-auto">
+                <div className="flex items-center bg-background border border-border rounded-2xl overflow-hidden focus-within:border-foreground transition-all p-1.5 shadow-sm">
+                  <span className="text-muted text-xs sm:text-sm font-medium pl-3 select-none shrink-0">supertime.wtf/</span>
+                  <input
+                    type="text"
+                    value={username}
+                    onChange={(e) => setUsername(e.target.value.toLowerCase().replace(/[^a-z0-9_]/g, ''))}
+                    placeholder="yourname"
+                    className="flex-1 bg-transparent border-none outline-none text-foreground font-medium text-xs sm:text-sm placeholder:text-muted/50 px-2 py-2.5 min-w-0"
+                  />
                   <button
                     type="submit"
                     disabled={!username || loading}
-                    className="bg-foreground text-background font-semibold px-6 py-3.5 sm:py-0 rounded-xl sm:rounded-none hover:opacity-90 transition-all disabled:opacity-50 text-sm flex items-center justify-center gap-1 shrink-0"
+                    className="bg-black dark:bg-white text-white dark:text-black text-xs sm:text-sm font-bold px-4 py-2.5 rounded-xl hover:opacity-90 disabled:opacity-40 transition-all shrink-0 cursor-pointer"
                   >
-                    {loading ? '...' : t('claimBtn')}
+                    {loading ? '...' : 'Claim Link'}
                   </button>
                 </div>
                 {error && (
-                  <div className="text-sm font-medium text-red-500 pl-1 mt-2">
+                  <div className="text-xs font-medium text-red-500 pt-2 text-center">
                     {error}
                   </div>
                 )}
               </form>
-              <div className="flex items-center gap-2 pl-1 pt-1">
-                <span className="text-muted text-sm">{t('wantToSearch')}</span>
-                <button
-                  type="button"
-                  onClick={() => router.push('/explore')}
-                  className="text-foreground hover:text-muted font-semibold text-sm underline decoration-1 underline-offset-4 flex items-center gap-1 transition-colors"
-                >
-                  {t('exploreHumans')} <ArrowRight className="w-4 h-4" />
-                </button>
-              </div>
             </div>
-          </div>
-
-          {/* Features Column (Aligned with subtle left border) */}
-          <div className="md:col-span-4 md:border-l md:border-border md:pl-10 space-y-5 self-start md:pt-14 pt-6">
-            <h4 className="font-semibold text-xs uppercase tracking-wider text-foreground">{t('featHeader')}</h4>
-            <ul className="space-y-3 text-base text-muted font-medium leading-none">
-              <li className="flex items-center gap-2">
-                <span className="w-1.5 h-1.5 rounded-full bg-foreground shrink-0" />
-                <span>No feeds.</span>
-              </li>
-              <li className="flex items-center gap-2">
-                <span className="w-1.5 h-1.5 rounded-full bg-foreground shrink-0" />
-                <span>No algorithms.</span>
-              </li>
-              <li className="flex items-center gap-2">
-                <span className="w-1.5 h-1.5 rounded-full bg-foreground shrink-0" />
-                <span>Just people.</span>
-              </li>
-              <li className="flex items-center gap-2">
-                <span className="w-1.5 h-1.5 rounded-full bg-foreground shrink-0" />
-                <span>Real time.</span>
-              </li>
-              <li className="flex items-center gap-2">
-                <span className="w-1.5 h-1.5 rounded-full bg-foreground shrink-0" />
-                <span>Real conversations.</span>
-              </li>
-            </ul>
-          </div>
-        </div>
-      </section>
-
-      {/* Creator Grid Section */}
-      <section id="creators" className="py-20 md:py-32 border-t border-border bg-surface">
-        <div className="w-full px-6 sm:px-8 md:px-12">
-          <div className="flex justify-between items-end mb-12">
-            <h2 className="text-2xl md:text-3xl font-semibold tracking-tight text-foreground">{t('meetHumans')}</h2>
-            <Link href="/explore" className="text-sm font-medium text-foreground hover:text-muted flex items-center gap-1 transition-colors">
-              View all <ArrowRight className="w-4 h-4" />
-            </Link>
-          </div>
-
-          <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-8">
-            {displayCreators.map((creator, i) => {
-              const imageSrc = creator.image || fallbackAvatars[i % fallbackAvatars.length];
-              const handle = creator.username || creator.name.toLowerCase();
-              return (
-                <div
-                  key={i}
-                  onClick={() => {
-                    if (creator.isReal) {
-                      router.push(`/${handle}`);
-                    }
-                  }}
-                  className={`flex flex-col space-y-4 group ${creator.isReal ? 'cursor-pointer' : ''}`}
-                >
-                  <div className="aspect-[4/5] bg-zinc-100 dark:bg-zinc-800 rounded-xl overflow-hidden relative border border-border shadow-sm transition-all duration-300 group-hover:border-foreground/30">
-                    <img
-                      src={imageSrc}
-                      alt={creator.name}
-                      className="w-full h-full object-cover grayscale contrast-[1.05] group-hover:scale-[1.03] transition-transform duration-500 ease-out"
-                    />
-                  </div>
-                  <div className="space-y-1.5 px-1">
-                    <div className="space-y-0.5">
-                      <div className="flex justify-between items-baseline">
-                        <span className="font-semibold text-lg text-foreground group-hover:underline decoration-1 underline-offset-4">
-                          {creator.name}
-                        </span>
-                        <span className="text-muted text-sm font-medium">
-                          {creator.role}
-                        </span>
-                      </div>
-                      <div className="text-xs text-muted font-medium">
-                        @{handle}
-                      </div>
-                    </div>
-                    <p className="text-sm text-muted leading-relaxed line-clamp-2 min-h-[2.75rem]">
-                      {creator.desc}
-                    </p>
-                    <div className="flex gap-2 text-xs font-semibold text-foreground pt-1 items-center">
-                      <span>{creator.time}</span>
-                      {creator.isReal && (
-                        <>
-                          <span className="text-border">•</span>
-                          <span className="text-[10px] bg-foreground text-background px-1.5 py-0.5 rounded uppercase tracking-wider font-semibold">Active</span>
-                        </>
-                      )}
-                    </div>
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        </div>
-      </section>
-
-      {/* Mission / Belief Section */}
-      <section id="about" className="py-20 md:py-32 border-t border-border">
-        <div className="w-full px-6 sm:px-8 md:px-12 grid md:grid-cols-12 gap-12 md:gap-16 items-start">
-          <div className="md:col-span-7">
-            <h2 className="text-3xl md:text-5xl font-semibold tracking-tight text-foreground leading-tight max-w-lg">
-              {t('beliefTitle')}
-            </h2>
-          </div>
-          <div className="md:col-span-5 space-y-6">
-            <p className="text-base text-muted leading-relaxed">
-              {t('beliefDesc')}
-            </p>
-            <div className="pt-2">
-              <Link href="/about" className="inline-flex items-center gap-1.5 text-sm font-semibold text-foreground hover:text-muted transition-colors">
-                {t('readThoughts')} <ArrowRight className="w-4 h-4" />
-              </Link>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      {/* Roadmap Section */}
-      <section id="roadmap" className="py-20 md:py-32 border-t border-border">
-        <div className="w-full px-6 sm:px-8 md:px-12">
-          <div className="flex justify-between items-end mb-16">
-            <h2 className="text-2xl md:text-3xl font-semibold tracking-tight text-foreground">{t('roadmapTitle')}</h2>
-            <Link href="/roadmap" className="text-sm font-medium text-foreground hover:text-muted flex items-center gap-1 transition-colors">
-              View roadmap <ArrowRight className="w-4 h-4" />
-            </Link>
-          </div>
-
-          <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-12">
-            {[
-              {
-                status: "In progress",
-                title: "Mobile apps",
-                desc: "Native apps for iOS and Android built specifically for smooth interaction on the go."
-              },
-              {
-                status: "In progress",
-                title: "Instant calls",
-                desc: "One tap conversation setups with creators when they are online and available."
-              },
-              {
-                status: "Planned",
-                title: "Group conversations",
-                desc: "Small group sessions, workshops, and gatherings within structured circles."
-              },
-              {
-                status: "Planned",
-                title: "Realtime infrastructure",
-                desc: "Building our own ultra-low latency WebRTC video & audio engine for high fidelity presence."
-              }
-            ].map((item, i) => (
-              <div key={i} className="space-y-3.5">
-                <div className="flex items-center gap-2 text-xs font-semibold text-muted uppercase tracking-wider">
-                  <span className={`w-1.5 h-1.5 rounded-full ${item.status === 'In progress' ? 'bg-foreground' : 'bg-zinc-300 dark:bg-zinc-700'}`} />
-                  {item.status}
-                </div>
-                <h3 className="font-semibold text-lg text-foreground">{item.title}</h3>
-                <p className="text-sm text-muted leading-relaxed">{item.desc}</p>
-              </div>
-            ))}
-          </div>
-        </div>
-      </section>
+          </section>
+        </>
+      )}
 
       {/* Footer */}
-      <Footer />
+      <Footer
+        className={isLoggedIn ? "mt-auto py-5" : "mt-auto pt-8 pb-6"}
+        showFearless={!isLoggedIn}
+      />
     </div>
   );
 }

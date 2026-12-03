@@ -11,16 +11,23 @@ export const viewport: Viewport = {
   themeColor: '#ffffff',
   width: 'device-width',
   initialScale: 1,
-  maximumScale: 1,
-  userScalable: false,
 }
 
 export const metadata: Metadata = {
+  metadataBase: new URL('https://supertime.wtf'),
   title: "Supertime — Monetize your existence, and make art.",
   description: "A marketplace where anyone can monetize their existence, and make art.",
   icons: {
-    icon: '/favicon.ico',
-    apple: '/icon.png',
+    icon: [
+      { url: '/favicon.ico' },
+      { url: '/favicon.svg', type: 'image/svg+xml' },
+    ],
+    apple: '/apple-touch-icon.png',
+  },
+  openGraph: {
+    title: "Supertime — Monetize your existence, and make art.",
+    description: "A marketplace where anyone can monetize their existence, and make art.",
+    images: [{ url: '/og-image.png', width: 1200, height: 630, alt: 'Supertime' }],
   },
   verification: {
     google: 'ZPKkisFhFaYoSi1Y-uk3Q-zVlsTa-3x_WgMfigwQsFY',
@@ -40,6 +47,7 @@ import { ClerkProvider } from "@clerk/nextjs";
 import { ThemeProvider } from "./components/ThemeProvider";
 import { LanguageProvider } from "./components/LanguageContext";
 import GlobalChatListenerWrapper from "./components/GlobalChatListenerWrapper";
+import BottomNav from "./components/BottomNav";
 
 export default function RootLayout({
   children,
@@ -85,6 +93,16 @@ export default function RootLayout({
     >
       <html lang="en" suppressHydrationWarning>
         <head>
+          <link
+            rel="preconnect"
+            href={
+              process.env.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY?.startsWith('pk_live_')
+                ? 'https://clerk.supertime.wtf'
+                : 'https://central-minnow-38.clerk.accounts.dev'
+            }
+            crossOrigin="anonymous"
+          />
+          <link rel="preconnect" href="https://img.clerk.com" crossOrigin="anonymous" />
           <meta name="zoom-domain-verification" content="ZOOM_verify_16ae31b7f3954bf48e30084ba1a6977b" />
           <script
             dangerouslySetInnerHTML={{
@@ -101,11 +119,12 @@ export default function RootLayout({
           />
         </head>
         <body
-          className={`${inter.variable} font-sans antialiased bg-gray-50 text-gray-900 dark:bg-black dark:text-gray-100 transition-colors duration-200`}
+          className={`${inter.variable} font-sans antialiased bg-gray-50 text-gray-900 dark:bg-black dark:text-gray-100 transition-colors duration-200 pb-20 md:pb-0`}
         >
           <ThemeProvider>
             <LanguageProvider>
               {children}
+              <BottomNav />
               <GlobalChatListenerWrapper />
             </LanguageProvider>
           </ThemeProvider>

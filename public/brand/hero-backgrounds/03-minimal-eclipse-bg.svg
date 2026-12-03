@@ -1,0 +1,53 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg width="1440" height="900" viewBox="0 0 1440 900" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <rect width="1440" height="900" fill="#040404" />
+  
+  <defs>
+    <radialGradient id="v3EclipseAura" cx="50%" cy="26%" r="55%">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.15" />
+      <stop offset="35%" stop-color="#FFFFFF" stop-opacity="0.045" />
+      <stop offset="80%" stop-color="#FFFFFF" stop-opacity="0" />
+    </radialGradient>
+    <linearGradient id="v3RimLight" x1="200" y1="280" x2="1240" y2="280" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0" />
+      <stop offset="28%" stop-color="#FFFFFF" stop-opacity="0.45" />
+      <stop offset="50%" stop-color="#FFFFFF" stop-opacity="0.85" />
+      <stop offset="72%" stop-color="#FFFFFF" stop-opacity="0.45" />
+      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0" />
+    </linearGradient>
+  </defs>
+
+  
+  <defs>
+    <pattern id="dotGrid" x="0" y="0" width="48" height="48" patternUnits="userSpaceOnUse">
+      <circle cx="24" cy="24" r="1" fill="#FFFFFF" fill-opacity="0.06" />
+    </pattern>
+    <radialGradient id="gridMask" cx="50%" cy="45%" r="55%">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="1" />
+      <stop offset="65%" stop-color="#FFFFFF" stop-opacity="0.4" />
+      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0" />
+    </radialGradient>
+    <mask id="fadeMask">
+      <rect width="1440" height="900" fill="url(#gridMask)" />
+    </mask>
+  </defs>
+  <rect width="1440" height="900" fill="url(#dotGrid)" mask="url(#fadeMask)" />
+
+
+  <!-- Giant Ethereal Luminous Corona -->
+  <circle cx="720" cy="180" r="440" fill="url(#v3EclipseAura)" />
+
+  <!-- Massive Dark Celestial Body / Smile Silhouette cutting into the light -->
+  <circle cx="720" cy="225" r="436" fill="#040404" />
+
+  <!-- Elegant Silver Rim-Light Edge (The Smile Eclipse Arc) -->
+  <path d="M 310 335 C 510 195, 930 195, 1130 335" stroke="url(#v3RimLight)" stroke-width="2.5" stroke-linecap="round" />
+  
+  <!-- Subtle Glow Halo below the eclipse edge -->
+  <path d="M 340 355 C 520 225, 920 225, 1100 355" stroke="#FFFFFF" stroke-opacity="0.1" stroke-width="5" stroke-linecap="round" />
+
+  <!-- Lower Ambient Falloff -->
+  <rect x="0" y="700" width="1440" height="200" fill="url(#v3EclipseAura)" opacity="0.35" />
+
+  <line x1="0" y1="899" x2="1440" y2="899" stroke="#FFFFFF" stroke-opacity="0.08" stroke-width="1" />
+</svg>

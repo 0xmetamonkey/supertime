@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState } from 'react';
-import { motion } from 'framer-motion';
+import { motion, AnimatePresence } from 'framer-motion';
 import {
   Zap,
   Globe,
@@ -17,10 +17,22 @@ import {
   ShoppingBag,
   Package,
   Calendar,
-  Coffee,
   Youtube,
   Link as LinkIcon,
+  QrCode,
+  Coins,
+  Play,
+  Compass,
+  Rocket,
 } from 'lucide-react';
+import ProfileQRModal from './ProfileQRModal';
+import CreatorLinksSheet from './CreatorLinksSheet';
+import STIdentityModal from './protocol/STIdentityModal';
+import SupertimeLogo from './SupertimeLogo';
+import NetWorthModal from './NetWorthModal';
+import IntroVideoModal from './IntroVideoModal';
+import MoveMeModal from './MoveMeModal';
+import { MoveMeConfig } from '@/app/lib/moveme';
 
 // FAQ Accordion — purely presentational
 function FAQSection({ faqs }: { faqs: { id: string; question: string; answer: string }[] }) {
@@ -67,6 +79,8 @@ export interface ProfileViewProps {
   username: string;
   profileImage?: string;
   coverImage?: string;
+  introVideo?: string;
+  displayName?: string;
   isVerified?: boolean;
   socials?: { instagram?: string; x?: string; youtube?: string; website?: string };
   faqs?: { id: string; question: string; answer: string }[];
@@ -77,12 +91,15 @@ export interface ProfileViewProps {
   isLive?: boolean;
   isPreview?: boolean;
   bio?: string;
+  moveMe?: MoveMeConfig | null;
 }
 
 export default function ProfileView({
   username,
   profileImage = '',
   coverImage = '',
+  introVideo = '',
+  displayName = '',
   isVerified = false,
   socials = {},
   faqs = [],
@@ -93,8 +110,15 @@ export default function ProfileView({
   isLive = false,
   isPreview = false,
   bio = '',
+  moveMe = null,
 }: ProfileViewProps) {
   const [profileTab, setProfileTab] = useState<'store' | 'courses' | 'about'>('store');
+  const [showQRModal, setShowQRModal] = useState(false);
+  const [showLinksSheet, setShowLinksSheet] = useState(false);
+  const [showMoveMeModal, setShowMoveMeModal] = useState(false);
+  const [showSTModal, setShowSTModal] = useState(false);
+  const [showNetWorthModal, setShowNetWorthModal] = useState(false);
+  const [showIntroVideoModal, setShowIntroVideoModal] = useState(false);
 
   const tabClass = (tab: 'store' | 'courses' | 'about') => 
     profileTab === tab 
@@ -136,25 +160,24 @@ export default function ProfileView({
             )}
           </div>
           <div className="flex items-center gap-2 md:gap-3">
-            {socials?.instagram && (
-              <a href={socials.instagram.startsWith('http') ? socials.instagram : `https://instagram.com/${socials.instagram.replace('@', '')}`} target="_blank" rel="noopener noreferrer" className="w-8 h-8 rounded-full border border-[#E8E8E8] bg-white flex items-center justify-center text-[#6B6B6B] hover:text-[#111111] hover:border-[#111111] transition-all shadow-sm">
-                <Instagram className="w-4 h-4" />
-              </a>
-            )}
-            {socials?.youtube && (
-              <a href={socials.youtube.startsWith('http') ? socials.youtube : `https://youtube.com/${socials.youtube.replace('@', '')}`} target="_blank" rel="noopener noreferrer" className="w-8 h-8 rounded-full border border-[#E8E8E8] bg-white flex items-center justify-center text-[#6B6B6B] hover:text-[#111111] hover:border-[#111111] transition-all shadow-sm">
-                <Youtube className="w-4 h-4" />
-              </a>
-            )}
-            {socials?.x && (
-              <a href={socials.x.startsWith('http') ? socials.x : `https://x.com/${socials.x.replace('@', '')}`} target="_blank" rel="noopener noreferrer" className="w-8 h-8 rounded-full border border-[#E8E8E8] bg-white flex items-center justify-center text-[#6B6B6B] hover:text-[#111111] hover:border-[#111111] transition-all shadow-sm font-semibold text-xs">𝕏</a>
-            )}
-            {socials?.website && (
-              <a href={socials.website.startsWith('http') ? socials.website : `https://${socials.website}`} target="_blank" rel="noopener noreferrer" className="w-8 h-8 rounded-full border border-[#E8E8E8] bg-white flex items-center justify-center text-[#6B6B6B] hover:text-[#111111] hover:border-[#111111] transition-all shadow-sm">
-                <Globe className="w-4 h-4" />
-              </a>
-            )}
-            <span className="w-8 h-8 rounded-full border border-[#E8E8E8] bg-white flex items-center justify-center text-[#6B6B6B] hover:text-[#111111] hover:border-[#111111] transition-all shadow-sm cursor-pointer">
+            <span
+              onClick={() => setShowQRModal(true)}
+              className="w-8 h-8 rounded-full border border-[#E8E8E8] bg-white flex items-center justify-center text-[#6B6B6B] hover:text-[#111111] hover:border-[#111111] transition-all shadow-sm cursor-pointer"
+              title="QR Code & Share"
+            >
+              <QrCode className="w-4 h-4" />
+            </span>
+            <span
+              onClick={() => {
+                if (navigator.share) {
+                  navigator.share({ title: username, url: window.location.href }).catch(() => {});
+                } else {
+                  setShowQRModal(true);
+                }
+              }}
+              className="w-8 h-8 rounded-full border border-[#E8E8E8] bg-white flex items-center justify-center text-[#6B6B6B] hover:text-[#111111] hover:border-[#111111] transition-all shadow-sm cursor-pointer"
+              title="Share"
+            >
               <Send className="w-4 h-4" />
             </span>
           </div>
@@ -163,26 +186,104 @@ export default function ProfileView({
         {/* PROFILE HERO */}
         <div className={`flex flex-col items-center text-center ${isPreview ? 'mb-6' : 'mb-14'}`}>
           <div className="relative mb-5 md:mb-6">
-            <div className={`bg-white border border-[#E8E8E8] rounded-full overflow-hidden ${isPreview ? 'w-20 h-20 shadow-sm' : 'w-28 h-28 md:w-36 md:h-36 shadow-md'}`}>
-              {profileImage ? (
-                <img src={profileImage} alt={username} className="w-full h-full object-cover" />
-              ) : (
-                <img src={`https://api.dicebear.com/7.x/initials/svg?seed=${username}`} alt={username} className="w-full h-full object-cover" />
-              )}
-            </div>
+            {introVideo ? (
+              <button
+                type="button"
+                onClick={() => setShowIntroVideoModal(true)}
+                className="relative block rounded-full p-[3px] bg-gradient-to-tr from-purple-500 via-pink-500 to-amber-400 shadow-md hover:scale-105 active:scale-95 transition-all cursor-pointer"
+                title="Watch 30s Intro Video"
+              >
+                <div className={`bg-white rounded-full overflow-hidden p-0.5 ${isPreview ? 'w-20 h-20' : 'w-28 h-28 md:w-36 md:h-36'}`}>
+                  {profileImage ? (
+                    <img src={profileImage} alt={username} className="w-full h-full object-cover rounded-full" />
+                  ) : (
+                    <img src={`https://api.dicebear.com/7.x/initials/svg?seed=${username}`} alt={username} className="w-full h-full object-cover rounded-full" />
+                  )}
+                </div>
+                {/* Story Play Badge Pill */}
+                <div className="absolute -bottom-1 left-1/2 -translate-x-1/2 px-2 py-0.5 rounded-full bg-gradient-to-r from-purple-600 to-pink-600 text-white font-bold text-[9px] tracking-wider uppercase flex items-center gap-1 shadow-md border border-white/40 whitespace-nowrap">
+                  <Play className="w-2 h-2 fill-white" />
+                  <span>Intro</span>
+                </div>
+              </button>
+            ) : (
+              <div className={`bg-white border border-[#E8E8E8] rounded-full overflow-hidden ${isPreview ? 'w-20 h-20 shadow-sm' : 'w-28 h-28 md:w-36 md:h-36 shadow-md'}`}>
+                {profileImage ? (
+                  <img src={profileImage} alt={username} className="w-full h-full object-cover" />
+                ) : (
+                  <img src={`https://api.dicebear.com/7.x/initials/svg?seed=${username}`} alt={username} className="w-full h-full object-cover" />
+                )}
+              </div>
+            )}
           </div>
-          <h1 className={`font-semibold tracking-tight text-[#111111] leading-none mb-3 md:mb-4 flex items-center justify-center gap-1.5 ${isPreview ? 'text-2xl' : 'text-3xl md:text-5xl'}`}>
-            {username}
+          <h1 className={`font-semibold tracking-tight text-[#111111] leading-none mb-3 md:mb-4 flex flex-wrap items-center justify-center gap-2 ${isPreview ? 'text-2xl' : 'text-3xl md:text-5xl'}`}>
+            <span>{username}</span>
+            <button
+              onClick={() => setShowSTModal(true)}
+              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-amber-500/10 text-amber-600 border border-amber-500/20 text-xs font-mono font-bold tracking-tight hover:bg-amber-500/20 active:scale-95 transition-all cursor-pointer shadow-2xs"
+              title="Universal ST Identity & Wallets"
+            >
+              <span>{username.endsWith('.st') ? username : `${username}.st`}</span>
+            </button>
             {isVerified && <Zap className={`text-[#111111] fill-[#111111] shrink-0 ${isPreview ? 'w-4 h-4' : 'w-6 h-6 md:w-7 md:h-7'}`} />}
+            <button
+              onClick={() => setShowLinksSheet(true)}
+              className="inline-flex items-center justify-center text-[#6B6B6B] hover:text-[#111111] p-1 rounded-md hover:bg-black/5 active:scale-95 transition-all cursor-pointer"
+              title="All artist links"
+              aria-label={`Open all links for ${username}`}
+            >
+              <LinkIcon className={`text-[#6B6B6B] hover:text-[#111111] transition-colors ${isPreview ? 'w-3.5 h-3.5' : 'w-4 h-4 md:w-5 md:h-5'}`} />
+              <span className="sr-only">All artist links</span>
+            </button>
           </h1>
+          <div className="flex items-center justify-center gap-2 mb-2">
+            <button className={`flex items-center gap-1.5 border rounded-full px-3.5 py-1.5 text-xs font-semibold shadow-2xs transition-all duration-200 ${isAdmiring ? 'bg-rose-50 text-rose-600 border-rose-200' : 'bg-white border-[#E8E8E8] text-[#111111] hover:border-[#111111]'}`}>
+              <Heart className={`w-3.5 h-3.5 ${isAdmiring ? 'fill-rose-500 text-rose-500' : 'text-[#6B6B6B]'}`} /> {isAdmiring ? 'Believing' : 'Believe'}
+            </button>
+            <span className="text-xs text-[#6B6B6B] px-2 py-1">
+              <strong className="text-[#111111]">{admirerCount}</strong> {admirerCount === 1 ? 'believer' : 'believers'}
+            </span>
+          </div>
           <div className="flex items-center justify-center gap-2 mb-4 md:mb-6">
-            <button className={`flex items-center gap-1.5 border border-[#E8E8E8] rounded-full px-3.5 py-1 text-xs font-semibold shadow-sm transition-all duration-300 hover:border-[#111111] ${isAdmiring ? 'bg-[#111111] text-white border-[#111111]' : 'bg-white text-[#111111]'}`}>
-              <Heart className={`w-3.5 h-3.5 ${isAdmiring ? 'fill-white text-white' : 'text-[#6B6B6B]'}`} /> {admirerCount}
+            <button
+              onClick={() => setShowMoveMeModal(true)}
+              className="flex items-center gap-1.5 border border-[#E8E8E8] rounded-full px-3.5 py-1.5 text-xs font-medium bg-white text-[#111111] hover:border-[#111111] shadow-2xs transition-all cursor-pointer"
+            >
+              {moveMe?.direction === 'inward' ? (
+                <Compass className="w-3.5 h-3.5 text-amber-500" />
+              ) : (
+                <Rocket className="w-3.5 h-3.5 text-emerald-500" />
+              )}
+              <span>Move Me</span>
+              {moveMe?.destination && (
+                <span className="text-[#6B6B6B] max-w-[110px] truncate">· {moveMe.destination}</span>
+              )}
+            </button>
+            <button
+              onClick={() => setShowNetWorthModal(true)}
+              className="flex items-center gap-1.5 border border-amber-500/20 rounded-full px-3.5 py-1.5 text-xs font-semibold bg-amber-500/10 text-amber-600 hover:bg-amber-500/20 shadow-2xs transition-all cursor-pointer"
+              title="View Net Worth & Artwork Market Valuations"
+            >
+              <Coins className="w-3.5 h-3.5 text-amber-500" /> Net Worth
             </button>
           </div>
           <p className={`max-w-xl text-[#6B6B6B] leading-relaxed ${isPreview ? 'text-[10px]' : 'text-sm font-medium'}`}>
             {bio || "Scaling human connection through time-based digital assets and elegant, meaningful conversation."}
           </p>
+
+          {/* Watch 30s Intro Pill */}
+          {introVideo && (
+            <button
+              type="button"
+              onClick={() => setShowIntroVideoModal(true)}
+              className="mt-3 inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-purple-50 text-purple-700 border border-purple-200 text-xs font-semibold hover:bg-purple-100 transition-colors shadow-2xs cursor-pointer"
+            >
+              <span className="w-3.5 h-3.5 rounded-full bg-purple-600 text-white flex items-center justify-center">
+                <Play className="w-2 h-2 ml-0.5 fill-white text-white" />
+              </span>
+              <span>Watch 30s Intro</span>
+            </button>
+          )}
         </div>
 
         {/* TAB SYSTEM */}
@@ -267,23 +368,6 @@ export default function ProfileView({
                   )}
                 </div>
 
-                {/* Tip Jar */}
-                {!isPreview && (
-                  <div className="bg-[#F8F8F6]/50 p-6 md:p-8 border border-[#E8E8E8] rounded-2xl shadow-sm">
-                    <div className="flex items-center gap-3 mb-4">
-                      <Coffee className="w-5 h-5 text-[#111111]" />
-                      <h4 className="text-lg font-semibold text-[#111111]">Support {username}</h4>
-                    </div>
-                    <p className="text-xs text-[#6B6B6B] mb-6">
-                      Show your appreciation with a tip — 100% goes directly to the creator
-                    </p>
-                    <div className="flex flex-wrap gap-3">
-                      {[49, 99, 199, 499].map(amt => (
-                        <div key={amt} className="flex-1 min-w-[70px] py-2.5 border border-[#E8E8E8] rounded-xl font-semibold text-sm bg-white text-[#111111] hover:border-[#111111] hover:shadow-sm text-center transition-all cursor-pointer">₹{amt}</div>
-                      ))}
-                    </div>
-                  </div>
-                )}
               </div>
             )}
 
@@ -314,14 +398,71 @@ export default function ProfileView({
       {!isPreview && (
         <footer className="mt-24 py-12 border-t border-[#E8E8E8] bg-[#F8F8F6] text-[#6B6B6B]">
           <div className="max-w-7xl mx-auto px-6 text-center">
-            <div className="inline-flex items-center gap-1.5 mb-4 opacity-50">
-              <Zap className="w-4 h-4 fill-[#6B6B6B]" />
-              <span className="font-semibold text-xs tracking-tight">Supertime</span>
+            <div className="inline-flex items-center gap-2 mb-4 opacity-60 hover:opacity-100 transition-opacity">
+              <SupertimeLogo size="sm" variant="mark" />
+              <span className="font-semibold text-xs tracking-tight">supertime.</span>
             </div>
             <p className="text-[10px] font-medium uppercase tracking-[0.2em] opacity-40">A Calm Sanctuary</p>
           </div>
         </footer>
       )}
+
+      <ProfileQRModal
+        isOpen={showQRModal}
+        onClose={() => setShowQRModal(false)}
+        username={username}
+        profileImage={profileImage}
+        bio={bio}
+      />
+
+      <CreatorLinksSheet
+        isOpen={showLinksSheet}
+        onClose={() => setShowLinksSheet(false)}
+        username={username}
+        profileImage={profileImage}
+        isVerified={isVerified}
+        socials={socials}
+        bio={bio}
+      />
+
+      {/* Move Me Modal Preview */}
+      <MoveMeModal
+        isOpen={showMoveMeModal}
+        onClose={() => setShowMoveMeModal(false)}
+        username={username}
+        profileImage={profileImage}
+        moveMe={moveMe}
+        isPreview={true}
+      />
+
+      {/* ST IDENTITY RESOLUTION MODAL */}
+      <STIdentityModal
+        isOpen={showSTModal}
+        onClose={() => setShowSTModal(false)}
+        username={username}
+      />
+
+      {/* NET WORTH & CREATIVE WEALTH MODAL */}
+      <NetWorthModal
+        isOpen={showNetWorthModal}
+        onClose={() => setShowNetWorthModal(false)}
+        username={username}
+        believersCount={admirerCount}
+        products={products}
+        artifacts={templates}
+      />
+
+      {/* INTRO VIDEO STORY MODAL */}
+      <IntroVideoModal
+        isOpen={showIntroVideoModal}
+        onClose={() => setShowIntroVideoModal(false)}
+        videoUrl={introVideo}
+        username={username}
+        profileImage={profileImage}
+        displayName={displayName}
+        bio={bio}
+        isVerified={isVerified}
+      />
     </div>
   );
 }

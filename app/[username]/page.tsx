@@ -109,10 +109,12 @@ export default async function CreatorPage({ params }: Props) {
   let staticProfile: any = {};
 
   if (ownerEmail && process.env.KV_URL) {
-    const [liveStatus, acceptingCalls, f, profileData] = await Promise.all([
-      kv.get(`user:${ownerEmail}:isLive`),
-      kv.get(`user:${ownerEmail}:isAcceptingCalls`),
-      kv.get(`fundraise:${username}`),
+    const [[liveStatus, acceptingCalls, f], profileData] = await Promise.all([
+      kv.mget<[boolean | null, boolean | null, any]>(
+        `user:${ownerEmail}:isLive`,
+        `user:${ownerEmail}:isAcceptingCalls`,
+        `fundraise:${username}`
+      ),
       getCachedCreatorProfileData(ownerEmail)
     ]);
 
@@ -135,6 +137,7 @@ export default async function CreatorPage({ params }: Props) {
   const audioRate = staticProfile.audioRate ?? 50;
   const profileImage = staticProfile.profileImage ?? "";
   const coverImage = staticProfile.coverImage ?? "";
+  const introVideo = staticProfile.introVideo ?? "";
   const templates = staticProfile.templates ?? [];
   const artifacts = staticProfile.artifacts ?? [];
   const faqs = staticProfile.faqs ?? [];
@@ -144,6 +147,8 @@ export default async function CreatorPage({ params }: Props) {
   const roomType = staticProfile.roomType ?? 'audio';
   const isRoomFree = staticProfile.isRoomFree ?? true;
   const studioMode = staticProfile.studioMode ?? 'solitude';
+  const moveMe = staticProfile.moveMe ?? null;
+  const moveMeSupporters = staticProfile.moveMeSupporters ?? [];
 
   (socials as any).roomType = roomType;
   (socials as any).isRoomFree = isRoomFree;
@@ -161,6 +166,7 @@ export default async function CreatorPage({ params }: Props) {
       audioRate={audioRate}
       profileImage={profileImage}
       coverImage={coverImage}
+      introVideo={introVideo}
       fundraiser={fundraiser}
       isLive={isLive}
       isAcceptingCalls={isAcceptingCalls}
@@ -172,6 +178,8 @@ export default async function CreatorPage({ params }: Props) {
       subscriptionBenefits={subscriptionBenefits}
       roomType={(socials as any).roomType}
       isRoomFree={(socials as any).isRoomFree}
+      moveMe={moveMe}
+      moveMeSupporters={moveMeSupporters}
     />
   );
 }

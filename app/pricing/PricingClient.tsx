@@ -2,156 +2,306 @@
 
 import React, { useState } from 'react';
 import { motion } from 'framer-motion';
-import { Check, X, Sparkles, Zap, Shield, ArrowRight } from 'lucide-react';
-import { getLocalizedPrice, BASE_PRO_PRICE, getCurrencySymbol, getPPPMultiplier } from '../lib/ppp';
+import { Check, Minus } from 'lucide-react';
+import Link from 'next/link';
+import SupertimeLogo from '../components/SupertimeLogo';
 
 export default function PricingClient({ countryCode }: { countryCode: string }) {
-  const [isAnnual, setIsAnnual] = useState(false);
-  
-  const currency = getCurrencySymbol(countryCode);
-  const multiplier = getPPPMultiplier(countryCode);
-  const localizedMonthlyPrice = getLocalizedPrice(BASE_PRO_PRICE, countryCode);
-  const localizedAnnualPrice = Math.round(localizedMonthlyPrice * 10); // 2 months free
+  const [selectedPlan, setSelectedPlan] = useState<'pro' | 'pro_plus'>('pro_plus');
+  const [billingCycle, setBillingCycle] = useState<'weekly' | 'monthly'>('monthly');
+  const [isLoading, setIsLoading] = useState(false);
 
-  const displayPrice = isAnnual ? localizedAnnualPrice : localizedMonthlyPrice;
+  const plans = {
+    pro: {
+      name: 'Pro',
+      price: billingCycle === 'weekly' ? '₹199' : '₹499',
+      period: billingCycle === 'weekly' ? '/ week' : '/ month',
+      subtext: billingCycle === 'weekly' ? 'Flexible weekly pass' : 'Billed monthly · Cancel anytime',
+      features: [
+        '15% platform fee (keep 85% vs 80% on Free)',
+        'Priority matching queue in Supertalks',
+        'Direct DMs with any creator',
+        '500 call minutes / month',
+        'Up to 5 digital products & studio highlights',
+        'Pro badge on profile',
+      ],
+    },
+    pro_plus: {
+      name: 'Pro Plus',
+      price: billingCycle === 'weekly' ? '₹349' : '₹899',
+      period: billingCycle === 'weekly' ? '/ week' : '/ month',
+      subtext: billingCycle === 'weekly' ? 'Full VIP pass' : 'Best value · Maximum earnings retention',
+      features: [
+        '10% platform fee (keep 90% of all earnings)',
+        'Top of Queue Priority (Instant line-jumper)',
+        'Direct DMs + Voice notes + Priority inbox ranking',
+        '1,500 call minutes / month',
+        'Unlimited products & studio highlights',
+        'Studio HD recording exports (No watermark)',
+        'Verified VIP badge & live camera frame ring',
+      ],
+    },
+  };
+
+  const handleUpgrade = async () => {
+    setIsLoading(true);
+    try {
+      const res = await fetch('/api/payment/subscribe', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'initiate',
+          plan: selectedPlan,
+          cycle: billingCycle,
+        }),
+      });
+      const data = await res.json();
+      if (data?.checkoutUrl) {
+        window.location.href = data.checkoutUrl;
+      } else {
+        alert(`Selected ${plans[selectedPlan].name} (${billingCycle}).`);
+      }
+    } catch (e) {
+      console.warn('Upgrade checkout error:', e);
+    } finally {
+      setIsLoading(false);
+    }
+  };
 
   return (
-    <div className="min-h-screen bg-background text-foreground font-sans selection:bg-rose-500 selection:text-white pb-32">
-      <div className="absolute inset-0 overflow-hidden pointer-events-none -z-10">
-        <div className="absolute top-[-10%] right-[-5%] w-[40%] h-[40%] bg-rose-500/10 blur-[120px] rounded-full" />
-        <div className="absolute bottom-[20%] left-[-10%] w-[50%] h-[50%] bg-blue-500/10 blur-[120px] rounded-full" />
-      </div>
-
-      <nav className="max-w-7xl mx-auto px-6 py-8 flex justify-between items-center border-b border-border/50">
-        <div className="flex items-center gap-2 cursor-pointer" onClick={() => window.location.href = '/'}>
-          <div className="w-8 h-8 bg-surface flex items-center justify-center border border-border rounded-lg shadow-sm">
-            <Zap className="text-yellow-500 w-5 h-5 fill-current" />
-          </div>
-          <span className="text-xl font-bold tracking-tight">Supertime</span>
+    <div className="min-h-screen bg-background text-foreground font-sans selection:bg-foreground selection:text-background pb-28 antialiased">
+      {/* Navigation */}
+      <nav className="max-w-4xl mx-auto px-6 py-6 flex justify-between items-center border-b border-border/50">
+        <Link href="/" className="flex items-center gap-2.5 group cursor-pointer select-none">
+          <SupertimeLogo size="sm" variant="mark" />
+          <span className="text-xl font-bold tracking-tight text-foreground">
+            supertime.
+          </span>
+        </Link>
+        <div className="flex items-center gap-3">
+          <Link
+            href="/dashboard"
+            className="text-xs font-medium text-muted hover:text-foreground transition-colors"
+          >
+            Dashboard
+          </Link>
+          <Link
+            href="/"
+            className="px-3 py-1.5 rounded-full bg-surface border border-border text-xs font-medium hover:border-foreground/30 transition-all"
+          >
+            Back Home
+          </Link>
         </div>
-        <button onClick={() => window.location.href = '/dashboard'} className="text-sm font-medium hover:text-rose-500 transition-colors">
-          Go to Dashboard
-        </button>
       </nav>
 
-      <main className="max-w-7xl mx-auto px-6 pt-20 text-center">
-        <motion.h1 
-          initial={{ opacity: 0, y: 20 }}
+      {/* Main View */}
+      <main className="max-w-3xl mx-auto px-5 pt-14 text-center">
+        <motion.div
+          initial={{ opacity: 0, y: 10 }}
           animate={{ opacity: 1, y: 0 }}
-          className="text-4xl md:text-6xl font-bold tracking-tight mb-6"
+          className="space-y-2 mb-8"
         >
-          Pricing that scales <br/><span className="text-rose-500">with your empire.</span>
-        </motion.h1>
-        <motion.p 
-          initial={{ opacity: 0, y: 20 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ delay: 0.1 }}
-          className="text-muted text-lg max-w-2xl mx-auto mb-12"
-        >
-          Whether you&apos;re taking your first call or running a million-dollar business, we have a plan for you.
-          {multiplier < 1 && (
-            <span className="block mt-2 text-green-500 font-medium text-sm bg-green-500/10 px-3 py-1 rounded-full inline-block">
-              🎉 Regional Pricing applied for {countryCode}. You get a {Math.round((1 - multiplier) * 100)}% discount!
-            </span>
-          )}
-        </motion.p>
+          <h1 className="text-3xl sm:text-4xl font-bold tracking-tight text-foreground">
+            Upgrade Plan
+          </h1>
+          <p className="text-xs sm:text-sm text-muted max-w-md mx-auto">
+            Choose your plan. Lower platform fees, priority line-jumping & direct creator reach.
+          </p>
 
-        <div className="flex justify-center mb-16">
-          <div className="bg-surface border border-border p-1 rounded-xl flex items-center gap-1 shadow-sm">
-            <button 
-              onClick={() => setIsAnnual(false)}
-              className={`px-6 py-2 rounded-lg text-sm font-medium transition-all ${!isAnnual ? 'bg-background shadow-sm text-foreground' : 'text-muted hover:text-foreground'}`}
-            >
-              Monthly
-            </button>
-            <button 
-              onClick={() => setIsAnnual(true)}
-              className={`px-6 py-2 rounded-lg text-sm font-medium transition-all flex items-center gap-2 ${isAnnual ? 'bg-background shadow-sm text-foreground' : 'text-muted hover:text-foreground'}`}
-            >
-              Yearly <span className="text-[10px] font-bold bg-green-500 text-white px-1.5 py-0.5 rounded-md">SAVE 16%</span>
-            </button>
+          {/* Billing Cycle Switcher */}
+          <div className="pt-4 flex justify-center">
+            <div className="inline-flex items-center p-1 rounded-xl bg-surface border border-border text-xs">
+              <button
+                type="button"
+                onClick={() => setBillingCycle('weekly')}
+                className={`px-3 py-1.5 rounded-lg font-semibold transition-all ${
+                  billingCycle === 'weekly' ? 'bg-background text-foreground shadow-2xs' : 'text-muted hover:text-foreground'
+                }`}
+              >
+                Weekly Pass
+              </button>
+              <button
+                type="button"
+                onClick={() => setBillingCycle('monthly')}
+                className={`px-3 py-1.5 rounded-lg font-semibold transition-all flex items-center gap-1.5 ${
+                  billingCycle === 'monthly' ? 'bg-background text-foreground shadow-2xs' : 'text-muted hover:text-foreground'
+                }`}
+              >
+                <span>Monthly Pass</span>
+                <span className="text-[10px] text-muted font-normal bg-foreground/5 px-1.5 py-0.5 rounded">Save 25%</span>
+              </button>
+            </div>
+          </div>
+        </motion.div>
+
+        {/* 2 Options in Horizontal Layout */}
+        <div className="grid sm:grid-cols-2 gap-4 text-left max-w-2xl mx-auto mb-8">
+          {/* Pro */}
+          <div
+            onClick={() => setSelectedPlan('pro')}
+            className={`p-6 rounded-2xl border transition-all cursor-pointer flex flex-col justify-between ${
+              selectedPlan === 'pro'
+                ? 'border-foreground bg-foreground/[0.04]'
+                : 'border-border/80 hover:border-border bg-surface/50'
+            }`}
+          >
+            <div>
+              <div className="flex justify-between items-center mb-2">
+                <span className="font-semibold text-base">Pro</span>
+                <div className={`w-4 h-4 rounded-full border flex items-center justify-center ${
+                  selectedPlan === 'pro' ? 'border-foreground bg-foreground text-background' : 'border-muted'
+                }`}>
+                  {selectedPlan === 'pro' && <Check className="w-2.5 h-2.5 stroke-[3]" />}
+                </div>
+              </div>
+              <div className="text-2xl font-bold">
+                {plans.pro.price} <span className="text-xs text-muted font-normal">{plans.pro.period}</span>
+              </div>
+              <div className="text-xs text-muted mt-1">{plans.pro.subtext}</div>
+
+              <div className="space-y-2 text-xs text-muted mt-5 pt-4 border-t border-border/40">
+                {plans.pro.features.map((feat, idx) => (
+                  <div key={idx} className="flex items-center gap-2">
+                    <Check className="w-3.5 h-3.5 text-foreground shrink-0" />
+                    <span>{feat}</span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          </div>
+
+          {/* Pro Plus */}
+          <div
+            onClick={() => setSelectedPlan('pro_plus')}
+            className={`p-6 rounded-2xl border transition-all cursor-pointer flex flex-col justify-between ${
+              selectedPlan === 'pro_plus'
+                ? 'border-foreground bg-foreground/[0.04]'
+                : 'border-border/80 hover:border-border bg-surface/50'
+            }`}
+          >
+            <div>
+              <div className="flex justify-between items-center mb-2">
+                <div className="flex items-center gap-1.5">
+                  <span className="font-semibold text-base">Pro Plus</span>
+                  <span className="text-[10px] font-semibold bg-foreground/10 text-foreground px-1.5 py-0.5 rounded">
+                    VIP
+                  </span>
+                </div>
+                <div className={`w-4 h-4 rounded-full border flex items-center justify-center ${
+                  selectedPlan === 'pro_plus' ? 'border-foreground bg-foreground text-background' : 'border-muted'
+                }`}>
+                  {selectedPlan === 'pro_plus' && <Check className="w-2.5 h-2.5 stroke-[3]" />}
+                </div>
+              </div>
+              <div className="text-2xl font-bold">
+                {plans.pro_plus.price} <span className="text-xs text-muted font-normal">{plans.pro_plus.period}</span>
+              </div>
+              <div className="text-xs text-muted mt-1">{plans.pro_plus.subtext}</div>
+
+              <div className="space-y-2 text-xs text-muted mt-5 pt-4 border-t border-border/40">
+                {plans.pro_plus.features.map((feat, idx) => (
+                  <div key={idx} className="flex items-center gap-2">
+                    <Check className="w-3.5 h-3.5 text-foreground shrink-0" />
+                    <span>{feat}</span>
+                  </div>
+                ))}
+              </div>
+            </div>
           </div>
         </div>
 
-        <div className="grid md:grid-cols-3 gap-8 max-w-6xl mx-auto text-left">
-          {/* FREE TIER */}
-          <motion.div 
-            initial={{ opacity: 0, y: 20 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ delay: 0.2 }}
-            className="bg-surface/50 border border-border p-8 rounded-3xl shadow-sm relative overflow-hidden"
+        {/* Upgrade Button */}
+        <div className="max-w-2xl mx-auto mb-16">
+          <button
+            onClick={handleUpgrade}
+            disabled={isLoading}
+            className="w-full py-3.5 px-6 rounded-xl bg-foreground text-background font-semibold text-sm hover:opacity-90 active:scale-[0.99] transition-all cursor-pointer shadow-sm"
           >
-            <h3 className="text-xl font-bold mb-2">Free</h3>
-            <p className="text-muted text-sm mb-6 h-10">Perfect for getting started and earning your first $100.</p>
-            <div className="mb-8">
-              <span className="text-4xl font-bold">{currency}0</span>
-              <span className="text-muted"> / month</span>
-            </div>
-            <button className="w-full py-3 rounded-xl border border-border font-medium hover:bg-background transition-all mb-8">
-              Current Plan
-            </button>
-            <div className="space-y-4 text-sm font-medium text-foreground">
-              <div className="flex items-center gap-3"><Check className="w-4 h-4 text-green-500" /> 20% Platform Fee</div>
-              <div className="flex items-center gap-3"><Check className="w-4 h-4 text-green-500" /> 100 Call Minutes / mo</div>
-              <div className="flex items-center gap-3"><Check className="w-4 h-4 text-green-500" /> 1 Active Digital Product</div>
-              <div className="flex items-center gap-3"><Check className="w-4 h-4 text-green-500" /> 2 Saved Studio Highlights</div>
-              <div className="flex items-center gap-3 text-muted"><X className="w-4 h-4" /> Supertime Watermark</div>
-            </div>
-          </motion.div>
+            {isLoading
+              ? 'Processing...'
+              : `Upgrade to ${plans[selectedPlan].name} · ${plans[selectedPlan].price}${plans[selectedPlan].period}`}
+          </button>
+        </div>
 
-          {/* PRO TIER */}
-          <motion.div 
-            initial={{ opacity: 0, y: 20 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ delay: 0.3 }}
-            className="bg-background border-2 border-rose-500 p-8 rounded-3xl shadow-xl relative overflow-hidden transform md:-translate-y-4"
-          >
-            <div className="absolute top-0 inset-x-0 h-1 bg-gradient-to-r from-rose-500 to-indigo-500" />
-            <div className="absolute top-4 right-4 text-[10px] font-bold bg-rose-500/10 text-rose-500 px-2 py-1 rounded-md border border-rose-500/20 flex items-center gap-1">
-              <Sparkles className="w-3 h-3" /> POPULAR
-            </div>
-            
-            <h3 className="text-xl font-bold mb-2 text-rose-500">Pro</h3>
-            <p className="text-muted text-sm mb-6 h-10">For evolving creators pushing high volume.</p>
-            <div className="mb-8 flex items-end gap-1">
-              <span className="text-4xl font-bold">{currency}{displayPrice}</span>
-              <span className="text-muted pb-1"> / {isAnnual ? 'year' : 'month'}</span>
-            </div>
-            <button className="w-full py-3 rounded-xl bg-foreground text-background font-bold hover:scale-105 transition-transform mb-8 shadow-md">
-              Upgrade to Pro
-            </button>
-            <div className="space-y-4 text-sm font-medium text-foreground">
-              <div className="flex items-center gap-3"><Check className="w-4 h-4 text-rose-500" /> 15% Platform Fee (Keep more!)</div>
-              <div className="flex items-center gap-3"><Check className="w-4 h-4 text-rose-500" /> 1,000 Call Minutes / mo</div>
-              <div className="flex items-center gap-3"><Check className="w-4 h-4 text-rose-500" /> 10 Active Digital Products</div>
-              <div className="flex items-center gap-3"><Check className="w-4 h-4 text-rose-500" /> 20 Saved Studio Highlights</div>
-              <div className="flex items-center gap-3"><Check className="w-4 h-4 text-rose-500" /> Custom Branding (No Watermark)</div>
-            </div>
-          </motion.div>
-
-          {/* ENTERPRISE TIER */}
-          <motion.div 
-            initial={{ opacity: 0, y: 20 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ delay: 0.4 }}
-            className="bg-[#0A0A0A] border border-white/10 p-8 rounded-3xl shadow-xl relative overflow-hidden text-white"
-          >
-            <h3 className="text-xl font-bold mb-2">Enterprise</h3>
-            <p className="text-white/60 text-sm mb-6 h-10">White-glove service for massive creators.</p>
-            <div className="mb-8">
-              <span className="text-4xl font-bold">Custom</span>
-            </div>
-            <button className="w-full py-3 rounded-xl bg-white text-black font-bold hover:bg-white/90 transition-all mb-8 flex items-center justify-center gap-2">
-              Contact Us <ArrowRight className="w-4 h-4" />
-            </button>
-            <div className="space-y-4 text-sm font-medium text-white/90">
-              <div className="flex items-center gap-3"><Shield className="w-4 h-4 text-blue-400" /> Custom Platform Fee</div>
-              <div className="flex items-center gap-3"><Shield className="w-4 h-4 text-blue-400" /> Unlimited Call Minutes</div>
-              <div className="flex items-center gap-3"><Shield className="w-4 h-4 text-blue-400" /> Unlimited Digital Products</div>
-              <div className="flex items-center gap-3"><Shield className="w-4 h-4 text-blue-400" /> Unlimited Studio Highlights</div>
-              <div className="flex items-center gap-3"><Shield className="w-4 h-4 text-blue-400" /> Priority Slack Support</div>
-            </div>
-          </motion.div>
+        {/* Full Plan Comparison Table */}
+        <div className="max-w-2xl mx-auto text-left pt-6 border-t border-border/50">
+          <h2 className="text-lg font-bold text-foreground mb-4">
+            Plan Comparison
+          </h2>
+          <div className="overflow-x-auto rounded-xl border border-border">
+            <table className="w-full text-xs text-left">
+              <thead>
+                <tr className="border-b border-border bg-surface/70 text-foreground font-semibold">
+                  <th className="p-3">Feature</th>
+                  <th className="p-3 text-center">Free</th>
+                  <th className="p-3 text-center">Pro</th>
+                  <th className="p-3 text-center">Pro Plus</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-border/50 text-muted">
+                <tr>
+                  <td className="p-3 font-medium text-foreground">Platform Fee (Take Rate)</td>
+                  <td className="p-3 text-center">20% (Keep 80%)</td>
+                  <td className="p-3 text-center">15% (Keep 85%)</td>
+                  <td className="p-3 text-center text-foreground font-semibold">10% (Keep 90%)</td>
+                </tr>
+                <tr>
+                  <td className="p-3 font-medium text-foreground">Weekly Pass</td>
+                  <td className="p-3 text-center">₹0</td>
+                  <td className="p-3 text-center">₹199 / wk</td>
+                  <td className="p-3 text-center">₹349 / wk</td>
+                </tr>
+                <tr>
+                  <td className="p-3 font-medium text-foreground">Monthly Pass</td>
+                  <td className="p-3 text-center">₹0</td>
+                  <td className="p-3 text-center">₹499 / mo</td>
+                  <td className="p-3 text-center">₹899 / mo</td>
+                </tr>
+                <tr>
+                  <td className="p-3 font-medium text-foreground">Supertalks Queue Priority</td>
+                  <td className="p-3 text-center">Standard Queue</td>
+                  <td className="p-3 text-center">Priority Queue</td>
+                  <td className="p-3 text-center text-foreground font-semibold">Instant (Line Jumper)</td>
+                </tr>
+                <tr>
+                  <td className="p-3 font-medium text-foreground">Direct DMs</td>
+                  <td className="p-3 text-center">Past callers only</td>
+                  <td className="p-3 text-center">Direct with any user</td>
+                  <td className="p-3 text-center text-foreground font-semibold">Direct + Voice + Priority Inbox</td>
+                </tr>
+                <tr>
+                  <td className="p-3 font-medium text-foreground">Call Allowance</td>
+                  <td className="p-3 text-center">60 mins / mo</td>
+                  <td className="p-3 text-center">500 mins / mo</td>
+                  <td className="p-3 text-center text-foreground font-semibold">1,500 mins / mo</td>
+                </tr>
+                <tr>
+                  <td className="p-3 font-medium text-foreground">Digital Store Products</td>
+                  <td className="p-3 text-center">1 product</td>
+                  <td className="p-3 text-center">5 products</td>
+                  <td className="p-3 text-center text-foreground font-semibold">Unlimited</td>
+                </tr>
+                <tr>
+                  <td className="p-3 font-medium text-foreground">Studio Highlights</td>
+                  <td className="p-3 text-center">1 highlight</td>
+                  <td className="p-3 text-center">5 highlights</td>
+                  <td className="p-3 text-center text-foreground font-semibold">Unlimited</td>
+                </tr>
+                <tr>
+                  <td className="p-3 font-medium text-foreground">Video Recording Exports</td>
+                  <td className="p-3 text-center">Watermarked (720p)</td>
+                  <td className="p-3 text-center">Watermarked (1080p)</td>
+                  <td className="p-3 text-center text-foreground font-semibold">No Watermark (Studio 1080p60)</td>
+                </tr>
+                <tr>
+                  <td className="p-3 font-medium text-foreground">Identity & Status</td>
+                  <td className="p-3 text-center">Standard</td>
+                  <td className="p-3 text-center">Pro Badge</td>
+                  <td className="p-3 text-center text-foreground font-semibold">Verified VIP Ring & Badge</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
         </div>
       </main>
     </div>

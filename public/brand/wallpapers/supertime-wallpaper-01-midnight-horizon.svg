@@ -1,0 +1,254 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg width="3840" height="2400" viewBox="0 0 3840 2400" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;display=swap');
+    text { font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif; }
+  </style>
+
+  <rect width="3840" height="2400" fill="#060606" />
+
+  <defs>
+    <radialGradient id="wpCenterAura" cx="50%" cy="45%" r="50%">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.065" />
+      <stop offset="50%" stop-color="#FFFFFF" stop-opacity="0.015" />
+      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0" />
+    </radialGradient>
+    <radialGradient id="wpOrbGlow" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.3" />
+      <stop offset="45%" stop-color="#FFFFFF" stop-opacity="0.07" />
+      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0" />
+    </radialGradient>
+    <radialGradient id="wpSmileyGlow" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.18" />
+      <stop offset="50%" stop-color="#FFFFFF" stop-opacity="0.05" />
+      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0" />
+    </radialGradient>
+    <linearGradient id="wpSmileGlow" x1="1920" y1="1200" x2="1920" y2="2400" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.12" />
+      <stop offset="60%" stop-color="#FFFFFF" stop-opacity="0.02" />
+      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0" />
+    </linearGradient>
+    <linearGradient id="wpStrokeGrad" x1="300" y1="1650" x2="3540" y2="1650" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0" />
+      <stop offset="25%" stop-color="#FFFFFF" stop-opacity="0.3" />
+      <stop offset="50%" stop-color="#FFFFFF" stop-opacity="0.65" />
+      <stop offset="75%" stop-color="#FFFFFF" stop-opacity="0.3" />
+      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0" />
+    </linearGradient>
+    <linearGradient id="wpRippleGrad" x1="200" y1="1700" x2="3640" y2="1700" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0" />
+      <stop offset="50%" stop-color="#FFFFFF" stop-opacity="0.15" />
+      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0" />
+    </linearGradient>
+  </defs>
+
+  
+  <defs>
+    <pattern id="wpDotGrid" x="0" y="0" width="64" height="64" patternUnits="userSpaceOnUse">
+      <circle cx="32" cy="32" r="1.2" fill="#FFFFFF" fill-opacity="0.04" />
+    </pattern>
+    <radialGradient id="wpGridMask" cx="50%" cy="50%" r="58%">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="1" />
+      <stop offset="65%" stop-color="#FFFFFF" stop-opacity="0.3" />
+      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0" />
+    </radialGradient>
+    <mask id="wpFadeMask">
+      <rect width="3840" height="2400" fill="url(#wpGridMask)" />
+    </mask>
+  </defs>
+  <rect width="3840" height="2400" fill="url(#wpDotGrid)" mask="url(#wpFadeMask)" />
+
+
+  <!-- Center Atmospheric Deep Glow -->
+  <rect width="3840" height="2400" fill="url(#wpCenterAura)" />
+
+  <!-- Left Celestial Quadrant: The Focused Orb -->
+  <g transform="translate(520, 680)">
+    <circle cx="200" cy="200" r="380" stroke="#FFFFFF" stroke-opacity="0.025" stroke-width="1.5" />
+    <circle cx="200" cy="200" r="260" stroke="#FFFFFF" stroke-opacity="0.04" stroke-width="1.5" stroke-dasharray="4 12" />
+    <circle cx="200" cy="200" r="140" stroke="#FFFFFF" stroke-opacity="0.07" stroke-width="1.5" />
+    <circle cx="200" cy="200" r="75" fill="url(#wpOrbGlow)" />
+    <circle cx="200" cy="200" r="13" fill="#FFFFFF" fill-opacity="0.85" />
+    <circle cx="340" cy="200" r="3" fill="#FFFFFF" fill-opacity="0.4" />
+  </g>
+
+  <!-- Right Celestial Quadrant: The Winking X Starburst -->
+  <g transform="translate(2950, 600)">
+    <path d="M -180 280 A 340 340 0 0 1 280 -180" stroke="#FFFFFF" stroke-opacity="0.035" stroke-width="1.5" stroke-dasharray="6 14" />
+    <g transform="translate(90, 110)">
+      <circle cx="0" cy="0" r="105" fill="url(#wpOrbGlow)" />
+      <path d="M -48 -30 L 48 30 M -30 48 L 30 -48" stroke="#FFFFFF" stroke-width="5" stroke-linecap="round" stroke-opacity="0.85" />
+      <path d="M -26 -16 L 26 16 M -16 26 L 16 -26" stroke="#FFFFFF" stroke-width="10" stroke-linecap="round" stroke-opacity="0.9" />
+      <circle cx="0" cy="0" r="5" fill="#FFFFFF" />
+    </g>
+    <!-- Secondary micro winks -->
+    <g transform="translate(-120, 360)" opacity="0.45">
+      <path d="M -16 -10 L 16 10 M -10 16 L 10 -16" stroke="#FFFFFF" stroke-width="3" stroke-linecap="round" />
+    </g>
+    <g transform="translate(240, -60)" opacity="0.35">
+      <circle cx="0" cy="0" r="4.5" fill="#FFFFFF" />
+    </g>
+  </g>
+
+  <!-- Subtle Ambient Human Presence Glyphs (Floating in 4K Space) -->
+  
+    <g transform="translate(950, 340) rotate(10) scale(1.5)" opacity="0.07">
+      
+      <ellipse cx="32" cy="35" rx="6.5" ry="9" stroke="#FFFFFF" stroke-width="2.5" fill="none" />
+      <path d="M 65 28 L 69 26 L 69 44 M 65 44 L 73 44" stroke="#FFFFFF" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" fill="none" />
+      <line x1="28" y1="64" x2="72" y2="64" stroke="#FFFFFF" stroke-width="2.5" stroke-linecap="round" />
+    </g>
+  
+  
+    <g transform="translate(1880, 260) rotate(-5) scale(1.7)" opacity="0.08">
+      <circle cx="50" cy="50" r="50" fill="url(#wpSmileyGlow)" />
+      
+      <g transform="translate(32, 35) scale(0.7)">
+        <path d="M -9 -6 L 9 6 M -6 9 L 6 -9" stroke="#FFFFFF" stroke-width="3" stroke-linecap="round" />
+        <path d="M -5 -3 L 5 3 M -3 5 L 3 -5" stroke="#FFFFFF" stroke-width="4.5" stroke-linecap="round" />
+      </g>
+      
+      <g transform="translate(68, 35) scale(0.7)">
+        <path d="M -9 -6 L 9 6 M -6 9 L 6 -9" stroke="#FFFFFF" stroke-width="3" stroke-linecap="round" />
+        <path d="M -5 -3 L 5 3 M -3 5 L 3 -5" stroke="#FFFFFF" stroke-width="4.5" stroke-linecap="round" />
+      </g>
+      <path d="M 24 64 Q 36 57 48 64 T 76 64" stroke="#FFFFFF" stroke-width="2.6" stroke-linecap="round" fill="none" />
+    </g>
+  
+  
+    <g transform="translate(2550, 320) rotate(8) scale(1.4)" opacity="0.06">
+      
+      <path d="M 29 28 L 33 26 L 33 44 M 29 44 L 37 44" stroke="#FFFFFF" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" fill="none" />
+      <path d="M 65 28 L 69 26 L 69 44 M 65 44 L 73 44" stroke="#FFFFFF" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" fill="none" />
+      <path d="M 22 55 C 32 78, 68 78, 78 55" stroke="#FFFFFF" stroke-width="2.8" stroke-linecap="round" fill="none" />
+    </g>
+  
+  
+    <g transform="translate(3150, 480) rotate(14) scale(2.1)" opacity="0.12">
+      <circle cx="50" cy="50" r="50" fill="url(#wpSmileyGlow)" />
+      <ellipse cx="32" cy="35" rx="6.5" ry="9" stroke="#FFFFFF" stroke-width="2.5" fill="none" />
+      
+      <g transform="translate(68, 35) scale(0.7)">
+        <path d="M -9 -6 L 9 6 M -6 9 L 6 -9" stroke="#FFFFFF" stroke-width="3" stroke-linecap="round" />
+        <path d="M -5 -3 L 5 3 M -3 5 L 3 -5" stroke="#FFFFFF" stroke-width="4.5" stroke-linecap="round" />
+      </g>
+      <path d="M 26 67 C 42 67, 62 65, 76 56" stroke="#FFFFFF" stroke-width="2.8" stroke-linecap="round" fill="none" />
+    </g>
+  
+  
+    <g transform="translate(3450, 880) rotate(-12) scale(1.6)" opacity="0.07">
+      
+      <circle cx="32" cy="35" r="7.5" fill="#FFFFFF" />
+      <circle cx="68" cy="35" r="7.5" fill="#FFFFFF" />
+      <path d="M 24 72 C 34 54, 66 54, 76 72" stroke="#FFFFFF" stroke-width="2.6" stroke-linecap="round" fill="none" />
+    </g>
+  
+  
+    <g transform="translate(300, 1050) rotate(15) scale(1.7)" opacity="0.06">
+      
+      <line x1="24" y1="35" x2="40" y2="35" stroke="#FFFFFF" stroke-width="2.8" stroke-linecap="round" />
+      <line x1="60" y1="35" x2="76" y2="35" stroke="#FFFFFF" stroke-width="2.8" stroke-linecap="round" />
+      <path d="M 22 55 C 32 78, 68 78, 78 55" stroke="#FFFFFF" stroke-width="2.8" stroke-linecap="round" fill="none" />
+    </g>
+  
+  
+    <g transform="translate(650, 1350) rotate(-8) scale(1.8)" opacity="0.08">
+      
+      <ellipse cx="32" cy="35" rx="6.5" ry="9" stroke="#FFFFFF" stroke-width="2.5" fill="none" />
+      <ellipse cx="68" cy="35" rx="6.5" ry="9" stroke="#FFFFFF" stroke-width="2.5" fill="none" />
+      <line x1="28" y1="64" x2="72" y2="64" stroke="#FFFFFF" stroke-width="2.5" stroke-linecap="round" />
+    </g>
+  
+  
+    <g transform="translate(3200, 1380) rotate(-6) scale(2)" opacity="0.1">
+      
+      <circle cx="32" cy="35" r="7.5" fill="#FFFFFF" />
+      
+      <g transform="translate(68, 35) scale(0.7)">
+        <path d="M -9 -6 L 9 6 M -6 9 L 6 -9" stroke="#FFFFFF" stroke-width="3" stroke-linecap="round" />
+        <path d="M -5 -3 L 5 3 M -3 5 L 3 -5" stroke="#FFFFFF" stroke-width="4.5" stroke-linecap="round" />
+      </g>
+      <path d="M 22 55 C 32 78, 68 78, 78 55" stroke="#FFFFFF" stroke-width="2.8" stroke-linecap="round" fill="none" />
+    </g>
+  
+  
+    <g transform="translate(3550, 1650) rotate(12) scale(1.5)" opacity="0.06">
+      
+      <ellipse cx="32" cy="35" rx="6.5" ry="9" stroke="#FFFFFF" stroke-width="2.5" fill="none" />
+      <path d="M 65 28 L 69 26 L 69 44 M 65 44 L 73 44" stroke="#FFFFFF" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" fill="none" />
+      <path d="M 22 55 C 32 78, 68 78, 78 55" stroke="#FFFFFF" stroke-width="2.8" stroke-linecap="round" fill="none" />
+    </g>
+  
+  
+    <g transform="translate(1050, 1950) rotate(6) scale(1.6)" opacity="0.05">
+      
+      <path d="M 29 28 L 33 26 L 33 44 M 29 44 L 37 44" stroke="#FFFFFF" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" fill="none" />
+      <ellipse cx="68" cy="35" rx="6.5" ry="9" stroke="#FFFFFF" stroke-width="2.5" fill="none" />
+      <line x1="28" y1="64" x2="72" y2="64" stroke="#FFFFFF" stroke-width="2.5" stroke-linecap="round" />
+    </g>
+  
+  
+    <g transform="translate(2150, 2050) rotate(4) scale(2.1)" opacity="0.11">
+      <circle cx="50" cy="50" r="50" fill="url(#wpSmileyGlow)" />
+      <ellipse cx="32" cy="35" rx="6.5" ry="9" stroke="#FFFFFF" stroke-width="2.5" fill="none" />
+      
+      <g transform="translate(68, 35) scale(0.7)">
+        <path d="M -9 -6 L 9 6 M -6 9 L 6 -9" stroke="#FFFFFF" stroke-width="3" stroke-linecap="round" />
+        <path d="M -5 -3 L 5 3 M -3 5 L 3 -5" stroke="#FFFFFF" stroke-width="4.5" stroke-linecap="round" />
+      </g>
+      <path d="M 22 55 C 32 78, 68 78, 78 55" stroke="#FFFFFF" stroke-width="2.8" stroke-linecap="round" fill="none" />
+    </g>
+  
+  
+    <g transform="translate(2900, 1980) rotate(-10) scale(1.9)" opacity="0.09">
+      
+      
+      <g transform="translate(32, 35) scale(0.7)">
+        <path d="M -9 -6 L 9 6 M -6 9 L 6 -9" stroke="#FFFFFF" stroke-width="3" stroke-linecap="round" />
+        <path d="M -5 -3 L 5 3 M -3 5 L 3 -5" stroke="#FFFFFF" stroke-width="4.5" stroke-linecap="round" />
+      </g>
+      
+      <g transform="translate(68, 35) scale(0.7)">
+        <path d="M -9 -6 L 9 6 M -6 9 L 6 -9" stroke="#FFFFFF" stroke-width="3" stroke-linecap="round" />
+        <path d="M -5 -3 L 5 3 M -3 5 L 3 -5" stroke="#FFFFFF" stroke-width="4.5" stroke-linecap="round" />
+      </g>
+      <path d="M 24 72 C 34 54, 66 54, 76 72" stroke="#FFFFFF" stroke-width="2.6" stroke-linecap="round" fill="none" />
+    </g>
+  
+
+  <!-- Lower Sweeping Smile Horizon -->
+  <path d="M 250 1550 C 1150 2280, 2690 2280, 3590 1550 C 3590 1550, 2850 2360, 1920 2360 C 990 2360, 250 1550, 250 1550 Z" fill="url(#wpSmileGlow)" />
+  
+  <!-- Outer Resonance Ripple 3 -->
+  <path d="M 80 1380 C 1080 2500, 2760 2500, 3760 1380" stroke="url(#wpRippleGrad)" stroke-width="2" stroke-dasharray="8 16" opacity="0.35" />
+
+  <!-- Mid Resonance Ripple 2 -->
+  <path d="M 170 1470 C 1120 2400, 2720 2400, 3670 1470" stroke="url(#wpRippleGrad)" stroke-width="2.5" opacity="0.55" />
+
+  <!-- Inner Resonance Ripple 1 -->
+  <path d="M 240 1550 C 1150 2320, 2690 2320, 3600 1550" stroke="url(#wpRippleGrad)" stroke-width="3" opacity="0.75" />
+
+  <!-- Primary Authentic Smile Horizon Curve -->
+  <path d="M 320 1600 C 1180 2260, 2660 2260, 3520 1600" stroke="url(#wpStrokeGrad)" stroke-width="5.5" stroke-linecap="round" />
+
+  <!-- Discreet Brand Hallmark in Lower Center -->
+  <g transform="translate(1920, 1820)">
+    <!-- Small floating Supertime Mark -->
+    <g transform="translate(-18, 0) scale(0.042)">
+      <circle cx="811.5" cy="781.5" r="74" fill="#FFFFFF" />
+      <g transform="translate(1215, 778) scale(1.45) translate(-1215, -778)">
+        <path d="M1248 737.4C1247.87 739.267 1247.07 741.667 1245.6 744.6C1238.27 757.667 1229.27 771.867 1218.6 787.2C1226.47 806.267 1230.4 817.533 1230.4 821C1230.4 822.467 1230 823.8 1229.2 825C1228.4 826.067 1227.33 826.6 1226 826.6C1224.8 826.6 1223.73 826.133 1222.8 825.2C1217.87 820.4 1212.6 813.267 1207 803.8C1206.73 804.2 1206 805.2 1204.8 806.8C1203.6 808.4 1202.87 809.467 1202.6 810C1202.33 810.533 1201.87 811.467 1201.2 812.8C1200.27 814.4 1199.6 816.933 1199.2 820.4C1198.93 823.733 1198.07 825.4 1196.6 825.4C1195.13 825.4 1192.47 823.533 1188.6 819.8C1184.87 815.933 1183 812 1183 808C1183 802 1187.2 793.067 1195.6 781.2C1187.2 760.667 1183 749.6 1183 748C1183 746.267 1183.6 744.2 1184.8 741.8C1186 739.4 1187.33 738.2 1188.8 738.2C1190.27 738.2 1193.4 741.867 1198.2 749.2C1203 756.533 1206.33 762.067 1208.2 765.8C1211.93 761.8 1218.73 755.133 1228.6 745.8C1238.6 736.333 1244.4 731.6 1246 731.6C1247.33 731.6 1248 733 1248 735.8V737.4Z" fill="#FFFFFF" stroke="#FFFFFF" stroke-width="14" stroke-linejoin="round" stroke-linecap="round"/>
+      </g>
+      <path d="M582.739 976.387C592.485 1085.11 642.68 1185.92 723.032 1258.13C803.384 1330.34 907.803 1368.49 1014.87 1364.75C1121.95 1361.01 1223.55 1315.66 1298.87 1238.01C1374.18 1160.36 1417.48 1056.29 1419.89 947.138L1388.69 946.421C1386.45 1047.45 1346.37 1143.78 1276.66 1215.65C1206.96 1287.52 1112.91 1329.49 1013.8 1332.96C914.7 1336.42 818.051 1301.11 743.678 1234.27C669.305 1167.43 622.845 1074.13 613.825 973.494L582.739 976.387Z" fill="#FFFFFF" stroke="#FFFFFF" stroke-width="10" stroke-linejoin="round"/>
+    </g>
+
+    <!-- supertime. wordmark -->
+    <text x="0" y="60" text-anchor="middle" fill="#FFFFFF" font-size="28" font-weight="700" letter-spacing="-0.02em" opacity="0.85">supertime.</text>
+
+    <!-- Tagline -->
+    <text x="0" y="94" text-anchor="middle" fill="#FFFFFF" font-size="14" font-weight="400" letter-spacing="0.08em" text-transform="uppercase" opacity="0.4">monetize your existence, and make art.</text>
+  </g>
+
+  <!-- Grounding baseline -->
+  <line x1="0" y1="2399" x2="3840" y2="2399" stroke="#FFFFFF" stroke-opacity="0.08" stroke-width="1" />
+</svg>

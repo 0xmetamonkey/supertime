@@ -2,16 +2,22 @@
   "name": "supertime",
   "version": "0.1.0",
   "private": true,
+  "license": "MIT",
   "scripts": {
-    "dev": "next dev",
+    "dev": "next dev -H 0.0.0.0",
     "build": "next build",
     "start": "next start",
-    "lint": "eslint"
+    "lint": "eslint",
+    "roulette:server": "node server/roulette-server.js",
+    "signaling": "node server/roulette-server.js",
+    "treasury:update": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/treasury-monitor.mts",
+    "mobile:start": "npm run --prefix mobile start",
+    "mobile:ios": "npm run --prefix mobile ios",
+    "mobile:android": "npm run --prefix mobile android"
   },
   "dependencies": {
     "@clerk/nextjs": "^6.38.1",
     "@google/generative-ai": "^0.24.1",
-    "@sentry/nextjs": "^10.56.0",
     "@upstash/ratelimit": "^2.0.8",
     "@vercel/blob": "^2.0.1",
     "@vercel/kv": "^3.0.0",
@@ -29,7 +35,10 @@
     "react": "19.2.3",
     "react-dom": "19.2.3",
     "react-easy-crop": "^5.5.6",
-    "uuid": "^11.0.0"
+    "socket.io": "^4.8.4",
+    "socket.io-client": "^4.8.4",
+    "uuid": "^11.0.0",
+    "viem": "^2.58.2"
   },
   "devDependencies": {
     "@playwright/test": "^1.58.2",
