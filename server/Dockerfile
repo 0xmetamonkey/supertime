@@ -2,13 +2,10 @@ FROM node:20-alpine
 
 WORKDIR /app
 
-# Copy package manifests
-COPY package*.json ./
+# Install signaling & optional Redis adapter dependencies cleanly without Next.js root deps
+RUN npm init -y && npm install --omit=dev --ignore-scripts socket.io @socket.io/redis-adapter redis
 
-# Install production dependencies only
-RUN npm install --omit=dev --ignore-scripts socket.io
-
-# Copy server code
+# Copy signaling server code
 COPY server/ ./server/
 
 ENV PORT=3001

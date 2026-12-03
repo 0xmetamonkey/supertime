@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { auth, currentUser } from '@clerk/nextjs/server';
-import { processSplitPayment, getDetailedWallet } from '@/app/lib/economics';
+import { processSplitPayment, deductPlatformCredits } from '@/app/lib/economics';
+import { extendRatelimit, checkRateLimit } from '@/app/lib/ratelimit';
 import { kv } from '@vercel/kv';
 
 export async function POST(req: NextRequest) {
@@ -14,14 +15,19 @@ export async function POST(req: NextRequest) {
     }
 
     if (!callerEmail) {
-      callerEmail = 'guest@supertime.app';
+      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    }
+
+    const normalizedCaller = callerEmail.toLowerCase();
+    const allowed = await checkRateLimit(extendRatelimit, normalizedCaller);
+    if (!allowed) {
+      return NextResponse.json({ error: 'Too many extension requests. Please slow down.' }, { status: 429 });
     }
 
     const body = await req.json();
     const { creatorEmail, creatorUsername, amount } = body;
 
     const creditAmount = Math.max(1, Math.round(Number(amount) || 10));
-    const normalizedCaller = callerEmail.toLowerCase();
 
     let targetEmail = creatorEmail;
     if (!targetEmail && creatorUsername && process.env.KV_URL) {
@@ -46,43 +52,24 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({
         success: true,
         amountDeducted: creditAmount,
-        speakerShare: Math.floor(creditAmount * 0.8),
-        platformShare: Math.floor(creditAmount * 0.2),
+        speakerShare: targetEmail ? Math.floor(creditAmount * 0.8) : 0,
+        platformShare: targetEmail ? Math.floor(creditAmount * 0.2) : creditAmount,
         newBalance: newBal,
       });
     }
 
-    // Production Vercel KV flow
-    if (targetEmail) {
-      // Creator matched: 80/20 split payment
-      const result = await processSplitPayment(normalizedCaller, targetEmail, creditAmount);
-      return NextResponse.json({
-        success: true,
-        amountDeducted: creditAmount,
-        speakerShare: result.speakerShare,
-        platformShare: result.platformShare,
-        newBalance: result.balance,
-      });
-    } else {
-      // Peer-to-peer / Platform extension: deduct from caller wallet
-      const currentFullBalance = (await kv.get<number>(`balance:${normalizedCaller}`)) ?? 0;
-      if (currentFullBalance < creditAmount) {
-        return NextResponse.json({ error: 'Insufficient tokens in wallet' }, { status: 402 });
-      }
-      const finalSenderBalance = currentFullBalance - creditAmount;
-      await kv.set(`balance:${normalizedCaller}`, finalSenderBalance);
+    // Production Vercel KV mutex-protected flow
+    const result = targetEmail
+      ? await processSplitPayment(normalizedCaller, targetEmail, creditAmount)
+      : await deductPlatformCredits(normalizedCaller, creditAmount);
 
-      const totalPlatformRevenue = (await kv.get<number>(`platform:revenue`)) ?? 0;
-      await kv.set(`platform:revenue`, totalPlatformRevenue + creditAmount);
-
-      return NextResponse.json({
-        success: true,
-        amountDeducted: creditAmount,
-        speakerShare: 0,
-        platformShare: creditAmount,
-        newBalance: finalSenderBalance,
-      });
-    }
+    return NextResponse.json({
+      success: true,
+      amountDeducted: creditAmount,
+      speakerShare: result.speakerShare,
+      platformShare: result.platformShare,
+      newBalance: result.balance,
+    });
   } catch (error: any) {
     console.error('[Supertalks Extend API Error]:', error?.message || error);
     return NextResponse.json(

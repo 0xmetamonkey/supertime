@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { currentUser } from "@clerk/nextjs/server";
 import { put } from '@vercel/blob';
 import admin from 'firebase-admin';
+import { uploadRatelimit, checkRateLimit } from '@/app/lib/ratelimit';
 
 // Allowlisted MIME types — reject anything not in this list
 const ALLOWED_EXTENSIONS: Record<string, string> = {
@@ -55,6 +56,11 @@ export async function POST(request: Request): Promise<NextResponse> {
   const email = user?.emailAddresses?.[0]?.emailAddress;
   if (!user || !email) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  }
+
+  const allowed = await checkRateLimit(uploadRatelimit, email.toLowerCase());
+  if (!allowed) {
+    return NextResponse.json({ error: 'Upload rate limit exceeded. Try again shortly.' }, { status: 429 });
   }
 
   const { searchParams } = new URL(request.url);
