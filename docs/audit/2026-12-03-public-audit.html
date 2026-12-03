@@ -1,0 +1,644 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Supertime — Leadership & Product Audit (Public Summary)</title>
+<style>
+  :root {
+    --ink: #111111;
+    --muted: #666666;
+    --line: #e6e6e6;
+    --soft: #f7f7f5;
+    --paper: #ffffff;
+    --accent: #ff4d00;
+    --ok: #166534;
+    --okbg: #f0fdf4;
+    --p1: #92400e;
+    --p1bg: #fffbeb;
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0;
+    padding: 0;
+    background: var(--paper);
+    color: var(--ink);
+    font-family: "Segoe UI", "Helvetica Neue", Arial, sans-serif;
+    font-size: 10.4pt;
+    line-height: 1.55;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+  .page { page-break-after: always; }
+  .page:last-child { page-break-after: auto; }
+  .cover {
+    min-height: 245mm;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+  }
+  .cover-top {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    border-bottom: 1px solid var(--ink);
+    padding-bottom: 10px;
+  }
+  .eyebrow {
+    font-size: 7.2pt;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    color: var(--muted);
+    font-weight: 600;
+  }
+  .wordmark { font-size: 16pt; font-weight: 800; letter-spacing: -0.045em; }
+  .cover-main { margin-top: 30mm; }
+  .cover-main h1 {
+    font-size: 40pt;
+    line-height: 0.98;
+    letter-spacing: -0.055em;
+    margin: 0 0 12px 0;
+    max-width: 150mm;
+  }
+  .deck {
+    font-size: 15pt;
+    line-height: 1.35;
+    letter-spacing: -0.02em;
+    color: #333;
+    max-width: 135mm;
+    margin: 0 0 22px 0;
+  }
+  .quote {
+    border-left: 3px solid var(--accent);
+    padding-left: 12px;
+    font-size: 11pt;
+    font-style: italic;
+    color: #333;
+    max-width: 140mm;
+  }
+  .cover-meta {
+    border-top: 1px solid var(--line);
+    padding-top: 12px;
+    margin-top: 18mm;
+  }
+  .cover-meta table { width: 100%; font-size: 8.6pt; }
+  .cover-meta td { border: none; padding: 3px 0; background: none !important; }
+  .cover-meta td:first-child {
+    color: var(--muted);
+    width: 34mm;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    font-size: 7pt;
+  }
+  .cover-foot {
+    margin-top: 14mm;
+    font-size: 8pt;
+    color: var(--muted);
+    border-top: 1px solid var(--line);
+    padding-top: 8px;
+  }
+  .section-head {
+    display: flex;
+    align-items: baseline;
+    gap: 10px;
+    border-bottom: 1px solid var(--ink);
+    padding-bottom: 6px;
+    margin-bottom: 14px;
+  }
+  .kicker {
+    font-size: 8pt;
+    letter-spacing: 0.12em;
+    color: var(--muted);
+    font-weight: 700;
+    white-space: nowrap;
+  }
+  h2 { font-size: 20pt; line-height: 1.1; letter-spacing: -0.035em; margin: 0; }
+  h3 { font-size: 11.4pt; line-height: 1.3; letter-spacing: -0.01em; margin: 0 0 4px 0; }
+  h4 {
+    font-size: 9.2pt;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    color: var(--muted);
+    margin: 14px 0 5px 0;
+  }
+  p { margin: 0 0 9px 0; }
+  ul, ol { margin: 4px 0 10px 18px; padding: 0; }
+  li { margin-bottom: 3px; }
+  .muted { color: var(--muted); }
+  .small { font-size: 8.8pt; }
+  .tiny { font-size: 7.6pt; }
+  .metrics {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 9px;
+    margin: 12px 0 16px 0;
+  }
+  .metric {
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    padding: 10px 10px 9px 10px;
+    background: #fff;
+  }
+  .metric .num {
+    font-size: 21pt;
+    font-weight: 800;
+    letter-spacing: -0.05em;
+    line-height: 1;
+    margin-bottom: 4px;
+  }
+  .metric .label {
+    font-size: 7.4pt;
+    text-transform: uppercase;
+    letter-spacing: 0.07em;
+    color: var(--muted);
+    line-height: 1.3;
+  }
+  .callout {
+    background: var(--soft);
+    border-left: 3px solid var(--ink);
+    padding: 10px 13px;
+    margin: 12px 0;
+    break-inside: avoid;
+  }
+  .callout.accent { border-left-color: var(--accent); }
+  .callout p:last-child { margin-bottom: 0; }
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    margin: 8px 0 14px 0;
+    font-size: 9.1pt;
+  }
+  th {
+    text-align: left;
+    text-transform: uppercase;
+    letter-spacing: 0.07em;
+    font-size: 7.1pt;
+    color: #777;
+    border-bottom: 1px solid var(--ink);
+    padding: 6px 7px;
+    vertical-align: bottom;
+  }
+  td {
+    border-bottom: 1px solid var(--line);
+    padding: 7px 7px;
+    vertical-align: top;
+  }
+  tr:nth-child(even) td { background: #fafafa; }
+  td:first-child, th:first-child { padding-left: 0; }
+  td:last-child, th:last-child { padding-right: 0; }
+  .chip {
+    display: inline-block;
+    font-size: 6.8pt;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    padding: 2px 7px;
+    border-radius: 999px;
+    text-transform: uppercase;
+    white-space: nowrap;
+  }
+  .ok { color: var(--ok); background: var(--okbg); }
+  .p1 { color: var(--p1); background: var(--p1bg); }
+  .neutral { color: #444; background: #f2f2f2; }
+  .flow {
+    display: flex;
+    align-items: stretch;
+    gap: 0;
+    margin: 14px 0 16px 0;
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    overflow: hidden;
+  }
+  .flow-step {
+    flex: 1;
+    padding: 10px 9px;
+    border-right: 1px solid var(--line);
+    background: #fff;
+  }
+  .flow-step:last-child { border-right: none; }
+  .flow-step .n {
+    font-size: 7pt;
+    color: var(--muted);
+    letter-spacing: 0.1em;
+    font-weight: 700;
+    display: block;
+    margin-bottom: 3px;
+  }
+  .flow-step .t { font-size: 9.2pt; font-weight: 700; letter-spacing: -0.01em; }
+  .flow-step .d { font-size: 7.6pt; color: var(--muted); line-height: 1.35; margin-top: 2px; }
+  .two-col { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+  .ideas { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .idea {
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    padding: 11px 12px;
+    break-inside: avoid;
+  }
+  .idea .num { font-size: 8pt; font-weight: 800; color: var(--accent); letter-spacing: 0.08em; margin-bottom: 3px; }
+  .idea h3 { font-size: 10.4pt; margin-bottom: 3px; }
+  .idea p { font-size: 8.7pt; color: #333; margin: 0; }
+  .finding {
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    padding: 11px 13px;
+    margin: 9px 0;
+    break-inside: avoid;
+  }
+  .finding .head { display: flex; align-items: flex-start; gap: 8px; margin-bottom: 5px; }
+  .finding .head h3 { flex: 1; margin: 0; }
+  .checklist { list-style: none; margin: 0; padding: 0; }
+  .checklist li {
+    padding: 5px 0 5px 18px;
+    position: relative;
+    border-bottom: 1px solid var(--line);
+    font-size: 9.4pt;
+  }
+  .checklist li:last-child { border-bottom: none; }
+  .checklist li::before {
+    content: "→";
+    position: absolute;
+    left: 0;
+    color: var(--accent);
+    font-weight: 700;
+  }
+</style>
+</head>
+<body>
+
+<section class="cover page">
+  <div class="cover-top">
+    <div class="eyebrow">Public summary · Sanitised for sharing</div>
+    <div class="wordmark">supertime.</div>
+  </div>
+  <div class="cover-main">
+    <h1>Leadership &amp;<br/>Product Audit</h1>
+    <p class="deck">What I would fix, focus, and build in the next 90 days.</p>
+    <div class="quote">“The gap is operational maturity, not ambition.”</div>
+  </div>
+  <div>
+    <div class="cover-meta">
+      <table>
+        <tr><td>Prepared for</td><td>The Supertime team</td></tr>
+        <tr><td>Date</td><td>03 December 2026</td></tr>
+        <tr><td>Repository</td><td>github.com/0xmetamonkey/supertime</td></tr>
+        <tr><td>Scope</td><td>Web app, API routes, payments, realtime, mobile client, docs</td></tr>
+        <tr><td>Method</td><td>Read-only review, build/typecheck/lint, live probes</td></tr>
+      </table>
+    </div>
+    <div class="cover-foot">
+      This is a sanitised public summary. It contains no live exploit detail, credentials, or private user data. The confidential version is available to the team separately.
+    </div>
+  </div>
+</section>
+
+<section class="page">
+  <div class="section-head"><span class="kicker">01</span><h2>Executive summary</h2></div>
+
+  <p class="deck" style="font-size:12.5pt; margin-bottom:14px;">Supertime has a real thesis and a real product surface. The gap is operational maturity, not ambition.</p>
+
+  <div class="metrics">
+    <div class="metric"><div class="num">27</div><div class="label">Pages in the app</div></div>
+    <div class="metric"><div class="num">60+</div><div class="label">API routes</div></div>
+    <div class="metric"><div class="num">359</div><div class="label">Lint errors<br/>(694 total problems)</div></div>
+    <div class="metric"><div class="num">0</div><div class="label">CI pipelines<br/>on the repo</div></div>
+  </div>
+
+  <p>Right now the product behaves like several good demos living in one repo: Supertalks, creator storefronts, paid bookings, ST ID, mobile, broadcast, and AI. Each is interesting. Together they dilute the one loop that matters:</p>
+
+  <div class="callout accent">
+    <p><strong>A creator shows up → a fan finds them → the call connects → the money settles correctly → both come back.</strong></p>
+  </div>
+
+  <h4>What is genuinely strong</h4>
+  <ul>
+    <li><strong>The thesis is sharp.</strong> “Time is the fundamental human asset” is differentiated and emotionally legible.</li>
+    <li><strong>The code compiles.</strong> TypeScript passes; the production build completes and generates 83 pages.</li>
+    <li><strong>Payment verification is better than most early-stage code.</strong> Signature checks, order binding, and capture verification are in place.</li>
+    <li><strong>The documentation is unusually strong.</strong> Specs, design system, launch checklist, and protocol docs exist.</li>
+    <li><strong>You ship.</strong> 204 commits, a mobile app, real WebRTC, real payments, and a live domain.</li>
+  </ul>
+
+  <h4>What is at risk</h4>
+  <ul>
+    <li><strong>Production trust.</strong> Configuration gaps limit sign-ups and break calls on some mobile networks.</li>
+    <li><strong>Money integrity.</strong> Billing is partly client-authoritative and ledger rules differ across flows.</li>
+    <li><strong>Privacy and safety.</strong> Realtime access control needs a full review; random video needs a visible safety layer.</li>
+    <li><strong>Quality system.</strong> Lint is red, tests are mostly skipped, CI is absent, and important work is uncommitted.</li>
+  </ul>
+
+  <div class="callout">
+    <p><strong>The 90-day bet:</strong> Fix trust, make one loop undeniable, then earn the right to expand. Park protocol expansion, NFT/DAO, and mobile parity. Use Supertalks as the front door and paid bookings as the business.</p>
+  </div>
+
+  <h4>North star</h4>
+  <p><strong>Paid conversation minutes per week.</strong> Not signups. Not GMV. Not “online count.” Paid minutes prove discovery, connection quality, willingness to pay, and creator retention all at once.</p>
+</section>
+
+<section class="page">
+  <div class="section-head"><span class="kicker">02</span><h2>How I would lead</h2></div>
+
+  <p class="deck" style="font-size:12pt;">Lead as a turnaround, not a feature sprint. The first job is to make the product trustworthy enough that the thesis can be tested honestly.</p>
+
+  <h4>Operating principles</h4>
+  <table>
+    <tr><th style="width:30%">Principle</th><th>What it means in practice</th></tr>
+    <tr><td><strong>Production truth</strong></td><td>Every claim is verified in production, not in a local build. “Works on my machine” is not a status.</td></tr>
+    <tr><td><strong>One loop, one metric</strong></td><td>Protect the core loop. If a feature does not improve paid conversation minutes, it waits.</td></tr>
+    <tr><td><strong>Small, reversible ships</strong></td><td>Short-lived branches, preview deployments, feature flags, rollback plans. No big-bang releases.</td></tr>
+    <tr><td><strong>No silent failures</strong></td><td>Every payment failure has an order ID; every call failure has a reason code; every error is tracked.</td></tr>
+    <tr><td><strong>Creators first</strong></td><td>Weekly creator conversations. The roadmap is informed by the people doing the work.</td></tr>
+    <tr><td><strong>Write it down</strong></td><td>Decisions become one-page documents. The repo stays the source of truth.</td></tr>
+  </table>
+
+  <h4>Cadence</h4>
+  <table>
+    <tr><th>Ritual</th><th>When</th><th>Output</th></tr>
+    <tr><td>Async standup</td><td>Daily</td><td>Shipped, blocked, at risk. Fifteen minutes, written.</td></tr>
+    <tr><td>Numbers review</td><td>Monday</td><td>One page: north star plus guardrails. No vanity metrics.</td></tr>
+    <tr><td>Demo</td><td>Wednesday</td><td>Working software only. No slides.</td></tr>
+    <tr><td>Release + retro</td><td>Friday</td><td>Ship, measure, one process fix.</td></tr>
+    <tr><td>Creator council</td><td>Monthly</td><td>Five creators, thirty minutes, listen only.</td></tr>
+  </table>
+
+  <h4 style="page-break-before: always; margin-top: 0;">Decision rights &amp; operating contract</h4>
+  <table>
+    <tr><th style="width:26%">Role</th><th>Owns</th></tr>
+    <tr><td><strong>Founder</strong></td><td>Vision, pricing, brand, creator relationships, final call on strategy.</td></tr>
+    <tr><td><strong>Engineering lead</strong></td><td>Architecture, release, security, incident command, technical hiring.</td></tr>
+    <tr><td><strong>Design lead</strong></td><td>Design system, UX quality, accessibility, brand expression.</td></tr>
+    <tr><td><strong>Incident commander</strong></td><td>Whoever is on call. Authority overrides hierarchy during an incident.</td></tr>
+  </table>
+
+  <h4>Definition of done</h4>
+  <ul class="checklist">
+    <li>Typecheck, lint, and relevant tests pass.</li>
+    <li>Preview deployment exists and the happy path is manually verified.</li>
+    <li>The analytics event needed to judge the change is emitted.</li>
+    <li>Rollback path is known and written down.</li>
+    <li>Docs or runbook are updated in the same change.</li>
+  </ul>
+
+  <h4>What I expect from the team</h4>
+  <ul class="checklist">
+    <li><strong>Own the outcome.</strong> “Done” means it works for the user, not that the ticket moved.</li>
+    <li><strong>Raise risk early.</strong> Bad news travels fast. Surprises are the failure mode.</li>
+    <li><strong>Write it down.</strong> Decisions, assumptions, and rollback plans live in the repo.</li>
+    <li><strong>Protect the loop.</strong> Say no to work that does not improve paid conversation minutes.</li>
+    <li><strong>Ask for help before you are stuck.</strong> Escalation is a skill, not a weakness.</li>
+  </ul>
+
+  <h4>How we communicate</h4>
+  <table>
+    <tr><th style="width:24%">Channel</th><th>Use it for</th><th style="width:22%">Response</th></tr>
+    <tr><td><strong>War room</strong></td><td>P0 incidents, deploy coordination, live risks.</td><td>Immediate</td></tr>
+    <tr><td><strong>Daily thread</strong></td><td>Async standup: shipped, blocked, at risk.</td><td>By 11:00</td></tr>
+    <tr><td><strong>Weekly memo</strong></td><td>Numbers, decisions, and next week’s bet.</td><td>Monday</td></tr>
+    <tr><td><strong>Decision log</strong></td><td>One-page records of irreversible choices.</td><td>Within 24h</td></tr>
+  </table>
+
+  <div class="callout accent">
+    <p><strong>My contract with the team:</strong> I will not ask anyone to ship something I would not put in front of a paying creator. I will make the hard calls, write them down, and take responsibility when they are wrong.</p>
+  </div>
+</section>
+
+<section class="page">
+  <div class="section-head"><span class="kicker">03</span><h2>The 90-day plan</h2></div>
+
+  <p class="deck" style="font-size:12pt;">Three phases. Each one has an exit criterion. No phase starts until the previous one is true.</p>
+
+  <div class="flow">
+    <div class="flow-step"><span class="n">01</span><div class="t">Discover</div><div class="d">Creator profile, explore, clips</div></div>
+    <div class="flow-step"><span class="n">02</span><div class="t">Sample</div><div class="d">Supertalks, first minute free</div></div>
+    <div class="flow-step"><span class="n">03</span><div class="t">Book / pay</div><div class="d">Paid call, extension, subscription</div></div>
+    <div class="flow-step"><span class="n">04</span><div class="t">Deliver</div><div class="d">Call, recording, receipt</div></div>
+    <div class="flow-step"><span class="n">05</span><div class="t">Return</div><div class="d">Follow, rebook, refer</div></div>
+  </div>
+
+  <h4>Phase 1 · Days 0–14 · Stabilize</h4>
+  <p><strong>Goal:</strong> make production trustworthy before adding anything.</p>
+  <ul>
+    <li>Fix production authentication and relay configuration; rebuild and verify.</li>
+    <li>Commit the uncommitted work to a branch; tag current production.</li>
+    <li>Close the live security and financial holes.</li>
+    <li>Add error tracking, uptime monitoring, and a data backup.</li>
+    <li>Add CI: typecheck, lint ratchet, unit tests, browser smoke.</li>
+    <li>Instrument the funnel: landing → signup → queue → match → call → payment → repeat.</li>
+    <li>Freeze new feature work.</li>
+  </ul>
+  <div class="callout"><p><strong>Exit criteria:</strong> production uses live configuration, calls work on mobile networks, no known live exploit path, CI is green on master.</p></div>
+
+  <h4>Phase 2 · Days 15–45 · Make the core loop undeniable</h4>
+  <p><strong>Goal:</strong> prove people will pay for time, repeatedly.</p>
+  <ul>
+    <li>Rebuild billing as server-authoritative. The browser must never decide the amount.</li>
+    <li>Consolidate money into one ledger with clear states.</li>
+    <li>Run a concierge cohort: 20 creators, 100 paid calls.</li>
+    <li>Fix match quality and call setup; measure time-to-match.</li>
+    <li>Test two offers: “first 60 seconds free” and “office hours” scheduled blocks.</li>
+    <li>Publish one commission rate everywhere.</li>
+  </ul>
+  <div class="callout"><p><strong>Exit criteria:</strong> 100 paid calls completed, payment reconciliation clean, call setup success above 80%, at least 10 creators who want to come back.</p></div>
+
+  <h4 style="page-break-before: always; margin-top: 0;">Phase 3 · Days 46–90 · Make it repeatable</h4>
+  <p><strong>Goal:</strong> turn a working loop into a business.</p>
+  <ul>
+    <li>Creator acquisition playbook: 10 new creators per week.</li>
+    <li>Clip-to-acquire: consent-based highlights with a booking CTA.</li>
+    <li>Referral minutes: invite a friend, both get time.</li>
+    <li>Reliability target: 100 concurrent calls, 99.5% signaling success.</li>
+    <li>Decide the mobile/protocol roadmap based on data.</li>
+    <li>Start a weekly public build log.</li>
+  </ul>
+  <div class="callout"><p><strong>Exit criteria:</strong> 50 active creators, 500 paid calls per month, positive contribution margin per call, a repeatable acquisition channel.</p></div>
+
+  <h4>What we will not do for 90 days</h4>
+  <table>
+    <tr><th>Parked</th><th>Why</th></tr>
+    <tr><td>NFT minting and DAO governance</td><td>Adds financial and legal complexity before the core loop is repeatable.</td></tr>
+    <tr><td>Protocol expansion beyond ST ID</td><td>ST ID is a trust layer, not a second product.</td></tr>
+    <tr><td>Mobile parity</td><td>Fix the web core first; mobile follows the proven loop.</td></tr>
+    <tr><td>New AI features</td><td>Existing AI routes need auth and cost controls first.</td></tr>
+    <tr><td>New random-chat modes</td><td>Supertalks is the acquisition loop, not an endless feature tree.</td></tr>
+  </table>
+</section>
+
+<section class="page">
+  <div class="section-head"><span class="kicker">04</span><h2>Audit themes</h2></div>
+
+  <p class="deck" style="font-size:12pt;">This public summary describes risk categories, not exploit detail. The confidential version maps each theme to specific files and fixes.</p>
+
+  <h4>What passes</h4>
+  <div class="callout" style="border-left-color:var(--ok);">
+    <p><span class="chip ok">Pass</span> &nbsp;<strong>TypeScript.</strong> No type errors.</p>
+    <p><span class="chip ok">Pass</span> &nbsp;<strong>Production build.</strong> Completes cleanly; 83 pages generated.</p>
+    <p><span class="chip ok">Pass</span> &nbsp;<strong>Payment verification design.</strong> Signature, order binding, and capture checks are in place.</p>
+    <p><span class="chip ok">Pass</span> &nbsp;<strong>Relay endpoint logic.</strong> Caching, provider failover, and fallback are well structured.</p>
+    <p><span class="chip ok">Pass</span> &nbsp;<strong>Docs and specs.</strong> Design system, launch checklist, and protocol specs exist.</p>
+  </div>
+
+  <h4>Risk themes</h4>
+  <table>
+    <tr><th style="width:24%">Theme</th><th>What we see</th><th style="width:26%">What good looks like</th></tr>
+    <tr><td><strong>Production readiness</strong></td><td>Authentication and relay configuration gaps can limit sign-ups and break calls on mobile/CGNAT networks.</td><td>Live production keys, verified relay, replayed checks after every deploy.</td></tr>
+    <tr><td><strong>Money integrity</strong></td><td>Billing is partly client-authoritative; ledger rules differ across product, call, subscription, and withdrawal flows.</td><td>Server-authoritative sessions, one double-entry ledger, daily reconciliation.</td></tr>
+    <tr><td><strong>Privacy &amp; access</strong></td><td>Realtime token scoping needs a full review; some public routes have weak identity boundaries.</td><td>Per-channel capabilities, server-mediated private messages, audited access.</td></tr>
+    <tr><td><strong>Safety</strong></td><td>Random video chat needs a visible block/report/moderation layer before scale.</td><td>Report/block, moderation queue, ban lists, age gate on the server.</td></tr>
+    <tr><td><strong>Quality system</strong></td><td>Lint is red, tests are mostly skipped, CI is absent, and important work is uncommitted.</td><td>CI gates, unit tests for money/auth, browser smoke, short-lived branches.</td></tr>
+    <tr><td><strong>Operations</strong></td><td>Console logs are the monitoring strategy; no error tracking, uptime alerts, or backup.</td><td>Error tracking, uptime checks, structured logs, daily backups.</td></tr>
+    <tr><td><strong>Trust surface</strong></td><td>Payout operations and creator verification need an explicit admin workflow.</td><td>Payout dashboard, status transitions, audit log, KYC where required.</td></tr>
+    <tr><td><strong>Docs drift</strong></td><td>Some docs describe dependencies, commission rates, and scale limits that the code does not match.</td><td>One source of truth; docs updated in the same change as code.</td></tr>
+  </table>
+
+  <div class="callout accent">
+    <p><strong>The pattern:</strong> the codebase is not failing because the team cannot write code. It is failing because there is no system that makes the right thing the easy thing: no CI, no staging, no observability, no written release gate.</p>
+  </div>
+
+  <h4>What happens next</h4>
+  <table>
+    <tr><th style="width:32%">Move</th><th>Why now</th></tr>
+    <tr><td><strong>Stabilize production</strong></td><td>Verify authentication, relay, and deployment configuration in production — then replay the checks after every deploy.</td></tr>
+    <tr><td><strong>Close access and money gaps</strong></td><td>One review of every token, role, and ledger path before inviting more users or creators.</td></tr>
+    <tr><td><strong>Install the quality system</strong></td><td>CI, error tracking, backups, and a written release gate so the same class of bug cannot return silently.</td></tr>
+  </table>
+
+  <h4>How we will know it is working</h4>
+  <ul class="checklist">
+    <li>Call setup success above 80% on mobile networks.</li>
+    <li>Every captured payment reconciles to a ledger entry within 24 hours.</li>
+    <li>No P0 security finding stays open for more than 7 days.</li>
+    <li>CI is green on master for 10 consecutive working days.</li>
+  </ul>
+
+  <h4>The first 30 days, week by week</h4>
+  <table>
+    <tr><th style="width:14%">Week</th><th>Focus</th><th style="width:32%">Done when</th></tr>
+    <tr><td><strong>1</strong></td><td>Freeze, tag production, close the live holes.</td><td>No known live exploit path.</td></tr>
+    <tr><td><strong>2</strong></td><td>Live authentication and relay configuration; error tracking; backups.</td><td>Production checks pass and alerts fire.</td></tr>
+    <tr><td><strong>3</strong></td><td>CI, lint ratchet, money-path tests, and a ledger review.</td><td>CI green and reconciliation clean.</td></tr>
+    <tr><td><strong>4</strong></td><td>Concierge cohort prep; first 20 creators onboarded.</td><td>First 10 paid calls booked.</td></tr>
+  </table>
+</section>
+
+<section class="page">
+  <div class="section-head"><span class="kicker">05</span><h2>Creative bets</h2></div>
+
+  <p class="deck" style="font-size:12pt;">These are the ideas I would prototype after the P0 fixes. Each one compounds the core loop instead of adding a new product.</p>
+
+  <div class="ideas">
+    <div class="idea">
+      <div class="num">01</div>
+      <h3>The Time Receipt</h3>
+      <p>After every call, generate a consent-aware artifact: who, how long, one takeaway, optional voice note. Shareable and verifiable; turns conversations into marketing.</p>
+    </div>
+    <div class="idea">
+      <div class="num">02</div>
+      <h3>Office Hours / Open Line</h3>
+      <p>Creators publish 60–90 minute windows; fans join a queue; first 60 seconds free, then per-minute or pay-what-you-want. Predictable liquidity beats random matching.</p>
+    </div>
+    <div class="idea">
+      <div class="num">03</div>
+      <h3>Clip-to-acquire</h3>
+      <p>With consent, auto-generate 20–30 second vertical highlights with a watermark and CTA. Every call becomes a top-of-funnel asset.</p>
+    </div>
+    <div class="idea">
+      <div class="num">04</div>
+      <h3>Creator Residency</h3>
+      <p>Ten creators per week, guaranteed minimum, promo support, and a case study. Bring the supply first; measure cohort retention.</p>
+    </div>
+    <div class="idea">
+      <div class="num">05</div>
+      <h3>Trust as the product</h3>
+      <p>No-show protection, response-time badges, verified human, recording-consent receipts, block/report. Safety is a positioning moat.</p>
+    </div>
+    <div class="idea">
+      <div class="num">06</div>
+      <h3>Proof of Time, not a token</h3>
+      <p>ST ID as portable reputation: calls completed, repeat fans, topics, ratings, verified wallet. Ship the badge first; chain later.</p>
+    </div>
+    <div class="idea">
+      <div class="num">07</div>
+      <h3>Audio-only late night</h3>
+      <p>Cheaper, more intimate, lower bandwidth. Fits Indian mobile networks and the existing Hourglass experiment.</p>
+    </div>
+    <div class="idea">
+      <div class="num">08</div>
+      <h3>Referral minutes</h3>
+      <p>Invite a friend, both get ten minutes; creator referrals get a revenue share. A viral loop tied to the core unit.</p>
+    </div>
+  </div>
+
+  <div class="callout accent" style="margin-top:14px;">
+    <p><strong>The filter:</strong> if an idea does not increase paid conversation minutes or make the first paid call more trustworthy, it waits. Creativity is not the constraint. Focus is.</p>
+  </div>
+</section>
+
+<section class="page">
+  <div class="section-head"><span class="kicker">06</span><h2>First 48 hours &amp; the four decisions</h2></div>
+
+  <h4>First 48 hours</h4>
+  <ol>
+    <li><strong>Freeze and preserve.</strong> Branch the uncommitted work, commit, open a PR, tag current production.</li>
+    <li><strong>Close the live holes.</strong> Disable risky guest access, money-movement endpoints, debug tooling, and unauthenticated AI routes behind flags until fixed.</li>
+    <li><strong>Fix production config.</strong> Authentication and relay; rebuild; verify with production checks.</li>
+    <li><strong>Add eyes.</strong> Error tracking, uptime monitoring, and a data export.</li>
+    <li><strong>Write the war room.</strong> One page: P0 owner, date, verification step. Daily 15-minute standup until green.</li>
+  </ol>
+
+  <h4>The four decisions — my recommendation</h4>
+
+  <div class="finding">
+    <div class="head"><span class="chip neutral">01</span><h3>Is this the main focus?</h3></div>
+    <p style="margin:0;"><strong>Yes — for 90 days.</strong> If it must stay part-time, narrow it to one wedge and stop presenting it as a platform. The current surface area is too wide for a side project.</p>
+  </div>
+
+  <div class="finding">
+    <div class="head"><span class="chip neutral">02</span><h3>What does 90-day success mean?</h3></div>
+    <p style="margin:0;"><strong>25 active creators, 500 paid calls per month, 40% repeat buyers.</strong> North star: paid conversation minutes per week. Revenue follows repeat usage.</p>
+  </div>
+
+  <div class="finding">
+    <div class="head"><span class="chip neutral">03</span><h3>Which is the wedge?</h3></div>
+    <p style="margin:0;"><strong>Paid bookings and storefronts are the business.</strong> Supertalks is the acquisition and sampling loop. Meet someone now, then convert to a booked call or subscription.</p>
+  </div>
+
+  <div class="finding">
+    <div class="head"><span class="chip neutral">04</span><h3>What is my role?</h3></div>
+    <p style="margin:0;"><strong>Hands-on engineering lead and product partner for 90 days.</strong> You own vision, pricing, and creator sales. I own production reliability, security, and shipping cadence. No code changes without a written plan and your sign-off in the first sprint.</p>
+  </div>
+
+  <h4>What I need from you</h4>
+  <ul class="checklist">
+    <li>Confirm the wedge: Supertalks or paid bookings?</li>
+    <li>Confirm the 90-day number: creators, calls, or revenue?</li>
+    <li>Confirm what we park: protocol, mobile parity, NFT/DAO?</li>
+    <li>Tell me who is full-time and what the real runway is.</li>
+    <li>Tell me how proactive you want me to be: advisor, co-pilot, or hands-on lead.</li>
+  </ul>
+</section>
+
+<section class="page">
+  <div class="section-head"><span class="kicker">07</span><h2>Appendix — method</h2></div>
+
+  <h4>Checks run</h4>
+  <table>
+    <tr><th>Check</th><th>Result</th></tr>
+    <tr><td>TypeScript (<code>tsc --noEmit</code>)</td><td><span class="chip ok">Pass</span></td></tr>
+    <tr><td>Production build</td><td><span class="chip ok">Pass</span> · 83 pages</td></tr>
+    <tr><td>Lint</td><td><span class="chip p1">Fail</span> · 694 problems</td></tr>
+    <tr><td>Git state</td><td>17 uncommitted files · master · 373109b5d</td></tr>
+    <tr><td>Production probes</td><td>Read-only · unauthenticated endpoints and public bundle</td></tr>
+    <tr><td>Signaling health</td><td>Healthy at time of review</td></tr>
+  </table>
+
+  <h4>Method notes</h4>
+  <p class="small">The review combined static reading, build/typecheck/lint, git-state inspection, and unauthenticated production probes. No authenticated destructive testing was performed. No source files were modified. Findings reflect the repository at commit <code>373109b5d</code> and production as observed on 03 December 2026; later deployments may change them.</p>
+
+  <h4>What this summary omits</h4>
+  <p class="small">Specific file paths, live exploit mechanics, credentials, and user data are intentionally excluded. The confidential version is available to the team for remediation and should not be published.</p>
+
+  <div class="callout" style="margin-top:16px;">
+    <p><strong>Prepared by:</strong> Engineering review · <strong>For:</strong> The Supertime team · <strong>Date:</strong> 03 December 2026</p>
+  </div>
+</section>
+
+</body>
+</html>
