@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { turnRatelimit, checkRateLimit } from '@/app/lib/ratelimit';
 
 export const dynamic = 'force-dynamic';
 
@@ -7,6 +8,11 @@ export interface IceServerEntry {
   username?: string;
   credential?: string;
 }
+
+const TURN_CACHE_TTL_MS = 10 * 60 * 1000; // 10-minute server cache (credentials themselves have 24h TTL)
+type CachedTurnResult = { iceServers: IceServerEntry[]; providers: string[]; ttl: number; expiresAt: number };
+const turnCache = new Map<string, CachedTurnResult>();
+const turnInflight = new Map<string, Promise<CachedTurnResult>>();
 
 const BASE_STUN_SERVERS: IceServerEntry[] = [
   { urls: 'stun:stun.l.google.com:19302' },
@@ -124,46 +130,85 @@ export async function OPTIONS() {
 }
 
 export async function GET(req: NextRequest) {
+  const clientIp =
+    req.headers.get('x-forwarded-for')?.split(',')[0]?.trim() ||
+    req.headers.get('x-real-ip') ||
+    'unknown';
+  const allowed = await checkRateLimit(turnRatelimit, clientIp);
+  if (!allowed) {
+    return NextResponse.json({ error: 'Rate limit exceeded' }, { status: 429, headers: CORS_HEADERS });
+  }
+
   const includeBackups = req.nextUrl.searchParams.get('includeBackups') === '1';
+  const cacheKey = includeBackups ? 'with-backups' : 'primary';
+  const now = Date.now();
+  const cached = turnCache.get(cacheKey);
+  if (cached && now < cached.expiresAt) {
+    return NextResponse.json(
+      { iceServers: cached.iceServers, providers: cached.providers, ttl: cached.ttl },
+      { status: 200, headers: CORS_HEADERS }
+    );
+  }
+
   const ttl = 86400;
+  let pending = turnInflight.get(cacheKey);
+  if (!pending) {
+    pending = (async () => {
+      const providersUsed: string[] = [];
+      const collected: IceServerEntry[] = [...BASE_STUN_SERVERS];
 
-  const providersUsed: string[] = [];
-  const collected: IceServerEntry[] = [...BASE_STUN_SERVERS];
+      // Priority 1: Cloudflare Realtime TURN
+      const cfServers = await fetchCloudflareTurn(ttl);
+      if (cfServers) {
+        collected.push(...cfServers);
+        providersUsed.push('cloudflare');
+      }
 
-  // Priority 1: Cloudflare Realtime TURN
-  const cfServers = await fetchCloudflareTurn(ttl);
-  if (cfServers) {
-    collected.push(...cfServers);
-    providersUsed.push('cloudflare');
+      // Priority 2: Metered Open Relay (used on failover or if includeBackups=1)
+      if (!cfServers || includeBackups) {
+        const meteredServers = await fetchMeteredTurn();
+        if (meteredServers) {
+          collected.push(...meteredServers);
+          providersUsed.push('metered');
+        }
+      }
+
+      // Priority 3: Self-hosted OCI Coturn (used on failover or if includeBackups=1)
+      if ((!cfServers && providersUsed.length === 0) || includeBackups) {
+        const ociServers = getOciTurn();
+        if (ociServers) {
+          collected.push(...ociServers);
+          providersUsed.push('oci');
+        }
+      }
+
+      if (providersUsed.length === 0) {
+        providersUsed.push('stun-only');
+      }
+
+      const result: CachedTurnResult = {
+        iceServers: deduplicateIceServers(collected),
+        providers: providersUsed,
+        ttl,
+        expiresAt: Date.now() + TURN_CACHE_TTL_MS,
+      };
+      // Only cache real TURN credentials; don't pin transient stun-only failures for 10 mins
+      if (providersUsed.some((p) => p !== 'stun-only')) {
+        turnCache.set(cacheKey, result);
+      }
+      return result;
+    })().finally(() => {
+      turnInflight.delete(cacheKey);
+    });
+    turnInflight.set(cacheKey, pending);
   }
 
-  // Priority 2: Metered Open Relay (used on failover or if includeBackups=1)
-  if (!cfServers || includeBackups) {
-    const meteredServers = await fetchMeteredTurn();
-    if (meteredServers) {
-      collected.push(...meteredServers);
-      providersUsed.push('metered');
-    }
-  }
-
-  // Priority 3: Self-hosted OCI Coturn (used on failover or if includeBackups=1)
-  if ((!cfServers && providersUsed.length === 0) || includeBackups) {
-    const ociServers = getOciTurn();
-    if (ociServers) {
-      collected.push(...ociServers);
-      providersUsed.push('oci');
-    }
-  }
-
-  if (providersUsed.length === 0) {
-    providersUsed.push('stun-only');
-  }
-
+  const payload = await pending;
   return NextResponse.json(
     {
-      iceServers: deduplicateIceServers(collected),
-      providers: providersUsed,
-      ttl,
+      iceServers: payload.iceServers,
+      providers: payload.providers,
+      ttl: payload.ttl,
     },
     { status: 200, headers: CORS_HEADERS }
   );

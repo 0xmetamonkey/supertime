@@ -36,7 +36,12 @@ const server = http.createServer((req, res) => {
   res.end('Not Found');
 });
 
-// Configure Socket.IO server with high-performance WebSockets
+const DEBUG_SIGNALING = process.env.DEBUG_SIGNALING === 'true';
+function logDebug(...args) {
+  if (DEBUG_SIGNALING) console.log(...args);
+}
+
+// Configure Socket.IO server with high-performance WebSockets & bounded frame buffer
 const io = new Server(server, {
   cors: {
     origin: '*',
@@ -45,8 +50,27 @@ const io = new Server(server, {
   },
   pingTimeout: 20000,
   pingInterval: 10000,
+  maxHttpBufferSize: 64 * 1024,
   transports: ['websocket', 'polling'],
 });
+
+// Optional horizontal scaling adapter when REDIS_URL + @socket.io/redis-adapter are present
+if (process.env.REDIS_URL) {
+  try {
+    const { createAdapter } = require('@socket.io/redis-adapter');
+    const { createClient } = require('redis');
+    const pubClient = createClient({ url: process.env.REDIS_URL });
+    const subClient = pubClient.duplicate();
+    Promise.all([pubClient.connect(), subClient.connect()])
+      .then(() => {
+        io.adapter(createAdapter(pubClient, subClient));
+        console.log('[Roulette Server] Socket.IO Redis Adapter connected for multi-node scaling.');
+      })
+      .catch((err) => console.warn('[Roulette Server] Redis adapter skipped:', err?.message || err));
+  } catch {
+    // Package optional in single-node dev
+  }
+}
 
 // State storage
 // queue: Array<{ socketId: string, peerId: string, recentPeers: string[], joinedAt: number }>
@@ -61,11 +85,29 @@ const socketToRoom = new Map();
 // Map<socketId, { peerId: string, recentPeers: string[] }>
 const socketMeta = new Map();
 
-// Map<pairKey, timestamp> to enforce cooldown on rematches between same 2 peers
+// Map<pairKey, timestamp> to enforce cooldown on rematches between same 2 peers (pruned periodically)
 const lastPairMatchTime = new Map();
 
 // Map<socketId, timestamp> for rate-limiting queue joins
 const lastQueueJoinTime = new Map();
+
+// Per-socket sliding rate limiter buckets: Map<`${socketId}:${event}`, { count: number, resetAt: number }>
+const socketBuckets = new Map();
+
+function allowSocketEvent(socketId, event, maxCount, windowMs) {
+  const key = `${socketId}:${event}`;
+  const now = Date.now();
+  const entry = socketBuckets.get(key);
+  if (!entry || now >= entry.resetAt) {
+    socketBuckets.set(key, { count: 1, resetAt: now + windowMs });
+    return true;
+  }
+  if (entry.count >= maxCount) return false;
+  entry.count += 1;
+  return true;
+}
+
+const MAX_MATCH_SCAN = 100;
 
 /**
  * Helper to execute a match between newUser and candidate
@@ -168,8 +210,9 @@ function attemptMatch(newUser) {
     }
   }
 
-  // Pass 1: Find a candidate not in recentPeers and matching the media mode (video <-> video, audio <-> audio)
-  for (let i = 0; i < queue.length; i++) {
+  // Pass 1: Find a candidate not in recentPeers and matching the media mode (bounded scan for O(1) latency at scale)
+  let scannedPass1 = 0;
+  for (let i = 0; i < queue.length && scannedPass1 < MAX_MATCH_SCAN; i++) {
     const candidate = queue[i];
 
     // Skip self
@@ -179,6 +222,7 @@ function attemptMatch(newUser) {
     const candidateMode = candidate.mode || 'video';
     if (candidateMode !== newMode) continue;
 
+    scannedPass1++;
     const candidateSocket = io.sockets.sockets.get(candidate.socketId);
     if (!candidateSocket || !candidateSocket.connected) {
       queue.splice(i, 1);
@@ -196,7 +240,8 @@ function attemptMatch(newUser) {
 
   // Pass 2 (Fallback): If no new peer found, match with available waiting candidate (rematch)
   // Only if media modes match and at least 2000ms have elapsed since their last match together
-  for (let i = 0; i < queue.length; i++) {
+  let scannedPass2 = 0;
+  for (let i = 0; i < queue.length && scannedPass2 < MAX_MATCH_SCAN; i++) {
     const candidate = queue[i];
 
     // Skip self
@@ -205,6 +250,8 @@ function attemptMatch(newUser) {
     // Filter by media mode
     const candidateMode = candidate.mode || 'video';
     if (candidateMode !== newMode) continue;
+
+    scannedPass2++;
 
     const candidateSocket = io.sockets.sockets.get(candidate.socketId);
     if (!candidateSocket || !candidateSocket.connected) {
@@ -263,21 +310,28 @@ function cleanupRoom(roomId, disconnectedSocketId = null) {
 }
 
 /**
- * Broadcast real-time active users count & pool metrics to all clients
+ * Throttled online count broadcast (prevents O(N^2) connect/disconnect storm at 10k-100k scale)
  */
+let statsDirty = false;
 function broadcastOnlineStats() {
+  statsDirty = true;
+}
+
+setInterval(() => {
+  if (!statsDirty) return;
+  statsDirty = false;
   const activeCount = io.engine ? io.engine.clientsCount : io.sockets.sockets.size;
   io.emit('online_count', {
     count: Math.max(1, activeCount),
     queued: queue.length,
     activeMatches: activeMatches.size,
   });
-}
+}, 5000);
 
 io.on('connection', (socket) => {
-  console.log(`[Roulette Server] Client connected: ${socket.id}`);
+  logDebug(`[Roulette Server] Client connected: ${socket.id}`);
 
-  // Emit online count immediately upon connection
+  // Emit online count immediately to the joining socket, and batch-notify peers
   socket.emit('online_count', {
     count: Math.max(1, io.engine ? io.engine.clientsCount : io.sockets.sockets.size),
     queued: queue.length,
@@ -452,7 +506,7 @@ io.on('connection', (socket) => {
     const { roomId, type, data } = payload;
     if (!roomId) return;
 
-    console.log(`[Roulette Server] Signal ${type} in ${roomId} from ${socket.id}`);
+    logDebug(`[Roulette Server] Signal ${type} in ${roomId} from ${socket.id}`);
 
     // Relay exclusively to the partner in the room
     socket.to(roomId).emit('signal', {
@@ -467,7 +521,7 @@ io.on('connection', (socket) => {
     const roomId = data.roomId || socketToRoom.get(socket.id);
     if (!roomId) return;
 
-    console.log(`[Roulette Server] User skipped in room: ${roomId}`);
+    logDebug(`[Roulette Server] User skipped in room: ${roomId}`);
 
     // Notify partner that they were skipped
     socket.to(roomId).emit('peer_skipped');
@@ -477,8 +531,9 @@ io.on('connection', (socket) => {
 
   // 4. Request time extension (artist discretion)
   socket.on('request_time_extension', (data = {}) => {
+    if (!allowSocketEvent(socket.id, 'ext', 6, 15000)) return;
     const roomId = data.roomId || socketToRoom.get(socket.id);
-    console.log(`[Roulette Server] request_time_extension received from ${socket.id} in room ${roomId}:`, data);
+    logDebug(`[Roulette Server] request_time_extension received from ${socket.id} in room ${roomId}:`, data);
     if (!roomId) return;
 
     const match = activeMatches.get(roomId);
@@ -555,6 +610,7 @@ io.on('connection', (socket) => {
 
   // 5. Send Emoji reaction
   socket.on('reaction', (data = {}) => {
+    if (!allowSocketEvent(socket.id, 'reaction', 20, 10000)) return;
     const roomId = data.roomId || socketToRoom.get(socket.id);
     if (!roomId) return;
 
@@ -563,6 +619,7 @@ io.on('connection', (socket) => {
 
   // 5b. Live text chat message during Supertalk
   socket.on('chat_message', (data = {}) => {
+    if (!allowSocketEvent(socket.id, 'chat', 15, 10000)) return;
     const roomId = data.roomId || socketToRoom.get(socket.id);
     const text = typeof data.text === 'string' ? data.text.trim().slice(0, 500) : '';
     if (!roomId || !text) return;
@@ -576,6 +633,7 @@ io.on('connection', (socket) => {
 
   // 5c. Live "-ing" activity / status update during call
   socket.on('activity_update', (data = {}) => {
+    if (!allowSocketEvent(socket.id, 'activity', 10, 10000)) return;
     const roomId = data.roomId || socketToRoom.get(socket.id);
     const activity = typeof data.activity === 'string' ? data.activity.trim().slice(0, 32) : '';
     const meta = socketMeta.get(socket.id);
@@ -588,7 +646,7 @@ io.on('connection', (socket) => {
 
   // 6. Handle Disconnect
   socket.on('disconnect', (reason) => {
-    console.log(`[Roulette Server] Client disconnected: ${socket.id} (${reason})`);
+    logDebug(`[Roulette Server] Client disconnected: ${socket.id} (${reason})`);
 
     removeFromQueue(socket.id);
 
@@ -599,18 +657,32 @@ io.on('connection', (socket) => {
     }
 
     socketMeta.delete(socket.id);
+    lastQueueJoinTime.delete(socket.id);
+    for (const evt of ['ext', 'reaction', 'chat', 'activity']) {
+      socketBuckets.delete(`${socket.id}:${evt}`);
+    }
     broadcastOnlineStats();
   });
 });
 
-// Periodic queue cleanup for dead connections (every 30s)
+// Periodic cleanup for dead connections & bounded TTL caches (every 30s)
 setInterval(() => {
+  const now = Date.now();
   for (let i = queue.length - 1; i >= 0; i--) {
     const item = queue[i];
     const sock = io.sockets.sockets.get(item.socketId);
     if (!sock || !sock.connected) {
       queue.splice(i, 1);
     }
+  }
+  for (const [pairKey, ts] of lastPairMatchTime.entries()) {
+    if (now - ts > 5 * 60 * 1000) lastPairMatchTime.delete(pairKey);
+  }
+  for (const [sockId, ts] of lastQueueJoinTime.entries()) {
+    if (now - ts > 60 * 1000) lastQueueJoinTime.delete(sockId);
+  }
+  for (const [bucketKey, bucket] of socketBuckets.entries()) {
+    if (now >= bucket.resetAt) socketBuckets.delete(bucketKey);
   }
 }, 30000);
 

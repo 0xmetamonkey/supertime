@@ -141,6 +141,48 @@ export async function processSplitPayment(fromEmail: string, toEmail: string, am
 }
 
 /**
+ * Mutex-protected platform credit deduction (e.g. non-creator Supertalks extensions).
+ */
+export async function deductPlatformCredits(fromEmail: string, amount: number) {
+  assertPositiveAmount(amount);
+  const from = fromEmail.toLowerCase();
+
+  const lockToken = await acquireWalletLocks([from]);
+  if (!lockToken) {
+    throw new Error('Wallet is busy. Please retry.');
+  }
+
+  try {
+    const currentFullBalance = (await kv.get<number>(`balance:${from}`)) ?? 0;
+    if (currentFullBalance < amount) {
+      throw new Error('Insufficient tokens in wallet');
+    }
+
+    const finalSenderBalance = currentFullBalance - amount;
+    await kv.set(`balance:${from}`, finalSenderBalance);
+
+    const senderWithdrawable = (await kv.get<number>(`withdrawable:${from}`)) ?? 0;
+    const senderTopup = currentFullBalance - senderWithdrawable;
+    if (amount > senderTopup) {
+      const withdrawableSpent = amount - senderTopup;
+      await kv.set(`withdrawable:${from}`, Math.max(0, senderWithdrawable - withdrawableSpent));
+    }
+
+    const totalPlatformRevenue = (await kv.get<number>(`platform:revenue`)) ?? 0;
+    await kv.set(`platform:revenue`, totalPlatformRevenue + amount);
+
+    return {
+      success: true,
+      speakerShare: 0,
+      platformShare: amount,
+      balance: finalSenderBalance,
+    };
+  } finally {
+    await releaseWalletLocks([from]);
+  }
+}
+
+/**
  * Withdrawal Flow
  */
 export async function recordWithdrawalRequest(email: string, amount: number, upiId: string) {
