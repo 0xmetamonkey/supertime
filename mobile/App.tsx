@@ -4,7 +4,6 @@ import {
   View,
   Text,
   TouchableOpacity,
-  SafeAreaView,
   Dimensions,
   Platform,
   StatusBar as RNStatusBar,
@@ -14,6 +13,7 @@ import {
   Easing,
   Vibration,
 } from 'react-native';
+import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
 import { Camera, CameraView } from 'expo-camera';
 import {
@@ -25,6 +25,7 @@ import {
   Settings,
   ShieldAlert,
   Volume2,
+  VolumeX,
   Check,
   X,
 } from 'lucide-react-native';
@@ -33,32 +34,39 @@ import { NativeWebRTCStream, NativeWebRTCStreamRef } from './src/components/Nati
 
 const { width: SCREEN_WIDTH, height: SCREEN_HEIGHT } = Dimensions.get('window');
 
-// Direct local PC signaling URL for instant testing
-const SIGNALING_URL = 'http://192.168.0.103:3001';
-const API_BASE_URL = SIGNALING_URL.replace(':3001', ':3000');
+const SIGNALING_URL =
+  process.env.EXPO_PUBLIC_SIGNALING_URL || 'https://roulette-signaling-production.up.railway.app';
+const API_BASE_URL =
+  process.env.EXPO_PUBLIC_API_URL || 'https://supertime.wtf';
 
 type ScreenState = 'home' | 'searching' | 'matched';
 
 export default function App() {
   const [hasCameraPermission, setHasCameraPermission] = useState<boolean | null>(null);
+  const [hasMicPermission, setHasMicPermission] = useState<boolean | null>(null);
   const [canAskAgain, setCanAskAgain] = useState<boolean>(true);
   const [facing, setFacing] = useState<'front' | 'back'>('front');
   const [talkMode, setTalkMode] = useState<'video' | 'audio'>('video');
   const [screenState, setScreenState] = useState<ScreenState>('home');
-  const [onlineCount, setOnlineCount] = useState<number>(1420);
+  const [onlineCount, setOnlineCount] = useState<number>(0);
   const [statusMessage, setStatusMessage] = useState<string>('Ready to Talk');
 
   // Call / Matched States
   const [matchData, setMatchData] = useState<MatchedEvent | null>(null);
   const [timeLeft, setTimeLeft] = useState<number>(30);
   const [isAudioMuted, setIsAudioMuted] = useState(false);
-  const [audioRoute, setAudioRoute] = useState<'speaker' | 'earpiece'>('speaker');
+  const [isSpeakerMuted, setIsSpeakerMuted] = useState(false);
   const [incomingTimeRequest, setIncomingTimeRequest] = useState<{ cost: number; seconds: number } | null>(null);
   const [hasRequestedTime, setHasRequestedTime] = useState<boolean>(false);
   const [timeToast, setTimeToast] = useState<string | null>(null);
   const [iceServers, setIceServers] = useState<Array<{ urls: string | string[]; username?: string; credential?: string }>>([]);
   const peerIdRef = useRef<string>(`peer_mobile_${Math.random().toString(36).substring(2, 9)}`);
   const webRTCStreamRef = useRef<NativeWebRTCStreamRef>(null);
+  const talkModeRef = useRef<'video' | 'audio'>(talkMode);
+
+  useEffect(() => {
+    talkModeRef.current = talkMode;
+  }, [talkMode]);
 
   useEffect(() => {
     fetch(`${API_BASE_URL}/api/turn`)
@@ -66,6 +74,15 @@ export default function App() {
       .then((data) => {
         if (Array.isArray(data?.iceServers) && data.iceServers.length > 0) {
           setIceServers(data.iceServers);
+        }
+      })
+      .catch(() => {});
+
+    fetch(`${API_BASE_URL}/api/roulette/online`)
+      .then((res) => res.json())
+      .then((data) => {
+        if (typeof data?.count === 'number') {
+          setOnlineCount(data.count);
         }
       })
       .catch(() => {});
@@ -84,7 +101,8 @@ export default function App() {
       setCanAskAgain(camRes.canAskAgain);
 
       try {
-        await Camera.requestMicrophonePermissionsAsync();
+        const micRes = await Camera.requestMicrophonePermissionsAsync();
+        setHasMicPermission(micRes.status === 'granted');
       } catch (mErr) {
         console.log('[Native App] Mic permission note:', mErr);
       }
@@ -103,6 +121,8 @@ export default function App() {
           const check = await Camera.getCameraPermissionsAsync();
           setHasCameraPermission(check.status === 'granted');
           setCanAskAgain(check.canAskAgain);
+          const micCheck = await Camera.getMicrophonePermissionsAsync();
+          setHasMicPermission(micCheck.status === 'granted');
         } catch (e) {
           console.log('[Native App] Permission check error:', e);
         }
@@ -178,7 +198,7 @@ export default function App() {
         setIncomingTimeRequest(null);
         nativeSignaling.joinQueue({
           peerId: peerIdRef.current,
-          mode: talkMode,
+          mode: talkModeRef.current,
           isCreator: false,
           username: 'Mobile User',
         });
@@ -189,7 +209,7 @@ export default function App() {
         setIncomingTimeRequest(null);
         nativeSignaling.joinQueue({
           peerId: peerIdRef.current,
-          mode: talkMode,
+          mode: talkModeRef.current,
           isCreator: false,
           username: 'Mobile User',
         });
@@ -215,7 +235,7 @@ export default function App() {
     return () => {
       nativeSignaling.disconnect();
     };
-  }, [talkMode]);
+  }, []);
 
   // 4. Ticking Timer during Call
   useEffect(() => {
@@ -249,6 +269,17 @@ export default function App() {
       setHasCameraPermission(true);
     }
 
+    if (!hasMicPermission) {
+      const micRes = await Camera.requestMicrophonePermissionsAsync();
+      if (micRes.status !== 'granted') {
+        if (!micRes.canAskAgain) {
+          Linking.openSettings();
+        }
+        return;
+      }
+      setHasMicPermission(true);
+    }
+
     setScreenState('searching');
     setStatusMessage('Searching for a live conversation...');
     nativeSignaling.joinQueue({
@@ -272,6 +303,8 @@ export default function App() {
     setScreenState('searching');
     setStatusMessage('Finding next match...');
     setIncomingTimeRequest(null);
+    setIsAudioMuted(false);
+    setIsSpeakerMuted(false);
     nativeSignaling.joinQueue({
       peerId: peerIdRef.current,
       mode: talkMode,
@@ -309,14 +342,20 @@ export default function App() {
   const toggleCameraFacing = () => {
     Vibration.vibrate(25);
     setFacing((prev) => (prev === 'front' ? 'back' : 'front'));
+    if (screenState === 'matched') {
+      webRTCStreamRef.current?.switchCamera();
+    }
   };
 
-  const toggleAudioRoute = () => {
+  const toggleSpeakerMute = () => {
     Vibration.vibrate(25);
-    setAudioRoute((prev) => (prev === 'speaker' ? 'earpiece' : 'speaker'));
+    const nextMuted = !isSpeakerMuted;
+    setIsSpeakerMuted(nextMuted);
+    webRTCStreamRef.current?.toggleSpeakerMute(nextMuted);
   };
 
   return (
+    <SafeAreaProvider>
     <View style={styles.container}>
       <StatusBar style="light" />
 
@@ -570,11 +609,13 @@ export default function App() {
                 roomId={matchData.roomId}
                 role={matchData.role}
                 mode={matchData.mode || talkMode}
+                facing={facing}
                 partnerName={matchData.partnerMeta?.displayName || 'Stranger'}
                 iceServers={iceServers}
                 onSendSignal={(type, data) => {
                   nativeSignaling.sendSignal(matchData.roomId, type, data);
                 }}
+                onError={(msg) => setStatusMessage(msg)}
               />
             ) : null}
           </View>
@@ -594,13 +635,21 @@ export default function App() {
               <Mic size={20} color={isAudioMuted ? '#ef4444' : '#ffffff'} />
             </TouchableOpacity>
 
-            {/* Audio Route (Speaker vs Earpiece) */}
+            {/* Mute Remote Audio */}
             <TouchableOpacity
-              onPress={toggleAudioRoute}
-              style={[styles.controlCircle, audioRoute === 'speaker' && styles.controlCircleActive]}
+              onPress={toggleSpeakerMute}
+              style={[
+                styles.controlCircle,
+                !isSpeakerMuted && styles.controlCircleActive,
+                isSpeakerMuted && styles.controlCircleMuted,
+              ]}
               activeOpacity={0.8}
             >
-              <Volume2 size={20} color={audioRoute === 'speaker' ? '#10b981' : '#a3a3a3'} />
+              {isSpeakerMuted ? (
+                <VolumeX size={20} color="#ef4444" />
+              ) : (
+                <Volume2 size={20} color="#10b981" />
+              )}
             </TouchableOpacity>
 
             {/* Camera Flip (during call) */}
@@ -626,6 +675,7 @@ export default function App() {
         </SafeAreaView>
       )}
     </View>
+    </SafeAreaProvider>
   );
 }
 

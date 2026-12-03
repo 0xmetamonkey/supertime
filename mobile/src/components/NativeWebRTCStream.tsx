@@ -5,16 +5,20 @@ import { WebView, WebViewMessageEvent } from 'react-native-webview';
 export interface NativeWebRTCStreamRef {
   handleRemoteSignal: (signal: { type: 'offer' | 'answer' | 'candidate'; data: any }) => void;
   toggleMute: (isMuted: boolean) => void;
+  toggleSpeakerMute: (isMuted: boolean) => void;
+  switchCamera: () => void;
 }
 
 interface NativeWebRTCStreamProps {
   roomId: string;
   role: 'initiator' | 'receiver';
   mode: 'video' | 'audio';
+  facing?: 'front' | 'back';
   partnerName?: string;
   iceServers?: Array<{ urls: string | string[]; username?: string; credential?: string }>;
   onSendSignal: (type: 'offer' | 'answer' | 'candidate', data: any) => void;
   onConnected?: () => void;
+  onError?: (message: string) => void;
 }
 
 const WEBRTC_HTML = `
@@ -72,19 +76,24 @@ const WEBRTC_HTML = `
       }
     }
 
-    async function initWebRTC(role, mode, partnerName, customIceServers) {
+    let currentFacingMode = 'user';
+    let currentIsAudioOnly = false;
+
+    async function initWebRTC(role, mode, partnerName, customIceServers, initialFacing) {
       try {
         if (partnerName) {
           document.getElementById('remoteLabel').innerText = partnerName;
         }
+        currentFacingMode = initialFacing === 'back' ? 'environment' : 'user';
+        currentIsAudioOnly = mode === 'audio';
 
         const iceServers = Array.isArray(customIceServers) && customIceServers.length > 0
           ? customIceServers
           : DEFAULT_ICE_SERVERS;
 
-        async function getStream(isAudio) {
+        async function getStream(isAudio, facingMode = 'user') {
           const constraints = {
-            video: isAudio ? false : { facingMode: 'user', width: { ideal: 640 }, height: { ideal: 480 } },
+            video: isAudio ? false : { facingMode: facingMode, width: { ideal: 640 }, height: { ideal: 480 } },
             audio: true
           };
 
@@ -113,7 +122,7 @@ const WEBRTC_HTML = `
         }
 
         const isAudioOnly = mode === 'audio';
-        localStream = await getStream(isAudioOnly);
+        localStream = await getStream(isAudioOnly, currentFacingMode);
 
         const localVid = document.getElementById('localVideo');
         localVid.srcObject = localStream;
@@ -195,6 +204,7 @@ const WEBRTC_HTML = `
       } catch (err) {
         console.error('getUserMedia / WebRTC error:', err);
         document.getElementById('remoteStatus').innerText = 'Camera error: ' + err.message;
+        sendToNative({ type: 'error', message: err.message || 'Camera/microphone access failed' });
       }
     }
 
@@ -239,13 +249,53 @@ const WEBRTC_HTML = `
         localStream.getAudioTracks().forEach(t => { t.enabled = !isMuted; });
       }
     };
+
+    window.toggleSpeakerMute = (isMuted) => {
+      const remoteVid = document.getElementById('remoteVideo');
+      const remoteAud = document.getElementById('remoteAudio');
+      if (remoteVid) remoteVid.muted = Boolean(isMuted);
+      if (remoteAud) remoteAud.muted = Boolean(isMuted);
+    };
+
+    window.switchCamera = async () => {
+      if (currentIsAudioOnly || !localStream || !navigator.mediaDevices?.getUserMedia) return;
+      try {
+        const nextFacing = currentFacingMode === 'user' ? 'environment' : 'user';
+        const oldVideoTracks = localStream.getVideoTracks();
+        oldVideoTracks.forEach((t) => t.stop());
+
+        const newStream = await navigator.mediaDevices.getUserMedia({
+          video: { facingMode: nextFacing, width: { ideal: 640 }, height: { ideal: 480 } },
+          audio: false,
+        });
+        const newTrack = newStream.getVideoTracks()[0];
+        if (!newTrack) return;
+
+        currentFacingMode = nextFacing;
+        const audioTracks = localStream.getAudioTracks();
+        const combined = new MediaStream([...audioTracks, newTrack]);
+        localStream = combined;
+
+        const localVid = document.getElementById('localVideo');
+        if (localVid) {
+          localVid.srcObject = combined;
+          localVid.play().catch(() => {});
+        }
+        if (pc) {
+          const sender = pc.getSenders().find((s) => s.track && s.track.kind === 'video');
+          if (sender) await sender.replaceTrack(newTrack);
+        }
+      } catch (err) {
+        sendToNative({ type: 'error', message: 'Failed to flip camera: ' + (err?.message || '') });
+      }
+    };
   </script>
 </body>
 </html>
 `;
 
 export const NativeWebRTCStream = forwardRef<NativeWebRTCStreamRef, NativeWebRTCStreamProps>(
-  ({ roomId, role, mode, partnerName, iceServers, onSendSignal, onConnected }, ref) => {
+  ({ roomId, role, mode, facing = 'front', partnerName, iceServers, onSendSignal, onConnected, onError }, ref) => {
     const webViewRef = useRef<any>(null);
     const RNCWebView = WebView as any;
 
@@ -258,6 +308,13 @@ export const NativeWebRTCStream = forwardRef<NativeWebRTCStreamRef, NativeWebRTC
         const js = `window.toggleMute && window.toggleMute(${isMuted}); true;`;
         webViewRef.current?.injectJavaScript(js);
       },
+      toggleSpeakerMute: (isMuted) => {
+        const js = `window.toggleSpeakerMute && window.toggleSpeakerMute(${isMuted}); true;`;
+        webViewRef.current?.injectJavaScript(js);
+      },
+      switchCamera: () => {
+        webViewRef.current?.injectJavaScript(`window.switchCamera && window.switchCamera(); true;`);
+      },
     }));
 
     const onMessage = (event: WebViewMessageEvent) => {
@@ -267,6 +324,8 @@ export const NativeWebRTCStream = forwardRef<NativeWebRTCStreamRef, NativeWebRTC
           onSendSignal(msg.type, msg.data);
         } else if (msg.type === 'connected') {
           onConnected?.();
+        } else if (msg.type === 'error' && msg.message) {
+          onError?.(String(msg.message));
         }
       } catch (e) {
         console.log('[NativeWebRTCStream] Message parse error:', e);
@@ -276,7 +335,7 @@ export const NativeWebRTCStream = forwardRef<NativeWebRTCStreamRef, NativeWebRTC
     const onLoadEnd = () => {
       const safePartner = JSON.stringify(partnerName || 'Stranger');
       const safeIce = JSON.stringify(iceServers || []);
-      const initJs = `initWebRTC(${JSON.stringify(role)}, ${JSON.stringify(mode)}, ${safePartner}, ${safeIce}); true;`;
+      const initJs = `initWebRTC(${JSON.stringify(role)}, ${JSON.stringify(mode)}, ${safePartner}, ${safeIce}, ${JSON.stringify(facing)}); true;`;
       webViewRef.current?.injectJavaScript(initJs);
     };
 
@@ -286,7 +345,7 @@ export const NativeWebRTCStream = forwardRef<NativeWebRTCStreamRef, NativeWebRTC
           ref={webViewRef}
           source={{
             html: WEBRTC_HTML,
-            baseUrl: 'http://localhost',
+            baseUrl: 'https://localhost',
           }}
           style={styles.webView}
           originWhitelist={['*']}

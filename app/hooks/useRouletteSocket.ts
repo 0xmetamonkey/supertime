@@ -140,9 +140,11 @@ export function useRouletteSocket({
       ) {
         return `http://${hostname}:3001`;
       }
-      return origin;
+      return 'https://roulette-signaling-production.up.railway.app';
     }
-    return 'http://localhost:3001';
+    return process.env.NODE_ENV === 'production'
+      ? 'https://roulette-signaling-production.up.railway.app'
+      : 'http://localhost:3001';
   }, [serverUrl]);
 
   useEffect(() => {

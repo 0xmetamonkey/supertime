@@ -24,10 +24,14 @@ export async function GET() {
       const memSessions = globalThis.__rouletteSessions?.size || 0;
       const localCount = memQueue + memSessions * 2;
 
+      const fallbackSignalingUrl =
+        process.env.NODE_ENV === 'production'
+          ? 'https://roulette-signaling-production.up.railway.app'
+          : 'http://127.0.0.1:3001';
       const socketUrl = (
         process.env.ROULETTE_SOCKET_URL ||
         process.env.NEXT_PUBLIC_ROULETTE_SOCKET_URL ||
-        'http://127.0.0.1:3001'
+        fallbackSignalingUrl
       ).replace(/\/$/, '');
 
       try {
