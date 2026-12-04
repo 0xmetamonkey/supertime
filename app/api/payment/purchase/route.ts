@@ -5,7 +5,7 @@ import { currentUser } from "@clerk/nextjs/server";
 import { revalidatePath, revalidateTag } from 'next/cache';
 import { paymentRatelimit } from '@/app/lib/ratelimit';
 import { sendEmail } from '@/app/lib/email';
-import { verifyRazorpayPayment } from '@/app/lib/razorpay';
+import { getPublicKeyId, verifyRazorpayPayment } from '@/app/lib/razorpay';
 import { escapeHtml, getCanonicalBaseUrl } from '@/app/lib/sanitize';
 import { createBooking } from '@/app/api/call/book/route';
 import { MoveDirection, MoveMeConfig, MoveMeSupporter } from '@/app/lib/moveme';
@@ -370,7 +370,7 @@ export async function POST(req: NextRequest) {
     }
 
     const instance = new Razorpay({
-      key_id: process.env.NEXT_PUBLIC_RAZORPAY_KEY_ID!,
+      key_id: getPublicKeyId(),
       key_secret: process.env.RAZORPAY_KEY_SECRET!,
     });
 
@@ -398,7 +398,7 @@ export async function POST(req: NextRequest) {
       orderId: order.id,
       amount: order.amount,
       currency: order.currency,
-      keyId: process.env.NEXT_PUBLIC_RAZORPAY_KEY_ID,
+      keyId: getPublicKeyId(),
     });
   } catch (error: unknown) {
     console.error("Purchase Error:", error);

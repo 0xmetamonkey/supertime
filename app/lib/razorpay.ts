@@ -8,8 +8,26 @@ export interface VerifiedPayment {
   amountInRupees: number;
 }
 
+/**
+ * The public key id lives under two names in this project's history:
+ * NEXT_PUBLIC_RAZORPAY_KEY_ID (what every route has always read, and what makes
+ * it reachable from the browser) and RAZORPAY_KEY_ID (what CLAUDE.md documents,
+ * so it is the name a manually-configured Vercel project is likely to have).
+ * Reading only the first meant a production project that followed the docs got
+ * `undefined` here — and every payment endpoint then died on
+ * "Razorpay keys are not configured", which looks exactly like "the upgrade
+ * button does nothing".
+ */
+export function getPublicKeyId(): string {
+  return (
+    process.env.NEXT_PUBLIC_RAZORPAY_KEY_ID?.trim() ||
+    process.env.RAZORPAY_KEY_ID?.trim() ||
+    ''
+  );
+}
+
 export function getRazorpayInstance(): Razorpay {
-  const key_id = process.env.NEXT_PUBLIC_RAZORPAY_KEY_ID?.trim();
+  const key_id = getPublicKeyId();
   const key_secret = process.env.RAZORPAY_KEY_SECRET?.trim();
   if (!key_id || !key_secret) {
     throw new Error('Razorpay keys are not configured');

@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import Razorpay from 'razorpay';
 import { currentUser, auth } from "@clerk/nextjs/server";
+import { getPublicKeyId } from '@/app/lib/razorpay';
 
 export async function POST(req: NextRequest) {
   const { sessionClaims } = await auth();
@@ -21,7 +22,7 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: 'Invalid amount' }, { status: 400 });
     }
 
-    const keyId = process.env.NEXT_PUBLIC_RAZORPAY_KEY_ID?.trim() || '';
+    const keyId = getPublicKeyId();
     const keySecret = process.env.RAZORPAY_KEY_SECRET?.trim() || '';
 
     const options = {

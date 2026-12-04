@@ -71,6 +71,9 @@ SIGNALING_URL="https://roulette-signaling-production.up.railway.app"
 SPECS=(
   "NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY|comment|no|Clerk PRODUCTION publishable key (pk_live_)"
   "CLERK_SECRET_KEY|comment|yes|Clerk PRODUCTION secret key (sk_live_)"
+  "NEXT_PUBLIC_RAZORPAY_KEY_ID|active|no|Razorpay PRODUCTION key id (rzp_live_) — every payment route reads this name"
+  "RAZORPAY_KEY_ID|active|no|Same key id under the name CLAUDE.md documents, so either one works"
+  "RAZORPAY_KEY_SECRET|active|yes|Razorpay PRODUCTION secret key"
   "CLOUDFLARE_TURN_TOKEN_ID|active|yes|Cloudflare Realtime TURN key id"
   "CLOUDFLARE_TURN_API_TOKEN|active|yes|Cloudflare Realtime TURN API token"
   "NEXT_PUBLIC_ROULETTE_SOCKET_URL|active|no|Socket.IO signalling endpoint (client)"
@@ -101,6 +104,11 @@ for spec in "${SPECS[@]}"; do
       case "$value" in pk_live_*) ;; *) echo "  ERROR $name is not a pk_live_ key (got ${value:0:10}...)" >&2; FAILED=1; continue;; esac ;;
     CLERK_SECRET_KEY)
       case "$value" in sk_live_*) ;; *) echo "  ERROR $name is not an sk_live_ key (got ${value:0:10}...)" >&2; FAILED=1; continue;; esac ;;
+    NEXT_PUBLIC_RAZORPAY_KEY_ID|RAZORPAY_KEY_ID)
+      # A test key id pushed to production is worse than none: Razorpay opens a
+      # fake checkout, the order verifies against test credentials, and the
+      # customer thinks they paid.
+      case "$value" in rzp_live_*) ;; *) echo "  ERROR $name is not an rzp_live_ key id (got ${value:0:10}...) - .env.local holds a test key, replace it for production" >&2; FAILED=1; continue;; esac ;;
   esac
 
   if [ "$PRINT_ONLY" = "1" ]; then

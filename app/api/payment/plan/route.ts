@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { kv } from '@vercel/kv';
 import { currentUser, auth } from '@clerk/nextjs/server';
-import { getRazorpayInstance, verifyRazorpayPayment } from '@/app/lib/razorpay';
+import { getRazorpayInstance, getPublicKeyId, verifyRazorpayPayment } from '@/app/lib/razorpay';
 import { paymentRatelimit, checkRateLimit } from '@/app/lib/ratelimit';
 import { getPlanOption, isAccountPlan, isBillingCycle } from '@/app/lib/plans';
 import { getPlanStatus, setUserPlan } from '@/app/lib/quotas';
@@ -152,7 +152,7 @@ export async function POST(req: NextRequest) {
       orderId: order.id,
       amount: order.amount,
       currency: order.currency,
-      keyId: process.env.NEXT_PUBLIC_RAZORPAY_KEY_ID?.trim(),
+      keyId: getPublicKeyId(),
       plan: option.plan,
       cycle: option.cycle,
       days: option.days,

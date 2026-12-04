@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { kv } from '@vercel/kv';
 import { currentUser } from '@clerk/nextjs/server';
 import Razorpay from 'razorpay';
-import { verifyRazorpayPayment } from '@/app/lib/razorpay';
+import { getPublicKeyId, verifyRazorpayPayment } from '@/app/lib/razorpay';
 
 // GET — fetch fundraiser
 export async function GET(req: NextRequest) {
@@ -87,7 +87,7 @@ export async function POST(req: NextRequest) {
     if (!amount || amount < 1 || !username) return NextResponse.json({ error: 'Invalid params' }, { status: 400 });
 
     const instance = new Razorpay({
-      key_id: process.env.NEXT_PUBLIC_RAZORPAY_KEY_ID!,
+      key_id: getPublicKeyId(),
       key_secret: process.env.RAZORPAY_KEY_SECRET!,
     });
 
@@ -102,7 +102,7 @@ export async function POST(req: NextRequest) {
       orderId: order.id,
       amount: order.amount,
       currency: order.currency,
-      keyId: process.env.NEXT_PUBLIC_RAZORPAY_KEY_ID,
+      keyId: getPublicKeyId(),
     });
   }
 

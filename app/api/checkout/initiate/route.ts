@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import Razorpay from 'razorpay';
 import { kv } from '@vercel/kv';
 import { paymentRatelimit, checkRateLimit } from '@/app/lib/ratelimit';
+import { getPublicKeyId } from '@/app/lib/razorpay';
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[a-z]{2,}$/i;
 
@@ -41,7 +42,7 @@ export async function POST(req: NextRequest) {
     }
 
     const instance = new Razorpay({
-      key_id: process.env.NEXT_PUBLIC_RAZORPAY_KEY_ID!,
+      key_id: getPublicKeyId(),
       key_secret: process.env.RAZORPAY_KEY_SECRET!,
     });
 
@@ -63,7 +64,7 @@ export async function POST(req: NextRequest) {
       orderId: order.id,
       amount: order.amount,
       currency: order.currency,
-      key: process.env.NEXT_PUBLIC_RAZORPAY_KEY_ID,
+      key: getPublicKeyId(),
     });
   } catch (error) {
     console.error("Initiate Checkout Error:", error);
