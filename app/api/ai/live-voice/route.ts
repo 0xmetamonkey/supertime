@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { GoogleGenerativeAI } from '@google/generative-ai';
+import { aiRatelimit, checkRateLimit } from '@/app/lib/ratelimit';
 
 export const runtime = 'nodejs';
 
@@ -15,11 +16,26 @@ Your purpose:
 
 export async function POST(req: Request) {
   try {
+    // Every call bills Gemini on our key, and the client controls how much
+    // history it replays. Cap both, then rate limit the caller.
+    const identifier =
+      req.headers.get('x-forwarded-for')?.split(',')[0]?.trim() || 'unknown';
+    if (!(await checkRateLimit(aiRatelimit, identifier))) {
+      return NextResponse.json(
+        {
+          reply: 'I need a moment before we keep talking. Try again in a minute.',
+          limited: true,
+        },
+        { status: 200 }
+      );
+    }
+
     const { message, history } = await req.json();
 
     if (!message || typeof message !== 'string') {
       return NextResponse.json({ error: 'Message is required' }, { status: 400 });
     }
+    const safeMessage = message.slice(0, 1000);
 
     const apiKey = process.env.GOOGLE_GENERATIVE_AI_API_KEY;
     if (!apiKey) {
@@ -35,12 +51,12 @@ export async function POST(req: Request) {
       systemInstruction: SYSTEM_INSTRUCTION,
     });
 
-    // Build chat conversation context
+    // Build chat conversation context — most recent turns only, each clipped.
     const chat = model.startChat({
       history: Array.isArray(history)
-        ? history.map((item: any) => ({
-            role: item.role === 'user' ? 'user' : 'model',
-            parts: [{ text: String(item.text) }],
+        ? history.slice(-16).map((item: any) => ({
+            role: item?.role === 'user' ? 'user' : 'model',
+            parts: [{ text: String(item?.text ?? '').slice(0, 1000) }],
           }))
         : [],
       generationConfig: {
@@ -49,7 +65,12 @@ export async function POST(req: Request) {
       },
     });
 
-    const result = await chat.sendMessage(message);
+    const result = await Promise.race([
+      chat.sendMessage(safeMessage),
+      new Promise<never>((_, reject) =>
+        setTimeout(() => reject(new Error('upstream timeout')), 20_000)
+      ),
+    ]);
     const responseText = result.response.text().trim();
 
     // Clean any remaining markdown formatting
@@ -62,12 +83,11 @@ export async function POST(req: Request) {
       reply: cleanText,
       timestamp: Date.now(),
     });
-  } catch (err: any) {
+  } catch (err) {
     console.error('[Live Voice AI Error]:', err);
     return NextResponse.json(
       {
         reply: "I'm right here with you, Aman. Take a soft breath. I'm listening.",
-        error: err.message,
       },
       { status: 200 }
     );

@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { kv } from '@vercel/kv';
 import { calculateNetWorth } from '@/app/lib/networth';
+import { getIdentity, matchesIdentity } from '@/app/lib/identity';
 
 export async function GET(req: NextRequest) {
   try {
@@ -12,6 +13,11 @@ export async function GET(req: NextRequest) {
     if (!username) {
       return NextResponse.json({ error: 'Missing username parameter' }, { status: 400 });
     }
+    // Username goes straight into KV keys; keep it to the characters the profile
+    // routes can actually own so this can't be used to probe other key spaces.
+    if (!/^[a-z0-9_.-]{1,64}$/.test(username)) {
+      return NextResponse.json({ error: 'Invalid username' }, { status: 400 });
+    }
 
     let ownerEmail: string | null = null;
     let believersCount = 0;
@@ -21,6 +27,13 @@ export async function GET(req: NextRequest) {
     let audioRate = 50;
     let balance = 0;
     let withdrawable = 0;
+
+    // PRIVACY: liquid balance and withdrawable earnings are the account's actual
+    // cash position. The NetWorth modal is reachable from any public profile, so
+    // these are only read for the account that owns them. Everyone else gets the
+    // prestige side of the score (believers, works, rates) without the bankroll.
+    const identity = await getIdentity();
+    const isOwner = Boolean(identity && matchesIdentity(username, identity));
 
     if (process.env.KV_URL) {
       // 1. Resolve owner email
@@ -41,8 +54,8 @@ export async function GET(req: NextRequest) {
           kv.get<any[]>(`user:${ownerEmail}:artifacts`),
           kv.get<number>(`user:${ownerEmail}:rate:video`),
           kv.get<number>(`user:${ownerEmail}:rate:audio`),
-          kv.get<number>(`balance:${ownerEmail}`),
-          kv.get<number>(`withdrawable:${ownerEmail}`),
+          isOwner ? kv.get<number>(`balance:${ownerEmail}`) : null,
+          isOwner ? kv.get<number>(`withdrawable:${ownerEmail}`) : null,
         ]);
 
         if (Array.isArray(storedArtifacts)) artifacts = storedArtifacts;
@@ -69,20 +82,28 @@ export async function GET(req: NextRequest) {
       hourlyAudioRate: audioRate,
       liquidBalanceInr: balance,
       withdrawableInr: withdrawable,
-      simulatedFaithBelievers: Number.isFinite(simulatedFaith) ? simulatedFaith : undefined,
+      // A visitor must not be able to hand the page an invented believer count to
+      // inflate (or deflate) someone else's displayed net worth.
+      simulatedFaithBelievers:
+        isOwner && Number.isFinite(simulatedFaith) ? simulatedFaith : undefined,
     });
 
     const response = NextResponse.json({
       success: true,
       netWorth,
+      isOwner,
     });
 
-    // Cache briefly (15s), revalidate in background
-    response.headers.set('Cache-Control', 'public, s-maxage=15, stale-while-revalidate=30');
+    // Cached briefly (15s), revalidate in background. Private fields are per
+    // viewer now, so a shared cache would leak the owner's figures.
+    response.headers.set(
+      'Cache-Control',
+      isOwner ? 'private, no-store' : 'public, s-maxage=15, stale-while-revalidate=30'
+    );
 
     return response;
-  } catch (error: any) {
+  } catch (error) {
     console.error('[API /api/user/networth] Error:', error);
-    return NextResponse.json({ error: error.message || 'Internal Server Error' }, { status: 500 });
+    return NextResponse.json({ error: 'Failed to calculate net worth' }, { status: 500 });
   }
 }

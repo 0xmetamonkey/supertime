@@ -165,7 +165,12 @@ export default function CreatorClient({
   const isTestMode = searchParams.get('test') === 'true';
 
   // State
-  const [balance, setBalance] = useState<number>(5000); // TEST MODE: Backdoor Enabled
+  // Wallet balance comes from /api/wallet. This used to start at a hardcoded
+  // 5000 ("TEST MODE: Backdoor"), which let a visitor with no credits dial a
+  // paid call until the server's 402 arrived, and leaked an imaginary ₹5,000
+  // into the net-worth modal opened from any public profile.
+  const [balance, setBalance] = useState<number>(0);
+  const [balanceLoaded, setBalanceLoaded] = useState(false);
   const [isCalling, setIsCalling] = useState(false);
   const [isWatching, setIsWatching] = useState(false); // Watching broadcast (Theatre mode)
   const [callType, setCallType] = useState<'audio' | 'video' | null>(null);
@@ -197,6 +202,31 @@ export default function CreatorClient({
       setShowNetWorthModal(true);
     }
   }, [searchParams]);
+
+  // Real credits for the signed-in visitor. Guests get null and are treated as
+  // "unknown" below, which matches how the server behaves: /api/wallet is
+  // identity-bound and the 402 still comes from there, not from this number.
+  const refreshBalance = React.useCallback(async (): Promise<number | null> => {
+    if (!isLoggedIn) return null;
+    try {
+      const res = await fetch('/api/wallet');
+      if (!res.ok) return null;
+      const data = await res.json();
+      const next = typeof data.balance === 'number' ? data.balance : null;
+      if (next !== null) {
+        setBalance(next);
+        setBalanceLoaded(true);
+      }
+      return next;
+    } catch {
+      return null;
+    }
+  }, [isLoggedIn]);
+
+  useEffect(() => {
+    if (!isLoggedIn) return;
+    refreshBalance();
+  }, [isLoggedIn, refreshBalance]);
 
   const [profileTab, setProfileTab] = useState<'sessions' | 'products' | 'feast' | 'about'>('sessions');
   const [shows, setShows] = useState<any[]>([]);
@@ -494,9 +524,16 @@ export default function CreatorClient({
 
     const currentRate = type === 'video' ? videoRate : audioRate;
 
-    if (balance < currentRate && !isSimulated) {
-      showError(`Add ${currentRate} Credits to start a ${type} call.`);
-      return;
+    if (!isSimulated) {
+      // Spendability is ultimately enforced by /api/wallet (402 mid-call); this
+      // only stops us from dialling when we already know the credits aren't there.
+      const known = balanceLoaded ? balance : await refreshBalance();
+      if (known !== null && known < currentRate) {
+        showError(isLoggedIn
+          ? `Add ${currentRate} Credits to start a ${type} call.`
+          : `Sign in and add ${currentRate} Credits to start a ${type} call.`);
+        return;
+      }
     }
 
     if (!isAcceptingCalls && !isSimulated && !isTestMode) {
@@ -1842,7 +1879,7 @@ export default function CreatorClient({
         artifacts={artifacts}
         hourlyVideoRate={videoRate}
         hourlyAudioRate={audioRate}
-        liquidBalance={balance}
+        liquidBalance={isOwner ? balance : 0}
       />
 
       {/* Artist Links Drawer (Sliding from down) */}

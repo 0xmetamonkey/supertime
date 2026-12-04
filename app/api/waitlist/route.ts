@@ -1,21 +1,41 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { kv } from '@vercel/kv';
+import { waitlistRatelimit, checkRateLimit } from '@/app/lib/ratelimit';
+
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[a-z]{2,}$/i;
+const MAX_WAITLIST_ENTRIES = 20000;
 
 export async function POST(req: NextRequest) {
   try {
-    const { email, name } = await req.json();
+    const body = await req.json().catch(() => null as Record<string, unknown> | null);
+    const email = typeof body?.email === 'string' ? body.email.trim().toLowerCase() : '';
+    const name = typeof body?.name === 'string' ? body.name.trim().slice(0, 80) : '';
 
     if (!email) {
       return NextResponse.json({ error: 'Email required' }, { status: 400 });
     }
+    // Unvalidated strings here meant the list filled with junk rows that no
+    // marketing send can use, and `email` is used as a set member verbatim.
+    if (!EMAIL_RE.test(email) || email.length > 254) {
+      return NextResponse.json({ error: 'That email does not look right' }, { status: 400 });
+    }
 
-    // Store in KV
-    const timestamp = Date.now();
-    const entry = { email, name: name || '', timestamp, source: 'waitlist' };
+    const identifier =
+      req.headers.get('x-forwarded-for')?.split(',')[0]?.trim() || 'unknown';
+    if (!(await checkRateLimit(waitlistRatelimit, identifier))) {
+      return NextResponse.json({ error: 'Too many requests. Please slow down.' }, { status: 429 });
+    }
 
     if (process.env.KV_REST_API_URL) {
-      await kv.lpush('waitlist', JSON.stringify(entry));
-      await kv.sadd('waitlist_emails', email); // For deduplication
+      // sadd is the dedupe signal; only append a row for a genuinely new address
+      // so scripted submissions cannot grow the list without bound.
+      const added = await kv.sadd('waitlist_emails', email);
+      if (added > 0) {
+        const timestamp = Date.now();
+        const entry = { email, name, timestamp, source: 'waitlist' };
+        await kv.lpush('waitlist', JSON.stringify(entry));
+        await kv.ltrim('waitlist', 0, MAX_WAITLIST_ENTRIES - 1);
+      }
     }
 
     return NextResponse.json({ success: true, message: 'You\'re on the list!' });

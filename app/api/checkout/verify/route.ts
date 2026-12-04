@@ -109,12 +109,16 @@ export async function POST(req: NextRequest) {
       }
     }
 
+    // Nothing was fulfilled on this path (owner record missing), so release the
+    // idempotency claim — otherwise a transient KV miss leaves the buyer charged
+    // with no product and no way to retry.
+    await kv.del(`payment:processed:${razorpay_payment_id}`).catch(() => {});
     return NextResponse.json({ success: true, message: "Payment verified but creator not found." });
-  } catch (error: any) {
+  } catch (error) {
     console.error("Verify Checkout Error:", error);
     return NextResponse.json({
       success: false,
-      error: `Failed: ${error.message || JSON.stringify(error)}`
+      error: 'VERIFICATION_FAILED'
     }, { status: 500 });
   }
 }

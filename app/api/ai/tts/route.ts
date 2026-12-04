@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { aiRatelimit, checkRateLimit } from '@/app/lib/ratelimit';
 
 export const runtime = 'nodejs';
 
@@ -8,6 +9,13 @@ export async function GET(req: Request) {
 
   if (!text) {
     return NextResponse.json({ error: 'Text query parameter is required' }, { status: 400 });
+  }
+
+  // Open audio proxy: without a limit this is a free traffic amplifier.
+  const identifier =
+    req.headers.get('x-forwarded-for')?.split(',')[0]?.trim() || 'unknown';
+  if (!(await checkRateLimit(aiRatelimit, identifier))) {
+    return NextResponse.json({ error: 'Too many requests. Please slow down.' }, { status: 429 });
   }
 
   // Clean text and truncate if too long

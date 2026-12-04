@@ -7,6 +7,7 @@ import {
   recordWithdrawalRequest,
   assertPositiveAmount
 } from '@/app/lib/economics';
+import { getPlanStatus } from '@/app/lib/quotas';
 
 // Fallback memory store for dev without KV keys
 declare global {
@@ -70,11 +71,16 @@ export async function GET(req: NextRequest) {
     balance = global.mockWalletStore.get(normalizedEmail) ?? 0;
   }
 
+  const planStatus = await getPlanStatus(normalizedEmail);
+
   return NextResponse.json({
     balance,
     withdrawable,
     withdrawable_inr: withdrawable, // 1:1 for INR display
-    isCreator
+    isCreator,
+    plan: planStatus.plan,
+    isPro: planStatus.isPro,
+    planExpiresAt: planStatus.expiresAt
   });
 }
 

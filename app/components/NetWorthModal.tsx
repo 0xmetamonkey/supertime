@@ -59,6 +59,9 @@ export default function NetWorthModal({
   const [loading, setLoading] = useState(false);
   const [copied, setCopied] = useState(false);
   const [simulatedFaith, setSimulatedFaith] = useState<number | null>(null);
+  // The server decides whose cash position is visible. Fail closed: until the API
+  // says this is the owner's own account, the treasury card stays hidden.
+  const [isOwner, setIsOwner] = useState<boolean>(Boolean(initialData));
   const [activeTab, setActiveTab] = useState<'overview' | 'artworks' | 'faith' | 'thesis'>('overview');
 
   // Fetch or calculate when opened
@@ -72,7 +75,9 @@ export default function NetWorthModal({
         .then((json) => {
           if (json.success && json.netWorth) {
             setData(json.netWorth);
+            setIsOwner(Boolean(json.isOwner));
           } else {
+            setIsOwner(false);
             // Fallback calculation using props
             const fallback = calculateNetWorth({
               username,
@@ -406,7 +411,8 @@ export default function NetWorthModal({
                     </div>
                   </div>
 
-                  {/* Liquid Treasury & Balances */}
+                  {/* Liquid Treasury & Balances — owner-only, see /api/user/networth */}
+                  {isOwner && (
                   <div className="p-4 rounded-2xl bg-gray-50 dark:bg-white/[0.03] border border-gray-100 dark:border-white/5 flex flex-col justify-between">
                     <div>
                       <div className="flex items-center justify-between text-xs font-medium text-gray-500 mb-1">
@@ -425,6 +431,7 @@ export default function NetWorthModal({
                       </p>
                     </div>
                   </div>
+                  )}
                 </div>
 
                 {/* Quick Callout to Faith Linkage */}

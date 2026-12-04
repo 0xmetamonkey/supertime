@@ -37,6 +37,38 @@ export const uploadRatelimit = new Ratelimit({
   prefix: 'rl:upload',
 });
 
+// Paid upstream keys (Groq STT, Gemini voice, Google TTS). These routes used to
+// be wide open, so any visitor could drain the account balance by scripting them.
+export const aiRatelimit = new Ratelimit({
+  redis: kv,
+  limiter: Ratelimit.slidingWindow(12, '60 s'),
+  prefix: 'rl:ai',
+});
+
+// Live-room chat is polled by viewers and posted by fans; keep floods away
+// without breaking a busy room.
+export const broadcastRatelimit = new Ratelimit({
+  redis: kv,
+  limiter: Ratelimit.slidingWindow(20, '60 s'),
+  prefix: 'rl:broadcast',
+});
+
+// Separate from the send limit: the room polls for history (SuperCall every 2s,
+// the Ably fallback every 3s), so a viewer can legitimately make ~50 reads a
+// minute. Throttling reads at the send rate would silence the chat for anyone
+// on a shared/carrier IP, so this only has to stop a scripted KV drain.
+export const broadcastReadRatelimit = new Ratelimit({
+  redis: kv,
+  limiter: Ratelimit.slidingWindow(150, '60 s'),
+  prefix: 'rl:broadcast-read',
+});
+
+export const waitlistRatelimit = new Ratelimit({
+  redis: kv,
+  limiter: Ratelimit.slidingWindow(5, '10 m'),
+  prefix: 'rl:waitlist',
+});
+
 /**
  * Safely enforce an Upstash rate limit when KV is configured; fails open cleanly in local dev.
  */
