@@ -197,6 +197,23 @@ messaging.onBackgroundMessage((payload) => {
         title: 'Reply',
       },
     ];
+  } else if (type === 'ping') {
+    notificationOptions.tag = `ping:${payload.data?.from || ''}`;
+    notificationOptions.actions = [
+      {
+        action: 'reply',
+        title: 'Open Chat',
+      },
+    ];
+  } else if (type === 'missed-call') {
+    notificationOptions.tag = `missed-call:${payload.data?.from || ''}`;
+    notificationOptions.requireInteraction = false;
+    notificationOptions.actions = [
+      {
+        action: 'reply',
+        title: 'Call Back',
+      },
+    ];
   } else {
     // Incoming Call Default
     notificationOptions.tag = 'incoming-call';
@@ -219,11 +236,21 @@ self.addEventListener('notificationclick', (event) => {
   event.notification.close();
   const data = event.notification.data || {};
 
-  if (data.type === 'chat-message' || event.action === 'reply') {
+  if (data.type === 'chat-message' || data.type === 'ping' || data.type === 'missed-call' || event.action === 'reply') {
     // Open the chat tab
     const toUser = data.from ? `&to=${encodeURIComponent(data.from)}` : '';
-    const urlToOpen = new URL(`/dashboard?tab=inbox${toUser}`, self.location.origin).href;
-    event.waitUntil(clients.openWindow(urlToOpen));
+    const urlToOpen = new URL(data.url || `/dashboard?tab=inbox${toUser}`, self.location.origin).href;
+    event.waitUntil(
+      clients.matchAll({ type: 'window', includeUncontrolled: true }).then((windowClients) => {
+        for (const client of windowClients) {
+          if (client.url.startsWith(self.location.origin) && 'focus' in client) {
+            client.navigate(urlToOpen);
+            return client.focus();
+          }
+        }
+        return clients.openWindow(urlToOpen);
+      })
+    );
     return;
   }
 

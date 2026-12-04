@@ -43,8 +43,16 @@ export const requestForToken = async () => {
       return null;
     }
 
+    let serviceWorkerRegistration: ServiceWorkerRegistration | undefined;
+    if (typeof navigator !== "undefined" && "serviceWorker" in navigator) {
+      serviceWorkerRegistration =
+        (await navigator.serviceWorker.getRegistration('/')) ||
+        (await navigator.serviceWorker.register('/sw.js', { scope: '/' }).catch(() => undefined));
+    }
+
     const currentToken = await getToken(messaging, {
       vapidKey: process.env.NEXT_PUBLIC_FIREBASE_VAPID_KEY,
+      ...(serviceWorkerRegistration ? { serviceWorkerRegistration } : {}),
     });
 
     if (currentToken) {

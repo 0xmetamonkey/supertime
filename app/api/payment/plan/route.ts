@@ -5,6 +5,7 @@ import { getRazorpayInstance, getPublicKeyId, verifyRazorpayPayment } from '@/ap
 import { paymentRatelimit, checkRateLimit } from '@/app/lib/ratelimit';
 import { getPlanOption, isAccountPlan, isBillingCycle } from '@/app/lib/plans';
 import { getPlanStatus, setUserPlan } from '@/app/lib/quotas';
+import { trackPlatformEvent } from '@/app/lib/analytics';
 
 interface PlanSale {
   id: string;
@@ -103,6 +104,14 @@ export async function POST(req: NextRequest) {
           timestamp: Date.now(),
         });
         await kv.set(`plan_sales:${email}`, sales.slice(0, 50), { ex: 31536000 * 2 });
+
+        void trackPlatformEvent({
+          type: 'plan_upgraded',
+          path: '/pricing',
+          actorEmail: email,
+          amount: paidRupees,
+          label: `${option.plan} (${option.cycle})`,
+        });
 
         return NextResponse.json({
           success: true,

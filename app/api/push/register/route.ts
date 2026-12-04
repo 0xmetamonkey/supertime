@@ -20,8 +20,11 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
     }
 
-    // Save FCM token to KV associated with the username
-    await kv.set(`fcm_token:${username.toLowerCase()}`, token);
+    // Save FCM token to KV associated with the username (both key conventions)
+    await Promise.all([
+      kv.set(`fcm_token:${username.toLowerCase()}`, token),
+      kv.set(`user:${username.toLowerCase()}:fcm_token`, token),
+    ]);
 
     return NextResponse.json({ success: true });
   } catch (error) {

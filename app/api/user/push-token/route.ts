@@ -27,13 +27,19 @@ export async function POST(req: Request) {
       // We use the same key format as actions.ts:claimUsername
       const username = await kv.get<string>(`user:${email}:username`);
       if (username) {
-        await kv.set(`user:${username.toLowerCase()}:fcm_token`, token);
+        await Promise.all([
+          kv.set(`user:${username.toLowerCase()}:fcm_token`, token),
+          kv.set(`fcm_token:${username.toLowerCase()}`, token),
+        ]);
         console.log(`[Token] Saved FCM token for user ${username}`);
       } else {
         // Fallback to searching the old key if migration hasn't happened
         const oldUsername = await kv.get<string>(`email:${email}:username`);
         if (oldUsername) {
-          await kv.set(`user:${oldUsername.toLowerCase()}:fcm_token`, token);
+          await Promise.all([
+            kv.set(`user:${oldUsername.toLowerCase()}:fcm_token`, token),
+            kv.set(`fcm_token:${oldUsername.toLowerCase()}`, token),
+          ]);
           console.log(`[Token] Saved FCM token for user ${oldUsername} (legacy key)`);
         }
       }

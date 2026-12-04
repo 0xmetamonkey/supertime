@@ -53,7 +53,20 @@ export async function GET(req: NextRequest) {
           const msgs = await kv.get<any[]>(key);
           if (msgs && msgs.length > 0) {
             const lastMsg = msgs[msgs.length - 1];
-            
+            const missedCallCount = msgs.filter(
+              (m) =>
+                m?.type === 'call' &&
+                (m?.meta?.callStatus === 'missed' || m?.meta?.callStatus === 'declined') &&
+                m?.from?.toLowerCase() === otherUser.toLowerCase() &&
+                m?.status !== 'opened'
+            ).length;
+            const hasAnyMissedCall = msgs.some(
+              (m) =>
+                m?.type === 'call' &&
+                (m?.meta?.callStatus === 'missed' || m?.meta?.callStatus === 'declined') &&
+                m?.from?.toLowerCase() === otherUser.toLowerCase()
+            );
+
             let otherUserProfileImage = '';
             try {
               const otherUserEmail = await kv.get<string>(`owner:${otherUser.toLowerCase()}`);
@@ -68,6 +81,11 @@ export async function GET(req: NextRequest) {
             conversations.push({
               with: otherUser,
               lastMessage: lastMsg.text,
+              lastMessageType: lastMsg.type || 'text',
+              lastCallStatus: lastMsg.meta?.callStatus || null,
+              lastCallType: lastMsg.meta?.callType || null,
+              missedCallCount,
+              hasAnyMissedCall,
               timestamp: lastMsg.timestamp,
               from: lastMsg.from,
               profileImage: otherUserProfileImage

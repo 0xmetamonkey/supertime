@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState, useEffect, useRef } from 'react';
+import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { motion, AnimatePresence } from 'framer-motion';
 import Script from 'next/script';
@@ -39,6 +40,8 @@ import {
   Rocket,
 } from 'lucide-react';
 import WalletManager from '../components/WalletManager';
+import { useWallet } from '../components/WalletContext';
+import { useRegisterLocalCallHost } from '../components/TelephoneContext';
 import dynamic from 'next/dynamic';
 const SuperCall = dynamic(() => import('../components/SuperCall'), { ssr: false });
 const BroadcastViewer = dynamic(() => import('../components/Broadcast/BroadcastViewer'), { ssr: false });
@@ -80,6 +83,7 @@ interface CreatorClientProps {
   subscriptionBenefits?: string[];
   moveMe?: MoveMeConfig | null;
   moveMeSupporters?: MoveMeSupporter[];
+  norpoEnabled?: boolean;
 }
 
 // FAQ Accordion component for public profile
@@ -150,11 +154,13 @@ export default function CreatorClient({
   subscriptionPrice = 199,
   subscriptionBenefits = [],
   moveMe: initialMoveMe = null,
-  moveMeSupporters: initialMoveMeSupporters = []
+  moveMeSupporters: initialMoveMeSupporters = [],
+  norpoEnabled = false,
 }: CreatorClientProps) {
   const { user: clerkUser, isLoaded } = useUser();
   const { openSignIn } = useClerk();
   const { alert: customAlert, AlertDialog } = useAlertDialog();
+  const { formatCurrency: formatWalletCurrency, setLocalBalance: setGlobalWalletBalance, refreshWallet } = useWallet();
 
   const [guestId] = useState(() => Math.random().toString(36).slice(2, 7));
   const uid = clerkUser?.id || `guest-${guestId}`;
@@ -179,6 +185,7 @@ export default function CreatorClient({
   const [creditsSpent, setCreditsSpent] = useState(0);
   const [isCreatorOnline, setIsCreatorOnline] = useState(isLive);
   const [activeChannelName, setActiveChannelName] = useState<string | null>(null);
+  useRegisterLocalCallHost(isCalling && Boolean(activeChannelName));
   const [showQRModal, setShowQRModal] = useState(false);
   const [showBookingModal, setShowBookingModal] = useState(false);
   const [bookingDate, setBookingDate] = useState('');
@@ -446,6 +453,55 @@ export default function CreatorClient({
     }
   };
 
+  /** Pay with Norpo (cards + crypto globally, no KYC). Redirects to Norpo checkout. */
+  const handlePayWithNorpo = async ({
+    amount,
+    reference,
+    productName,
+    buyerEmail,
+  }: {
+    amount: number; // INR amount — we convert to USD for Norpo (₹83 ≈ $1 approx)
+    reference: string;
+    productName: string;
+    buyerEmail?: string;
+  }) => {
+    try {
+      const res = await fetch('/api/payment/norpo/create-order', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          amount: Math.round(amount / 83 * 100) / 100, // rough INR→USD for display
+          currency: 'USD',
+          reference,
+          callbackUrl: `${process.env.NEXT_PUBLIC_APP_URL || 'http://localhost:3000'}/api/payment/norpo/callback`,
+          redirectUrl: `/${username}?payment=success`,
+          customerEmail: buyerEmail || clerkUser?.emailAddresses?.[0]?.emailAddress || '',
+        }),
+      });
+
+      const data = await res.json();
+      if (!data.success || !data.orderUrl) {
+        console.error('[Norpo] Order creation failed:', data);
+        customAlert({
+          title: 'Payment Unavailable',
+          message: 'Global checkout is not configured yet. Try again later.',
+          variant: 'error',
+        });
+        return;
+      }
+
+      // Send customer to Norpo checkout page
+      window.location.href = data.orderUrl;
+    } catch (err) {
+      console.error('[Norpo] Error:', err);
+      customAlert({
+        title: 'Payment Error',
+        message: 'Failed to start global checkout.',
+        variant: 'error',
+      });
+    }
+  };
+
   const productTypeConfig: Record<string, { icon: any; label: string; color: string }> = {
     digital: { icon: Package, label: 'Digital Product', color: 'neo-green' },
     link: { icon: LinkIcon, label: 'Link / Course', color: 'neo-blue' },
@@ -529,9 +585,7 @@ export default function CreatorClient({
       // only stops us from dialling when we already know the credits aren't there.
       const known = balanceLoaded ? balance : await refreshBalance();
       if (known !== null && known < currentRate) {
-        showError(isLoggedIn
-          ? `Add ${currentRate} Credits to start a ${type} call.`
-          : `Sign in and add ${currentRate} Credits to start a ${type} call.`);
+        showError(isLoggedIn ? `Add ${formatWalletCurrency(currentRate)} (${currentRate} Credits) to start a ${type} call.` : `Sign in and add ${formatWalletCurrency(currentRate)} (${currentRate} Credits) to start a ${type} call.`);
         return;
       }
     }
@@ -701,6 +755,8 @@ export default function CreatorClient({
 
   const handleEndCall = async () => {
     console.log('[Caller] 👋 Ending Call Session');
+    const finalChannel = activeChannelName;
+    const finalDuration = isPeerConnected ? callDuration : 0;
 
     // 1. Immediately clear local UI state
     setIsCalling(false);
@@ -709,19 +765,12 @@ export default function CreatorClient({
     setCallDuration(0);
     setCreditsSpent(0);
 
-    // 2. Immediately tell the signaling hook to clear its state
-    // This prevents the useEffect from re-triggering setIsCalling(true)
-    _ablySignaling?.endActiveCall();
+    // 2. Immediately tell the signaling hook to clear its state and log call / missed call
+    _ablySignaling?.endActiveCall(finalDuration);
 
     try {
-      // 3. Notify backend and peer
-      fetch('/api/call/signal', {
-        method: 'POST',
-        body: JSON.stringify({ action: 'end', from: uid, to: username })
-      });
-
-      if (_ablySignaling?.cancelCall) {
-        await _ablySignaling.cancelCall(username);
+      if (_ablySignaling?.cancelCall && finalDuration === 0 && !_ablySignaling?.isAccepted) {
+        await _ablySignaling.cancelCall(username, finalChannel || undefined, true);
       }
     } catch (e) {
       console.error('[Caller] Error during end call cleanup:', e);
@@ -743,6 +792,8 @@ export default function CreatorClient({
       }
       const data = await res.json();
       setBalance(data.balance);
+      setGlobalWalletBalance(data.balance);
+      void refreshWallet();
       return true;
     } catch (e) {
       return false;
@@ -887,7 +938,7 @@ export default function CreatorClient({
           <div className="absolute top-6 left-6 right-6 z-[510] flex items-center justify-start">
             <div className="flex items-center gap-2">
               <div className="bg-neo-pink/10 border border-neo-pink/20 px-4 py-2 rounded-xl">
-                <span className="text-neo-pink text-sm font-black tabular-nums">-{creditsSpent} Credits</span>
+                <span className="text-neo-pink text-sm font-black tabular-nums">-{formatWalletCurrency(creditsSpent)}</span>
               </div>
               <div className="bg-black/40 backdrop-blur-xl border border-white/10 px-4 py-2 rounded-xl">
                 <span className="text-white text-sm font-black tabular-nums">{formatTime(callDuration)}</span>
@@ -1022,19 +1073,19 @@ export default function CreatorClient({
         {/* Apple Translucent Floating Top Pill Bar */}
         <div className="flex items-center justify-between mb-4">
           {isOwner ? (
-            <a
+            <Link
               href="/dashboard"
               className="flex items-center gap-1.5 text-xs font-medium text-foreground hover:text-foreground/80 bg-surface/80 dark:bg-surface/80 backdrop-blur-xl border border-border/80 dark:border-white/10 px-3.5 py-1.5 rounded-full shadow-[0_2px_8px_rgba(0,0,0,0.03)] active:scale-95 transition-all"
             >
               <ArrowLeft className="w-3.5 h-3.5" /> Studio
-            </a>
+            </Link>
           ) : (
-            <a
+            <Link
               href="/explore"
               className="flex items-center gap-1.5 text-xs font-medium text-foreground hover:text-foreground/80 bg-surface/80 dark:bg-surface/80 backdrop-blur-xl border border-border/80 dark:border-white/10 px-3.5 py-1.5 rounded-full shadow-[0_2px_8px_rgba(0,0,0,0.03)] active:scale-95 transition-all"
             >
               <ArrowLeft className="w-3.5 h-3.5" /> Explore
-            </a>
+            </Link>
           )}
 
           <div className="flex items-center gap-2">
@@ -1228,9 +1279,22 @@ export default function CreatorClient({
                 <Check className="w-3.5 h-3.5 text-green-500" /> Believer
               </button>
             ) : (
-              <button onClick={handleSubscribe} disabled={isSubscribing} className="bg-foreground text-background text-xs font-semibold px-4 py-2.5 rounded-lg shrink-0 hover:opacity-90 transition-opacity disabled:opacity-50">
-                {isSubscribing ? <><Loader2 className="w-3.5 h-3.5 animate-spin inline mr-1" /> Loading...</> : 'Back Art · ₹199 / 30 Days'}
-              </button>
+              <>
+                <button onClick={handleSubscribe} disabled={isSubscribing} className="bg-foreground text-background text-xs font-semibold px-4 py-2.5 rounded-lg shrink-0 hover:opacity-90 transition-opacity disabled:opacity-50">
+                  {isSubscribing ? <><Loader2 className="w-3.5 h-3.5 animate-spin inline mr-1" /> Loading...</> : 'Back Art · ₹199 / 30 Days'}
+                </button>
+                {norpoEnabled && (
+                  <button
+                    onClick={() => handlePayWithNorpo({ amount: 199, reference: `sub_${username}_${Date.now()}`, productName: `Inner Circle: @${username}`, buyerEmail: clerkUser?.emailAddresses?.[0]?.emailAddress })}
+                    disabled={isSubscribing}
+                    className="bg-surface border border-border text-foreground text-xs font-semibold px-4 py-2.5 rounded-lg shrink-0 hover:bg-background transition-colors flex items-center gap-1.5 disabled:opacity-50"
+                    title="Pay with card or crypto (USDC, USDT, ETH, BTC, SOL) — no KYC"
+                  >
+                    <span className="text-[10px]">🌍</span>
+                    <span>Global · Card/Crypto</span>
+                  </button>
+                )}
+              </>
             )}
           </div>
 
@@ -1244,7 +1308,7 @@ export default function CreatorClient({
                 <Video className="w-5 h-5 text-foreground" />
                 <div>
                   <h4 className="font-semibold text-sm text-foreground">Book a Video Call</h4>
-                  {videoRate ? <p className="text-xs text-muted">₹{videoRate} / min</p> : null}
+                  {videoRate ? <p className="text-xs text-muted tabular-nums">{formatWalletCurrency(videoRate)} / min</p> : null}
                 </div>
               </div>
               <ArrowRight className="w-4 h-4 text-muted group-hover:text-foreground transition-colors" />
@@ -1258,7 +1322,7 @@ export default function CreatorClient({
                 <Mic className="w-5 h-5 text-foreground" />
                 <div>
                   <h4 className="font-semibold text-sm text-foreground">Book an Audio Call</h4>
-                  {audioRate ? <p className="text-xs text-muted">₹{audioRate} / min</p> : null}
+                  {audioRate ? <p className="text-xs text-muted tabular-nums">{formatWalletCurrency(audioRate)} / min</p> : null}
                 </div>
               </div>
               <ArrowRight className="w-4 h-4 text-muted group-hover:text-foreground transition-colors" />
@@ -1282,15 +1346,16 @@ export default function CreatorClient({
           <div className="grid grid-cols-2 gap-3">
             <button
               onClick={() => {
-                if (isOwner) {
-                  showError("This is a preview! Fans will use this to ping you.");
+                if (!isLoggedIn && !isSimulated) {
+                  openSignIn({ forceRedirectUrl: window.location.pathname });
                   return;
                 }
                 setShowPingModal(true);
               }}
-              className="bg-amber-400 border border-black rounded-2xl py-3.5 flex items-center justify-center gap-2 hover:bg-amber-300 transition-colors font-black text-sm text-black shadow-[3px_3px_0px_0px_rgba(0,0,0,1)] active:translate-x-[1px] active:translate-y-[1px] active:shadow-none"
+              className="bg-foreground text-background rounded-2xl py-3.5 px-4 flex items-center justify-center gap-2 hover:opacity-90 active:scale-[0.98] transition-all font-semibold text-sm shadow-sm cursor-pointer"
             >
-              <Zap className="w-4 h-4 fill-black" /> Ping for Sesh
+              <Zap className="w-4 h-4 text-amber-400 fill-amber-400" />
+              <span>Ping</span>
             </button>
 
             <button onClick={() => {
@@ -1299,18 +1364,18 @@ export default function CreatorClient({
                 return;
               }
               router.push(`/dashboard?tab=inbox&to=${username}`);
-            }} className="bg-surface border border-border rounded-2xl py-3.5 flex items-center justify-center gap-2 hover:bg-background transition-colors font-medium text-sm text-foreground shadow-sm">
-              <MessageSquare className="w-4 h-4" /> Message
+            }} className="bg-surface border border-border rounded-2xl py-3.5 px-4 flex items-center justify-center gap-2 hover:bg-background hover:border-foreground/30 active:scale-[0.98] transition-all font-semibold text-sm text-foreground shadow-sm cursor-pointer">
+              <MessageSquare className="w-4 h-4" />
+              <span>Message</span>
             </button>
           </div>
 
-          {showPingModal && (
-            <PingModal
-              isOpen={showPingModal}
-              onClose={() => setShowPingModal(false)}
-              targetUsername={username}
-            />
-          )}
+          <PingModal
+            isOpen={showPingModal}
+            onClose={() => setShowPingModal(false)}
+            targetUsername={username}
+            isPreview={isOwner}
+          />
 
           {/* Fundraiser Card */}
           {fundraiser && fundraiser.isActive && (

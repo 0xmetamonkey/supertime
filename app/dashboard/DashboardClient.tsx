@@ -35,6 +35,8 @@ import { useTheme } from '../components/ThemeProvider';
 import MessagesPanel from '../components/chat/upgrade/MessagesPanel';
 import ActiveChatWindow from '../components/chat/upgrade/ActiveChatWindow';
 import ProfileQRModal from '../components/ProfileQRModal';
+import WalletPill from '../components/WalletPill';
+import { useWallet } from '../components/WalletContext';
 
 interface UIProps {
   session: any;
@@ -65,8 +67,9 @@ export default function DashboardClient({ session, username: initialUsername, ro
   const [claimError, setClaimError] = useState('');
 
   const [activeTab, setActiveTab] = useState<Tab>('overview');
-  const [balance, setBalance] = useState(initialBalance);
-  const [withdrawable, setWithdrawable] = useState(initialWithdrawable);
+  const { balance: liveBalance, withdrawable: liveWithdrawable, loaded: walletLoaded } = useWallet();
+  const balance = walletLoaded ? liveBalance : initialBalance;
+  const withdrawable = walletLoaded ? liveWithdrawable : initialWithdrawable;
   const [copiedLink, setCopiedLink] = useState(false);
   const [showQRModal, setShowQRModal] = useState(false);
   const [activeChatUser, setActiveChatUser] = useState<string | null>(null);
@@ -478,6 +481,7 @@ export default function DashboardClient({ session, username: initialUsername, ro
                 {menuItems.find(m => m.id === activeTab)?.label}
               </h2>
               <div className="flex items-center gap-2 sm:gap-3">
+                <WalletPill showForGuests={false} />
                 {username && (
                   <>
                     <a

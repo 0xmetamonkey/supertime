@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState } from 'react';
-import { Play, Pause, Check, CheckCheck, Image as ImageIcon, Download, ExternalLink } from 'lucide-react';
+import { Play, Pause, Check, CheckCheck, Image as ImageIcon, Download, ExternalLink, Zap, Clock, Phone, Video, PhoneMissed } from 'lucide-react';
 import Link from 'next/link';
 import { TEAM_MEMBERS } from '../../../config';
 import type { ChatMessage } from './useChatConnection';
@@ -10,6 +10,7 @@ interface MessageBubbleProps {
   message: ChatMessage;
   isMe: boolean;
   formatTime: (ts: number) => string;
+  onCallBack?: (callType: 'audio' | 'video') => void;
 }
 
 /** Simulated SVG waveform for audio messages */
@@ -131,7 +132,7 @@ function DeliveryTicks({ status = 'sent' }: DeliveryTicksProps) {
 /** Maximum characters before a message is truncated with "Read more" */
 const TEXT_TRUNCATE_LIMIT = 500;
 
-export default function MessageBubble({ message, isMe, formatTime }: MessageBubbleProps) {
+export default function MessageBubble({ message, isMe, formatTime, onCallBack }: MessageBubbleProps) {
   const msgType = message.type || 'text';
   const [expanded, setExpanded] = useState(false);
 
@@ -195,6 +196,82 @@ export default function MessageBubble({ message, isMe, formatTime }: MessageBubb
         {(msgType === 'text' || !msgType) && (
           renderTruncatedText(message.text, "text-sm leading-relaxed break-words whitespace-pre-wrap")
         )}
+
+        {/* Ping Sesh Request Card */}
+        {msgType === 'ping' && (
+          <div className="space-y-2 py-0.5">
+            <div className="flex items-center gap-2 flex-wrap">
+              <span className="inline-flex items-center gap-1 text-[11px] font-semibold px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-500 border border-amber-500/25">
+                <Zap className="w-3 h-3 fill-current" />
+                {message.meta?.pingType === 'paid' ? 'Paid Sesh Ping' : 'Free Sesh Ping'}
+              </span>
+              {message.meta?.duration && (
+                <span className="inline-flex items-center gap-1 text-[11px] opacity-75">
+                  <Clock className="w-3 h-3" />
+                  {message.meta.duration}m
+                </span>
+              )}
+            </div>
+            <p className="text-sm leading-relaxed break-words whitespace-pre-wrap">
+              {message.meta?.note || (message.meta?.pingType === 'paid' ? 'Requested a paid session with you.' : 'Requested a free session with you.')}
+            </p>
+          </div>
+        )}
+
+        {/* Call / Missed Call Event Card */}
+        {msgType === 'call' && (() => {
+          const callType: 'audio' | 'video' = message.meta?.callType === 'video' ? 'video' : 'audio';
+          const callStatus: string = message.meta?.callStatus || 'missed';
+          const isMissed = callStatus === 'missed' || callStatus === 'declined';
+          const durationSec = Number(message.meta?.durationSeconds || 0);
+          const mins = Math.floor(durationSec / 60);
+          const secs = durationSec % 60;
+          const durationStr = `${mins}:${secs.toString().padStart(2, '0')}`;
+
+          return (
+            <div className="flex items-center gap-3 py-1">
+              <div
+                className={`w-9 h-9 rounded-full flex items-center justify-center shrink-0 ${
+                  isMissed
+                    ? 'bg-rose-500/15 text-rose-500 border border-rose-500/25'
+                    : 'bg-emerald-500/15 text-emerald-500 border border-emerald-500/25'
+                }`}
+              >
+                {isMissed ? (
+                  <PhoneMissed className="w-4 h-4" />
+                ) : callType === 'video' ? (
+                  <Video className="w-4 h-4" />
+                ) : (
+                  <Phone className="w-4 h-4" />
+                )}
+              </div>
+              <div className="min-w-0 flex-1">
+                <p className={`text-sm font-semibold leading-tight ${isMissed ? 'text-rose-400' : ''}`}>
+                  {isMissed
+                    ? isMe
+                      ? callStatus === 'declined'
+                        ? `${callType === 'video' ? 'Video' : 'Audio'} call declined`
+                        : `No answer (${callType})`
+                      : `Missed ${callType} call`
+                    : `${callType === 'video' ? 'Video' : 'Audio'} call`}
+                </p>
+                <p className="text-[11px] opacity-65 mt-0.5 tabular-nums">
+                  {isMissed ? 'Tap to call back' : `Duration ${durationStr}`}
+                </p>
+              </div>
+              {onCallBack && (
+                <button
+                  type="button"
+                  onClick={() => onCallBack(callType)}
+                  className="px-2.5 py-1.5 rounded-lg bg-foreground/10 hover:bg-foreground/20 text-xs font-semibold transition-colors cursor-pointer shrink-0 flex items-center gap-1"
+                >
+                  {callType === 'video' ? <Video className="w-3 h-3" /> : <Phone className="w-3 h-3" />}
+                  <span>Call</span>
+                </button>
+              )}
+            </div>
+          );
+        })()}
 
         {/* Audio waveform */}
         {msgType === 'audio' && (

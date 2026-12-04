@@ -8,6 +8,10 @@ import { X, CreditCard, Wallet, TrendingUp, Coins, Sparkles } from 'lucide-react
 import { useAlertDialog } from '../components/AlertDialog';
 import STWalletManager from '../components/protocol/STWalletManager';
 import NetWorthModal from '../components/NetWorthModal';
+import CurrencySelector from '../components/CurrencySelector';
+import { useWallet } from '../components/WalletContext';
+import { startWalletTopUp } from '../lib/walletCheckout';
+import { useUser } from '@clerk/nextjs';
 
 interface WalletTabProps {
   withdrawable: number;
@@ -15,9 +19,21 @@ interface WalletTabProps {
   username?: string;
 }
 
-export default function WalletTab({ withdrawable, balance, username = '' }: WalletTabProps) {
+export default function WalletTab({ withdrawable: propWithdrawable, balance: propBalance, username = '' }: WalletTabProps) {
   const router = useRouter();
+  const { user } = useUser();
   const { alert: customAlert, AlertDialog } = useAlertDialog();
+  const {
+    balance: ctxBalance,
+    withdrawable: ctxWithdrawable,
+    loaded: walletLoaded,
+    currency,
+    currencyConfig,
+    formatCurrency,
+    refreshWallet,
+  } = useWallet();
+  const balance = walletLoaded ? ctxBalance : propBalance;
+  const withdrawable = walletLoaded ? ctxWithdrawable : propWithdrawable;
   
   const [isProcessing, setIsProcessing] = useState(false);
   const [showWithdrawModal, setShowWithdrawModal] = useState(false);
@@ -26,90 +42,31 @@ export default function WalletTab({ withdrawable, balance, username = '' }: Wall
   const [upiId, setUpiId] = useState('');
   const [withdrawAmount, setWithdrawAmount] = useState<number>(0);
 
-  const loadRazorpay = () => new Promise((resolve) => {
-    if ((window as any).Razorpay) return resolve(true);
-    const script = document.createElement('script');
-    script.src = 'https://checkout.razorpay.com/v1/checkout.js';
-    script.onload = () => resolve(true);
-    script.onerror = () => resolve(false);
-    document.body.appendChild(script);
-  });
-
   const handleRecharge = async (amount: number) => {
     setIsProcessing(true);
-    try {
-      const isLoaded = await loadRazorpay();
-      if (!isLoaded) {
-        throw new Error("Razorpay SDK failed to load. Please check your connection or disable adblockers.");
-      }
-      const orderRes = await fetch('/api/payment/create-order', {
-        method: 'POST',
-        body: JSON.stringify({ amount: amount }), // Amount in INR
-      });
-      const orderData = await orderRes.json();
-      if (orderData.error) throw new Error(orderData.error);
+    const result = await startWalletTopUp({
+      amountInr: amount,
+      prefill: {
+        email: user?.primaryEmailAddress?.emailAddress,
+        name: user?.fullName || undefined,
+      },
+    });
+    setIsProcessing(false);
 
-      const options = {
-        key: orderData.keyId,
-        amount: orderData.amount,
-        currency: orderData.currency,
-        name: "Supertime",
-        description: `Add ${amount} Credits`,
-        order_id: orderData.orderId,
-        handler: async function (response: any) {
-          try {
-            const verifyRes = await fetch('/api/payment/verify', {
-              method: 'POST',
-              body: JSON.stringify({
-                razorpay_order_id: response.razorpay_order_id,
-                razorpay_payment_id: response.razorpay_payment_id,
-                razorpay_signature: response.razorpay_signature
-              })
-            });
-            const verifyData = await verifyRes.json();
-            if (verifyData.success) {
-              customAlert({
-                title: 'Top Up Success',
-                message: 'Energy Loaded! Your credits are ready.',
-                variant: 'success',
-              }).then(() => {
-                window.location.reload();
-              });
-            } else {
-              customAlert({
-                title: 'Verification Failed',
-                message: 'Payment Verification Failed.',
-                variant: 'error',
-              });
-            }
-          } catch (err) {
-            customAlert({
-              title: 'Verification Error',
-              message: 'Payment failed during verification.',
-              variant: 'error',
-            });
-          }
-        },
-        theme: { color: "#D652FF" }
-      };
-
-      const rzp1 = new (window as any).Razorpay(options);
-      rzp1.on('payment.failed', function (response: any) {
-        customAlert({
-          title: 'Payment Aborted',
-          message: "Transaction Aborted: " + response.error.description,
-          variant: 'warning',
-        });
+    if (result.status === 'paid') {
+      await refreshWallet();
+      setShowTopUpModal(false);
+      await customAlert({
+        title: 'Top Up Success',
+        message: `Energy Loaded! ${result.newCreditsAdded.toLocaleString()} credits (${formatCurrency(result.amountInr)}) ready.`,
+        variant: 'success',
       });
-      rzp1.open();
-    } catch (e: any) {
-      customAlert({
+    } else if (result.status === 'failed') {
+      await customAlert({
         title: 'Recharge Error',
-        message: `Could not initiate payment: ${e.message}`,
+        message: result.error,
         variant: 'error',
       });
-    } finally {
-      setIsProcessing(false);
     }
   };
 
@@ -158,6 +115,17 @@ export default function WalletTab({ withdrawable, balance, username = '' }: Wall
 
   return (
     <div className="space-y-8 relative">
+      {/* DISPLAY CURRENCY BAR */}
+      <div className="bg-surface border border-border rounded-2xl p-4 sm:px-6 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div>
+          <span className="text-xs font-bold uppercase tracking-wider text-muted block">Display Currency</span>
+          <span className="text-xs text-muted">
+            Showing wallet &amp; earnings in <strong className="text-foreground">{currencyConfig.name} ({currency})</strong>
+          </span>
+        </div>
+        <CurrencySelector />
+      </div>
+
       {/* CREATIVE NET WORTH VALUATION CARD */}
       <div className="bg-gradient-to-br from-amber-500/10 via-amber-500/[0.04] to-transparent border border-amber-500/25 rounded-2xl p-6 sm:p-8 shadow-sm flex flex-col md:flex-row md:items-center justify-between gap-6 relative overflow-hidden">
         <div className="relative z-10">
@@ -192,8 +160,11 @@ export default function WalletTab({ withdrawable, balance, username = '' }: Wall
         <div className="bg-white dark:bg-surface border border-gray-100 dark:border-border rounded-2xl p-8 shadow-sm transition-colors flex flex-col justify-between">
           <div>
             <span className="text-sm font-medium text-gray-500">Settled Earnings</span>
-            <h2 className="text-4xl font-medium tracking-tight text-gray-900 dark:text-foreground mt-2 mb-4">₹{withdrawable.toLocaleString()}</h2>
-            <p className="text-sm text-gray-500 dark:text-muted mb-8">
+            <h2 className="text-4xl font-medium tracking-tight text-gray-900 dark:text-foreground mt-2 mb-1 tabular-nums">{formatCurrency(withdrawable)}</h2>
+            {currency !== 'INR' && (
+              <p className="text-xs text-gray-500 dark:text-muted mb-3 tabular-nums">₹{withdrawable.toLocaleString()} INR base</p>
+            )}
+            <p className="text-sm text-gray-500 dark:text-muted mb-8 mt-2">
               Available to withdraw to your linked bank account.
             </p>
           </div>
@@ -214,10 +185,13 @@ export default function WalletTab({ withdrawable, balance, username = '' }: Wall
         <div className="bg-gray-100 dark:bg-surface border border-gray-200 dark:border-border rounded-2xl p-8 shadow-sm transition-colors text-gray-900 dark:text-foreground flex flex-col justify-between relative overflow-hidden group">
           <div className="absolute -right-12 -top-12 w-48 h-48 bg-neo-pink/10 rounded-full blur-3xl group-hover:bg-neo-pink/20 transition-all pointer-events-none" />
           <div className="relative z-10">
-            <span className="text-sm font-medium text-gray-500">Credits</span>
-            <h2 className="text-4xl font-medium tracking-tight text-gray-900 dark:text-foreground mt-2 mb-4">{balance.toLocaleString()} Credits</h2>
+            <span className="text-sm font-medium text-gray-500">Spending Balance</span>
+            <h2 className="text-4xl font-medium tracking-tight text-gray-900 dark:text-foreground mt-2 mb-1 tabular-nums">{formatCurrency(balance)}</h2>
+            <p className="text-xs text-gray-500 dark:text-muted mb-3 tabular-nums">
+              {balance.toLocaleString()} Credits · 1 Credit = ₹1
+            </p>
             <p className="text-sm text-gray-500 dark:text-muted mb-8">
-              Use credits to book artists and access premium features.
+              Use balance to book artists, ring calls, and access premium features.
             </p>
           </div>
           <button 
@@ -339,10 +313,10 @@ export default function WalletTab({ withdrawable, balance, username = '' }: Wall
                     disabled={isProcessing}
                     className="bg-gray-50 dark:bg-background border border-gray-200 dark:border-border p-4 rounded-xl flex flex-col items-center justify-center gap-1 hover:border-gray-900 dark:hover:border-foreground transition-all group disabled:opacity-50"
                   >
-                    <span className="text-lg font-semibold text-gray-900 dark:text-foreground group-hover:text-green-500 transition-colors">
-                      {amount}
+                    <span className="text-lg font-semibold text-gray-900 dark:text-foreground group-hover:text-green-500 transition-colors tabular-nums">
+                      {formatCurrency(amount)}
                     </span>
-                    <span className="text-xs text-gray-500 font-medium">Credits</span>
+                    <span className="text-xs text-gray-500 font-medium tabular-nums">{amount} Credits</span>
                   </button>
                 ))}
               </div>

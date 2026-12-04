@@ -253,6 +253,30 @@ export function formatCurrencyValue(amount: number, code: CurrencyCode): string 
 }
 
 /**
+ * Convert an INR amount to the target currency and format cleanly for UI display,
+ * preserving enough precision for small transaction amounts (e.g., call rates or balances in crypto).
+ */
+export function formatInrInCurrency(amountInr: number, code: CurrencyCode): string {
+  const cfg = SUPPORTED_CURRENCIES[code] || SUPPORTED_CURRENCIES.INR;
+  const converted = amountInr / cfg.rateAgainstInr;
+
+  if (code === 'BTC') {
+    if (converted === 0) return `${cfg.symbol}0`;
+    return `${cfg.symbol}${converted < 0.0001 ? converted.toFixed(7) : converted < 0.01 ? converted.toFixed(6) : converted.toFixed(4)}`;
+  }
+  if (code === 'ETH') {
+    if (converted === 0) return `${cfg.symbol}0`;
+    return `${cfg.symbol}${converted < 0.01 ? converted.toFixed(5) : converted.toFixed(3)}`;
+  }
+  if (code === 'SOL') {
+    if (converted === 0) return `${cfg.symbol}0`;
+    return `${cfg.symbol}${converted < 0.1 ? converted.toFixed(4) : converted.toFixed(2)}`;
+  }
+
+  return formatCurrencyValue(converted, code);
+}
+
+/**
  * Convert INR amount into all supported currencies
  */
 export function convertInrToAll(amountInr: number): Record<CurrencyCode, number> {

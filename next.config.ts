@@ -50,7 +50,18 @@ const nextConfig: NextConfig = {
     "localhost:3000",
   ],
   async headers() {
-    return [{ source: '/:path*', headers: SECURITY_HEADERS }];
+    return [
+      // Serve the APK with the correct MIME type so browsers download it
+      // rather than routing it through the [username] catch-all.
+      {
+        source: '/Supertime.apk',
+        headers: [
+          { key: 'Content-Type', value: 'application/vnd.android.package-archive' },
+          { key: 'Content-Disposition', value: 'attachment; filename="Supertime.apk"' },
+        ],
+      },
+      { source: '/:path*', headers: SECURITY_HEADERS },
+    ];
   },
   async rewrites() {
     // Only a local convenience: dev runs the signaling server on 3001 and this

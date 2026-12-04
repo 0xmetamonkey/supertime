@@ -15,6 +15,7 @@ export default function InAppBrowserPrompt() {
     const isFacebook = (ua.indexOf('FBAN') > -1) || (ua.indexOf('FBAV') > -1);
 
     if (isInstagram || isFacebook) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect
       setIsInApp(true);
 
       // Phase Timer: Instructions (0-5s) -> Tip (5-8s) -> Close

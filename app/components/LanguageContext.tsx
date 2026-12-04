@@ -1,6 +1,6 @@
 'use client';
 
-import React, { createContext, useContext, useState, useEffect } from 'react';
+import React, { createContext, useContext, useState } from 'react';
 
 export type Language = 'en' | 'hi' | 'es' | 'fr' | 'te' | 'ta';
 
@@ -310,15 +310,11 @@ const translations: Record<Language, Record<string, string>> = {
 const LanguageContext = createContext<LanguageContextProps | undefined>(undefined);
 
 export const LanguageProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const [language, setLanguageState] = useState<Language>('en');
-
-  useEffect(() => {
-    // Load language preference if set previously
+  const [language, setLanguageState] = useState<Language>(() => {
+    if (typeof window === 'undefined') return 'en';
     const savedLang = localStorage.getItem('supertime_lang') as Language;
-    if (savedLang && translations[savedLang]) {
-      setLanguageState(savedLang);
-    }
-  }, []);
+    return (savedLang && translations[savedLang]) ? savedLang : 'en';
+  });
 
   const setLanguage = (lang: Language) => {
     if (translations[lang]) {

@@ -1,4 +1,5 @@
 import { auth, currentUser } from "@clerk/nextjs/server";
+import Link from 'next/link';
 import CreatorWrapper from "./CreatorWrapper";
 import { kv } from "@vercel/kv";
 import { Metadata } from 'next';
@@ -94,9 +95,9 @@ export default async function CreatorPage({ params }: Props) {
           <p className="text-xl font-bold text-zinc-600 mb-12 uppercase">
             The username <span className="text-neo-pink italic">@{username}</span> is available for you to claim!
           </p>
-          <a href="/" className="neo-btn bg-black text-white hover:bg-zinc-800 inline-block px-12 py-6 text-xl">
+          <Link href="/" className="neo-btn bg-black text-white hover:bg-zinc-800 inline-block px-12 py-6 text-xl">
             Claim it now
-          </a>
+          </Link>
         </div>
       </div>
     );
@@ -180,6 +181,7 @@ export default async function CreatorPage({ params }: Props) {
       isRoomFree={(socials as any).isRoomFree}
       moveMe={moveMe}
       moveMeSupporters={moveMeSupporters}
+      norpoEnabled={!!process.env.NORPO_API_KEY}
     />
   );
 }

@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useEffect, useState, useCallback, useRef } from 'react';
+import Link from 'next/link';
 import { Zap, MessageSquare, PhoneOff, Trash2 } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import ChatHeader from './ChatHeader';
@@ -8,6 +9,8 @@ import MessageBubble from './MessageBubble';
 import ChatInput from './ChatInput';
 import { useChatConnection, type ChatUser } from './useChatConnection';
 import { getProfileImage } from '../../../actions';
+import { useWallet } from '../../WalletContext';
+import { useTelephone, useRegisterLocalCallHost } from '../../TelephoneContext';
 
 interface ActiveChatWindowProps {
   user: ChatUser;
@@ -17,8 +20,10 @@ interface ActiveChatWindowProps {
   onDeleteChat?: () => void;
 }
 
-export default function ActiveChatWindow({ user, recipient, balance = 0, onBack, onDeleteChat }: ActiveChatWindowProps) {
+export default function ActiveChatWindow({ user, recipient, balance: propBalance = 0, onBack, onDeleteChat }: ActiveChatWindowProps) {
   const chat = useChatConnection(user, recipient);
+  const { balance: ctxBalance, loaded: walletLoaded, formatCurrency } = useWallet();
+  const balance = walletLoaded ? ctxBalance : propBalance;
 
   // ── Call State ──
   const [isCalling, setIsCalling] = useState(false);
@@ -32,6 +37,9 @@ export default function ActiveChatWindow({ user, recipient, balance = 0, onBack,
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
   const SuperCallRef = useRef<any>(null);
+  const callerRingerRef = useRef<HTMLAudioElement | null>(null);
+  const telephone = useTelephone();
+  useRegisterLocalCallHost(isCalling && Boolean(activeChannelName));
 
   const [recipientImage, setRecipientImage] = useState<string | undefined>(undefined);
 
@@ -62,11 +70,61 @@ export default function ActiveChatWindow({ user, recipient, balance = 0, onBack,
     if (isCalling && !SuperCallRef.current) {
       import('../../SuperCall').then((mod) => {
         SuperCallRef.current = mod.default;
-        // Force re-render
         setActiveChannelName((prev) => prev);
       });
     }
   }, [isCalling]);
+
+  // Refresh Inbox badges when chat history opens (GET /api/chat marks missed calls opened)
+  useEffect(() => {
+    if (!chat.loading) {
+      window.dispatchEvent(new Event('supertime:inbox-updated'));
+    }
+  }, [chat.loading, recipient]);
+
+  // Outgoing ringer audio while awaiting answer
+  useEffect(() => {
+    const shouldRing = isCalling && !isPeerConnected && !telephone.isAccepted;
+    if (shouldRing) {
+      if (!callerRingerRef.current) {
+        callerRingerRef.current = new Audio('/Aura_Call_2026-06-04T070202.wav');
+        callerRingerRef.current.loop = true;
+      }
+      callerRingerRef.current.play().catch(() => {});
+    } else if (callerRingerRef.current) {
+      callerRingerRef.current.pause();
+      callerRingerRef.current.currentTime = 0;
+    }
+    return () => {
+      if (callerRingerRef.current) {
+        callerRingerRef.current.pause();
+      }
+    };
+  }, [isCalling, isPeerConnected, telephone.isAccepted]);
+
+  // Handle remote rejection
+  useEffect(() => {
+    if (telephone.hasBeenRejected && isCalling) {
+      showCallError(`@${recipient} declined the call.`);
+      setIsCalling(false);
+      setActiveChannelName(null);
+      setIsPeerConnected(false);
+      setCallDuration(0);
+      setCallType(null);
+      telephone.setHasBeenRejected(false);
+    }
+  }, [telephone.hasBeenRejected, isCalling, recipient, telephone]);
+
+  // Handle remote cancel or 45s missed-call timeout
+  useEffect(() => {
+    if (isCalling && !telephone.activeCall && activeChannelName && !telephone.isAccepted) {
+      setIsCalling(false);
+      setActiveChannelName(null);
+      setIsPeerConnected(false);
+      setCallDuration(0);
+      setCallType(null);
+    }
+  }, [isCalling, telephone.activeCall, telephone.isAccepted, activeChannelName]);
 
   // Call duration timer
   useEffect(() => {
@@ -107,23 +165,11 @@ export default function ActiveChatWindow({ user, recipient, balance = 0, onBack,
         return;
       }
 
-      // Use the signal API to initiate the call (same as CreatorClient fallback path)
-      const response = await fetch('/api/call/signal', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          action: 'call',
-          from: user.username,
-          fromName: user.username,
-          to: recipient,
-          type,
-        }),
-      });
-      const data = await response.json();
-
-      if (data.success && data.channelName) {
+      // Use unified telephone signaling (persists signal + Ably + FCM + missed call log)
+      const channelName = await telephone.initiateCall(recipient, type, user.username);
+      if (channelName) {
         setCallType(type);
-        setActiveChannelName(data.channelName);
+        setActiveChannelName(channelName);
         setIsCalling(true);
         setCallDuration(0);
         setIsPeerConnected(false);
@@ -134,9 +180,13 @@ export default function ActiveChatWindow({ user, recipient, balance = 0, onBack,
       console.error('[Chat Call] Error initiating call:', e);
       showCallError('Connection error. Please try again.');
     }
-  }, [isCalling, user.username, recipient, balance]);
+  }, [isCalling, user.username, recipient, balance, telephone]);
 
   const handleEndCall = useCallback(async () => {
+    const finalChannel = activeChannelName;
+    const finalDuration = isPeerConnected ? callDuration : 0;
+    const wasAnswered = isPeerConnected || telephone.isAccepted;
+
     setIsCalling(false);
     setActiveChannelName(null);
     setIsPeerConnected(false);
@@ -144,19 +194,15 @@ export default function ActiveChatWindow({ user, recipient, balance = 0, onBack,
     setCallType(null);
 
     try {
-      await fetch('/api/call/signal', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          action: 'end',
-          from: user.username,
-          to: recipient,
-        }),
-      });
+      if (!wasAnswered && finalChannel) {
+        await telephone.cancelCall(recipient, finalChannel, true);
+      } else {
+        telephone.endActiveCall(finalDuration);
+      }
     } catch (e) {
       console.error('[Chat Call] Error ending call:', e);
     }
-  }, [user.username, recipient]);
+  }, [recipient, activeChannelName, isPeerConnected, callDuration, telephone]);
 
   const handleDeleteChat = useCallback(async () => {
     setIsDeleting(true);
@@ -197,6 +243,9 @@ export default function ActiveChatWindow({ user, recipient, balance = 0, onBack,
           onAudioCall={() => handleStartCall('audio')}
           onVideoCall={() => handleStartCall('video')}
           onDeleteChat={() => setShowDeleteConfirm(true)}
+          onPingSent={(dmMessage) => {
+            if (dmMessage) chat.addMessage(dmMessage);
+          }}
           isCallActive={isCalling}
         />
 
@@ -255,6 +304,7 @@ export default function ActiveChatWindow({ user, recipient, balance = 0, onBack,
                         message={msg}
                         isMe={msg.from === user.username}
                         formatTime={chat.formatTime}
+                        onCallBack={(cbType) => handleStartCall(cbType)}
                       />
                     ))}
                   </div>
@@ -396,7 +446,7 @@ export default function ActiveChatWindow({ user, recipient, balance = 0, onBack,
               </div>
               <h3 className="text-xl font-bold mb-2 text-foreground">Low Balance</h3>
               <p className="text-sm text-muted mb-6">
-                You need at least <strong className="text-foreground">{requiredRate} tokens</strong> to start this call. Your current balance is {balance} tokens.
+                You need at least <strong className="text-foreground">{formatCurrency(requiredRate)}</strong> ({requiredRate} credits) to start this call. Your current balance is <strong className="text-foreground">{formatCurrency(balance)}</strong>.
               </p>
               <div className="flex gap-3">
                 <button
@@ -405,12 +455,12 @@ export default function ActiveChatWindow({ user, recipient, balance = 0, onBack,
                 >
                   Cancel
                 </button>
-                <a
+                <Link
                   href="/dashboard?tab=wallet"
                   className="flex-1 px-4 py-2.5 rounded-xl font-semibold text-sm bg-foreground text-background hover:opacity-90 transition-opacity flex items-center justify-center"
                 >
                   Top-up Tokens
-                </a>
+                </Link>
               </div>
             </motion.div>
           </div>

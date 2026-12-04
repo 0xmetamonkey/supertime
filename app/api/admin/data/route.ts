@@ -1,9 +1,17 @@
-import { NextRequest, NextResponse } from 'next/server';
+import { NextResponse } from 'next/server';
 import { currentUser } from '@clerk/nextjs/server';
 import { kv } from '@vercel/kv';
 import { ADMIN_EMAILS } from '../../../config';
+import { WithdrawalRequest } from '@/app/lib/economics';
 
-export async function GET(req: NextRequest) {
+export const dynamic = 'force-dynamic';
+
+const hasKV = Boolean(
+  process.env.KV_URL ||
+    (process.env.KV_REST_API_URL && process.env.KV_REST_API_TOKEN)
+);
+
+export async function GET() {
   const user = await currentUser();
   const email = user?.emailAddresses?.[0]?.emailAddress?.toLowerCase();
 
@@ -11,65 +19,172 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 403 });
   }
 
-  if (!process.env.KV_URL) {
-    return NextResponse.json({ users: [] }); // Dev mode without KV
+  if (!hasKV) {
+    return NextResponse.json({
+      users: [],
+      withdrawals: [],
+      config: {
+        agoraAppId: process.env.NEXT_PUBLIC_AGORA_APP_ID ? 'Configured' : 'MISSING',
+        agoraCert: process.env.AGORA_APP_CERTIFICATE ? 'Configured' : 'MISSING',
+        kvConnected: false,
+      },
+    });
   }
 
-  const ownerKeys = await kv.keys('owner:*');
-  const balanceKeys = await kv.keys('balance:*');
-  const verifiedKeys = await kv.keys('user:*:verified');
-  const disabledKeys = await kv.keys('user:*:disabled');
+  const [ownerKeys, balanceKeys, withdrawableKeys, verifiedKeys, disabledKeys, liveKeys, withdrawals] =
+    await Promise.all([
+      kv.keys('owner:*'),
+      kv.keys('balance:*'),
+      kv.keys('withdrawable:*'),
+      kv.keys('user:*:verified'),
+      kv.keys('user:*:disabled'),
+      kv.keys('user:*:isLive'),
+      kv.get<WithdrawalRequest[]>('withdrawals:list'),
+    ]);
 
-  const users = new Map();
+  const users = new Map<
+    string,
+    {
+      email: string;
+      username: string;
+      role: string;
+      balance: number;
+      withdrawable: number;
+      isVerified: boolean;
+      isDisabled: boolean;
+      isLive: boolean;
+      lastSeenAt?: number;
+      lastPath?: string;
+      lastEvent?: string;
+      device?: string;
+      country?: string;
+    }
+  >();
 
   const getUser = (userEmail: string) => {
-    if (!users.has(userEmail)) {
-      users.set(userEmail, {
-        email: userEmail,
+    const normalized = userEmail.toLowerCase();
+    if (!users.has(normalized)) {
+      users.set(normalized, {
+        email: normalized,
         username: 'N/A',
         role: 'Caller',
         balance: 0,
+        withdrawable: 0,
         isVerified: false,
-        isDisabled: false
+        isDisabled: false,
+        isLive: false,
       });
     }
-    return users.get(userEmail);
+    return users.get(normalized)!;
   };
 
-  for (const key of ownerKeys) {
-    const ownerEmail = await kv.get<string>(key);
-    const username = key.replace('owner:', '');
-    if (ownerEmail) {
-      const u = getUser(ownerEmail);
-      u.username = username;
-      u.role = 'Creator';
-    }
+  if (ownerKeys.length > 0) {
+    const ownerEmails = await kv.mget<(string | null)[]>(...ownerKeys);
+    ownerKeys.forEach((key, idx) => {
+      const ownerEmail = ownerEmails[idx];
+      const username = key.replace('owner:', '');
+      if (ownerEmail) {
+        const u = getUser(ownerEmail);
+        u.username = username;
+        u.role = 'Creator';
+      }
+    });
   }
 
-  for (const key of balanceKeys) {
-    const balanceEmail = key.replace('balance:', '');
-    const balance = await kv.get<number>(key);
-    const u = getUser(balanceEmail);
-    u.balance = typeof balance === 'number' ? balance : 0;
+  if (balanceKeys.length > 0) {
+    const balances = await kv.mget<(number | null)[]>(...balanceKeys);
+    balanceKeys.forEach((key, idx) => {
+      const balanceEmail = key.replace('balance:', '');
+      const balance = balances[idx];
+      getUser(balanceEmail).balance = typeof balance === 'number' ? balance : 0;
+    });
   }
 
-  for (const key of verifiedKeys) {
-    const verifiedEmail = key.replace('user:', '').replace(':verified', '');
-    const isVerified = await kv.get(key);
-    if (isVerified) getUser(verifiedEmail).isVerified = true;
+  if (withdrawableKeys.length > 0) {
+    const withdrawables = await kv.mget<(number | null)[]>(...withdrawableKeys);
+    withdrawableKeys.forEach((key, idx) => {
+      const wEmail = key.replace('withdrawable:', '');
+      const val = withdrawables[idx];
+      getUser(wEmail).withdrawable = typeof val === 'number' ? val : 0;
+    });
   }
-  for (const key of disabledKeys) {
-    const disabledEmail = key.replace('user:', '').replace(':disabled', '');
-    const isDisabled = await kv.get(key);
-    if (isDisabled) getUser(disabledEmail).isDisabled = true;
+
+  if (verifiedKeys.length > 0) {
+    const verifiedVals = await kv.mget<unknown[]>(...verifiedKeys);
+    verifiedKeys.forEach((key, idx) => {
+      if (verifiedVals[idx]) {
+        const verifiedEmail = key.replace('user:', '').replace(':verified', '');
+        getUser(verifiedEmail).isVerified = true;
+      }
+    });
+  }
+
+  if (disabledKeys.length > 0) {
+    const disabledVals = await kv.mget<unknown[]>(...disabledKeys);
+    disabledKeys.forEach((key, idx) => {
+      if (disabledVals[idx]) {
+        const disabledEmail = key.replace('user:', '').replace(':disabled', '');
+        getUser(disabledEmail).isDisabled = true;
+      }
+    });
+  }
+
+  if (liveKeys.length > 0) {
+    const liveVals = await kv.mget<unknown[]>(...liveKeys);
+    liveKeys.forEach((key, idx) => {
+      if (liveVals[idx]) {
+        const liveEmail = key.replace('user:', '').replace(':isLive', '');
+        getUser(liveEmail).isLive = true;
+      }
+    });
+  }
+
+  // Enrich with last-seen telemetry metadata
+  const allEmails = Array.from(users.keys());
+  if (allEmails.length > 0) {
+    const metaResults = await kv.mget<
+      Array<{
+        lastSeenAt?: number;
+        lastPath?: string;
+        lastEvent?: string;
+        device?: string;
+        country?: string;
+      } | null>
+    >(...allEmails.map((em) => `analytics:user:meta:${em}`));
+
+    allEmails.forEach((em, idx) => {
+      const meta = metaResults[idx];
+      if (meta) {
+        const u = users.get(em)!;
+        u.lastSeenAt = meta.lastSeenAt;
+        u.lastPath = meta.lastPath;
+        u.lastEvent = meta.lastEvent;
+        u.device = meta.device;
+        u.country = meta.country;
+      }
+    });
   }
 
   const config = {
-    agoraAppId: process.env.NEXT_PUBLIC_AGORA_APP_ID ?
-      `${process.env.NEXT_PUBLIC_AGORA_APP_ID.substring(0, 5)}...${process.env.NEXT_PUBLIC_AGORA_APP_ID.slice(-4)}` : 'MISSING',
-    agoraCert: process.env.AGORA_APP_CERTIFICATE ?
-      `${process.env.AGORA_APP_CERTIFICATE.substring(0, 5)}...${process.env.AGORA_APP_CERTIFICATE.slice(-4)}` : 'MISSING (Check Vercel)'
+    agoraAppId: process.env.NEXT_PUBLIC_AGORA_APP_ID
+      ? `${process.env.NEXT_PUBLIC_AGORA_APP_ID.substring(0, 5)}...${process.env.NEXT_PUBLIC_AGORA_APP_ID.slice(-4)}`
+      : 'MISSING',
+    agoraCert: process.env.AGORA_APP_CERTIFICATE
+      ? `${process.env.AGORA_APP_CERTIFICATE.substring(0, 5)}...${process.env.AGORA_APP_CERTIFICATE.slice(-4)}`
+      : 'MISSING (Check Vercel)',
+    kvConnected: true,
+    ablyConfigured: Boolean(process.env.ABLY_API_KEY),
+    razorpayConfigured: Boolean(process.env.RAZORPAY_KEY_SECRET),
+    resendConfigured: Boolean(process.env.RESEND_API_KEY),
   };
 
-  return NextResponse.json({ users: Array.from(users.values()), config });
+  const userList = Array.from(users.values()).sort(
+    (a, b) => (b.lastSeenAt || 0) - (a.lastSeenAt || 0) || b.balance - a.balance
+  );
+
+  return NextResponse.json({
+    users: userList,
+    withdrawals: withdrawals || [],
+    config,
+  });
 }

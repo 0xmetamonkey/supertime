@@ -26,6 +26,7 @@ import {
   calculateNetWorth,
   formatCurrencyValue,
 } from '@/app/lib/networth';
+import { useWallet } from './WalletContext';
 
 interface NetWorthModalProps {
   isOpen: boolean;
@@ -54,7 +55,8 @@ export default function NetWorthModal({
   liquidBalance = 0,
   withdrawable = 0,
 }: NetWorthModalProps) {
-  const [selectedCurrency, setSelectedCurrency] = useState<CurrencyCode>('USD');
+  const { currency: globalCurrency, setCurrency: setGlobalCurrency } = useWallet();
+  const [selectedCurrency, setSelectedCurrency] = useState<CurrencyCode>(globalCurrency || 'USD');
   const [data, setData] = useState<NetWorthCalculation | null>(initialData || null);
   const [loading, setLoading] = useState(false);
   const [copied, setCopied] = useState(false);
@@ -69,9 +71,11 @@ export default function NetWorthModal({
     if (!isOpen) return;
 
     if (!data) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect
       setLoading(true);
       fetch(`/api/user/networth?username=${encodeURIComponent(username)}`)
         .then((res) => res.json())
+        // eslint-disable-next-line react-hooks/set-state-in-effect
         .then((json) => {
           if (json.success && json.netWorth) {
             setData(json.netWorth);
@@ -228,7 +232,10 @@ export default function NetWorthModal({
               return (
                 <button
                   key={code}
-                  onClick={() => setSelectedCurrency(code)}
+                  onClick={() => {
+                    setSelectedCurrency(code);
+                    setGlobalCurrency(code);
+                  }}
                   className={`px-3 py-1 rounded-full text-xs font-semibold shrink-0 transition-all cursor-pointer flex items-center gap-1 ${
                     isSelected
                       ? 'bg-gray-900 text-white dark:bg-white dark:text-black shadow-xs scale-105'

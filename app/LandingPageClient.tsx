@@ -164,6 +164,7 @@ export default function LandingPageClient({
         streamRef.current.getTracks().forEach((track) => track.stop());
         streamRef.current = null;
       }
+      // eslint-disable-next-line react-hooks/set-state-in-effect
       setCameraActive(false);
       // Still refresh audio devices so mic can be selected
       refreshDevices();

@@ -60,9 +60,15 @@ export const metadata: Metadata = {
 import { ClerkProvider } from "@clerk/nextjs";
 import { ThemeProvider } from "./components/ThemeProvider";
 import { LanguageProvider } from "./components/LanguageContext";
+import { WalletProvider } from "./components/WalletContext";
+import GlobalTelephoneWrapper from "./components/GlobalTelephoneWrapper";
 import GlobalChatListenerWrapper from "./components/GlobalChatListenerWrapper";
 import ServiceWorkerRegistrar from "./components/ServiceWorkerRegistrar";
 import BottomNav from "./components/BottomNav";
+import AnalyticsTracker from "./components/AnalyticsTracker";
+import InstallPrompt from "./components/InstallPrompt";
+import PushPermissionPrompt from "./components/PushPermissionPrompt";
+import DevMusicPlayer from "./components/DevMusicPlayer";
 
 export default function RootLayout({
   children,
@@ -191,10 +197,18 @@ export default function RootLayout({
         >
           <ThemeProvider>
             <LanguageProvider>
+              <WalletProvider>
+                <GlobalTelephoneWrapper>
               {children}
               <BottomNav />
               <GlobalChatListenerWrapper />
               <ServiceWorkerRegistrar />
+              <AnalyticsTracker />
+              <InstallPrompt />
+              <PushPermissionPrompt />
+              <DevMusicPlayer />
+                </GlobalTelephoneWrapper>
+              </WalletProvider>
             </LanguageProvider>
           </ThemeProvider>
         </body>

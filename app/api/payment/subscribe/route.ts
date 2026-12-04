@@ -5,6 +5,7 @@ import { currentUser } from "@clerk/nextjs/server";
 import { sendEmail } from '@/app/lib/email';
 import { getPublicKeyId, verifyRazorpayPayment } from '@/app/lib/razorpay';
 import { escapeHtml, getCanonicalBaseUrl } from '@/app/lib/sanitize';
+import { trackPlatformEvent } from '@/app/lib/analytics';
 
 export async function POST(req: NextRequest) {
   try {
@@ -128,6 +129,15 @@ export async function POST(req: NextRequest) {
           }
         } catch (e) {}
       }
+
+      void trackPlatformEvent({
+        type: 'subscription_purchased',
+        path: creatorUsername ? `/${creatorUsername.toLowerCase()}` : '/',
+        actorEmail: buyerEmail ? String(buyerEmail).toLowerCase() : undefined,
+        targetUsername: creatorUsername ? creatorUsername.toLowerCase() : undefined,
+        amount: verifiedAmount,
+        label: 'Inner Circle (30d)',
+      });
 
       return NextResponse.json({ success: true, isSubscribed: true });
     }

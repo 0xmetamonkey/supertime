@@ -8,6 +8,9 @@ import { useClerk, useUser } from '@clerk/nextjs';
 import SupertimeLogo from '../components/SupertimeLogo';
 import { useAlertDialog } from '../components/AlertDialog';
 import { startPlanUpgrade, planSuccessMessage } from '../lib/planCheckout';
+import { useWallet } from '../components/WalletContext';
+import WalletPill from '../components/WalletPill';
+import { PLAN_CATALOG } from '../lib/plans';
 
 export default function PricingClient({ countryCode }: { countryCode: string }) {
   const [selectedPlan, setSelectedPlan] = useState<'pro' | 'pro_plus'>('pro_plus');
@@ -16,11 +19,14 @@ export default function PricingClient({ countryCode }: { countryCode: string }) 
   const { user, isSignedIn } = useUser();
   const { openSignIn } = useClerk();
   const { alert: customAlert, AlertDialog } = useAlertDialog();
+  const { currency, formatCurrency } = useWallet();
 
   const plans = {
     pro: {
       name: 'Pro',
-      price: billingCycle === 'weekly' ? '₹199' : '₹499',
+      price: currency === 'INR'
+        ? (billingCycle === 'weekly' ? '₹199' : '₹499')
+        : formatCurrency(PLAN_CATALOG.pro[billingCycle].amount),
       period: billingCycle === 'weekly' ? '/ week' : '/ month',
       subtext: billingCycle === 'weekly' ? 'Flexible weekly pass' : 'Billed monthly · Cancel anytime',
       features: [
@@ -34,7 +40,9 @@ export default function PricingClient({ countryCode }: { countryCode: string }) 
     },
     pro_plus: {
       name: 'Pro Plus',
-      price: billingCycle === 'weekly' ? '₹349' : '₹899',
+      price: currency === 'INR'
+        ? (billingCycle === 'weekly' ? '₹349' : '₹899')
+        : formatCurrency(PLAN_CATALOG.pro_plus[billingCycle].amount),
       period: billingCycle === 'weekly' ? '/ week' : '/ month',
       subtext: billingCycle === 'weekly' ? 'Full VIP pass' : 'Best value · Maximum earnings retention',
       features: [
@@ -87,6 +95,7 @@ export default function PricingClient({ countryCode }: { countryCode: string }) 
           </span>
         </Link>
         <div className="flex items-center gap-3">
+          <WalletPill />
           <Link
             href="/dashboard"
             className="text-xs font-medium text-muted hover:text-foreground transition-colors"

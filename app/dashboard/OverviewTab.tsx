@@ -11,6 +11,7 @@ import {
   Clock,
   Store,
 } from 'lucide-react';
+import { useWallet } from '../components/WalletContext';
 
 interface OverviewTabProps {
   username: string | null;
@@ -27,6 +28,7 @@ const itemVariants: Variants = {
 
 export default function OverviewTab({ username, withdrawable, balance, initialSettings, setActiveTab }: OverviewTabProps) {
   const router = useRouter();
+  const { formatCurrency, currency } = useWallet();
 
   return (
     <>
@@ -55,7 +57,8 @@ export default function OverviewTab({ username, withdrawable, balance, initialSe
           <div className="flex justify-between items-start mb-6">
             <div>
               <span className="text-xs font-medium text-muted uppercase tracking-wider">Total Earnings</span>
-              <h2 className="text-3xl font-medium mt-2">₹{withdrawable.toLocaleString()}</h2>
+              <h2 className="text-3xl font-medium mt-2 tabular-nums">{formatCurrency(withdrawable)}</h2>
+              <p className="text-xs text-muted mt-1 tabular-nums">Spending balance: {formatCurrency(balance)}</p>
             </div>
             <TrendingUp className="w-5 h-5 text-green-400" />
           </div>
@@ -86,15 +89,15 @@ export default function OverviewTab({ username, withdrawable, balance, initialSe
           <div className="space-y-4">
             <div className="flex justify-between items-center py-2 border-b border-border">
               <span className="text-muted">Video Rate</span>
-              <span className="font-semibold text-foreground">₹{initialSettings?.videoRate ?? 100} / 30m</span>
+              <span className="font-semibold text-foreground tabular-nums">{formatCurrency(initialSettings?.videoRate ?? 100)} / 30m</span>
             </div>
             <div className="flex justify-between items-center py-2 border-b border-border">
               <span className="text-muted">Audio Rate</span>
-              <span className="font-semibold text-foreground">₹{initialSettings?.audioRate ?? 50} / 30m</span>
+              <span className="font-semibold text-foreground tabular-nums">{formatCurrency(initialSettings?.audioRate ?? 50)} / 30m</span>
             </div>
             <div className="flex justify-between items-center py-2">
               <span className="text-muted">Believer Monthly Pass</span>
-              <span className="font-semibold text-foreground">₹{initialSettings?.subscriptionPrice ?? 199}/mo</span>
+              <span className="font-semibold text-foreground tabular-nums">{formatCurrency(initialSettings?.subscriptionPrice ?? 199)}/mo{currency !== 'INR' ? ` (₹${initialSettings?.subscriptionPrice ?? 199})` : ''}</span>
             </div>
             <button
               onClick={() => setActiveTab('bookings')}

@@ -46,6 +46,8 @@ const RouletteStage = dynamic(() => import('../components/Roulette/RouletteStage
 import { checkAvailability, completeOnboarding, getAllCreators } from '../actions';
 import { useClerk } from "@clerk/nextjs";
 import WalletManager from '../components/WalletManager';
+import { useWallet } from '../components/WalletContext';
+import { useRegisterLocalCallHost } from '../components/TelephoneContext';
 import { useConfirmDialog } from '../components/ConfirmDialog';
 import { useAlertDialog } from '../components/AlertDialog';
 import GlobalStudioRecorder from '../dashboard/GlobalStudioRecorder';
@@ -86,6 +88,7 @@ export default function StudioClient({ username, session, initialSettings }: { u
   const [creditsEarned, setCreditsEarned] = useState(0);
   const [isPeerConnected, setIsPeerConnected] = useState(false);
   const [activeChannelName, setActiveChannelName] = useState<string | null>(null);
+  useRegisterLocalCallHost(isCalling && Boolean(activeChannelName));
   const [showMobileMenu, setShowMobileMenu] = useState(false);
   const [bookings, setBookings] = useState<any[]>([]);
   const [stats, setStats] = useState<any>(null);
@@ -107,6 +110,7 @@ export default function StudioClient({ username, session, initialSettings }: { u
 
   const [balance, setBalance] = useState<number | null>(null);
   const [withdrawable, setWithdrawable] = useState<number>(0);
+  const { formatCurrency: formatWalletCurrency, refreshWallet } = useWallet();
   const [showWithdraw, setShowWithdraw] = useState(false);
   const [upiId, setUpiId] = useState(initialSettings?.upiId || '');
   const [withdrawAmount, setWithdrawAmount] = useState<number>(0);
@@ -503,7 +507,9 @@ export default function StudioClient({ username, session, initialSettings }: { u
           <div className="flex flex-col gap-6">
             <div className="bg-surface border border-border p-8 rounded-2xl shadow-sm">
               <h3 className="text-sm font-medium text-muted mb-2">Energy Wallet</h3>
-              <p className="font-semibold text-4xl mb-4 text-foreground tracking-tight">{balance ?? '0'} <span className="text-sm font-medium text-muted">Credits</span></p>
+              <p className="font-semibold text-4xl mb-4 text-foreground tracking-tight tabular-nums">
+                {formatWalletCurrency(balance ?? 0)} <span className="text-xs font-medium text-muted">({balance ?? 0} Credits)</span>
+              </p>
               <div className="flex items-center gap-2 text-xs font-medium text-muted">
                 <Sparkles className="w-4 h-4 text-yellow-500" />
                 Ready to use when you claim
@@ -537,7 +543,7 @@ export default function StudioClient({ username, session, initialSettings }: { u
           <div className="absolute top-6 left-6 right-6 z-[510] flex items-center justify-start">
             <div className="flex items-center gap-2">
               <div className="bg-green-500/10 border border-green-500/20 px-4 py-2 rounded-xl">
-                <span className="text-green-500 text-sm font-semibold tabular-nums">+{creditsEarned.toFixed(0)} Credits</span>
+                <span className="text-green-500 text-sm font-semibold tabular-nums">+{formatWalletCurrency(creditsEarned)}</span>
               </div>
               <div className="bg-black/40 backdrop-blur-xl border border-white/10 px-4 py-2 rounded-xl">
                 <span className="text-white text-sm font-semibold tabular-nums">{formatTime(callDuration)}</span>
@@ -969,7 +975,7 @@ export default function StudioClient({ username, session, initialSettings }: { u
                 <div className="bg-surface border border-border p-6 rounded-2xl shadow-sm text-foreground relative overflow-hidden group">
                   <div className="absolute -right-4 -top-4 w-24 h-24 bg-yellow-500/10 rounded-full blur-xl group-hover:bg-yellow-500/20 transition-all" />
                   <h3 className="text-sm font-medium text-muted mb-1 relative z-10">Energy Wallet</h3>
-                  <p className="font-bold text-4xl mb-4 tracking-tight tabular-nums relative z-10">{balance ?? '0'} <span className="text-lg font-medium text-muted">Credits</span></p>
+                  <p className="font-bold text-4xl mb-4 tracking-tight tabular-nums relative z-10">{formatWalletCurrency(balance ?? 0)}</p>
                   <div className="relative z-10">
                     <WalletManager 
                       onBalanceChange={setBalance} 
@@ -984,7 +990,7 @@ export default function StudioClient({ username, session, initialSettings }: { u
                 <div className="bg-surface border border-border p-6 rounded-2xl shadow-sm text-foreground relative overflow-hidden group">
                   <div className="absolute -right-4 -top-4 w-24 h-24 bg-green-500/10 rounded-full blur-xl group-hover:bg-green-500/20 transition-all" />
                   <h3 className="text-sm font-medium text-muted mb-1 relative z-10">Earnings Ready</h3>
-                  <p className="font-bold text-4xl mb-4 tracking-tight tabular-nums relative z-10">₹{withdrawable}</p>
+                  <p className="font-bold text-4xl mb-4 tracking-tight tabular-nums relative z-10">{formatWalletCurrency(withdrawable)}</p>
                   <button
                     onClick={() => router.push('/dashboard?tab=wallet')}
                     className="w-full bg-foreground text-background py-2.5 font-medium text-sm rounded-xl shadow-sm hover:opacity-90 transition-opacity relative z-10"

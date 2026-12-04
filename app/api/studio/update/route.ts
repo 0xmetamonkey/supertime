@@ -3,6 +3,7 @@ import { kv } from '@vercel/kv';
 import { currentUser } from "@clerk/nextjs/server";
 import { revalidateTag, revalidatePath } from 'next/cache';
 import { MoveMeConfig, sanitizeMoveMeInput } from '@/app/lib/moveme';
+import { trackPlatformEvent } from '@/app/lib/analytics';
 
 export async function POST(req: NextRequest) {
   const user = await currentUser();
@@ -96,6 +97,16 @@ export async function POST(req: NextRequest) {
         revalidatePath(`/${creatorUsername}`);
       }
       revalidatePath('/dashboard');
+
+      const eventType = isLive === true ? 'go_live' : isLive === false ? 'go_offline' : 'studio_updated';
+      void trackPlatformEvent({
+        type: eventType,
+        path: '/studio',
+        actorEmail: email,
+        actorUsername: typeof creatorUsername === 'string' ? creatorUsername : undefined,
+        label: roomType || mode || undefined,
+        metadata: { isLive, isAcceptingCalls },
+      });
     }
 
     return NextResponse.json({

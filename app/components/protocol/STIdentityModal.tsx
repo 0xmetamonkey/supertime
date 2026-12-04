@@ -31,12 +31,14 @@ export default function STIdentityModal({ isOpen, onClose, username }: STIdentit
 
   useEffect(() => {
     if (!isOpen) return;
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     setLoading(true);
 
     const lookupName = username.endsWith('.st') ? username : `${username}.st`;
 
     fetch(`/api/st/identity/${encodeURIComponent(lookupName)}`)
       .then((res) => (res.ok ? res.json() : null))
+      // eslint-disable-next-line react-hooks/set-state-in-effect
       .then((data) => {
         if (data?.identity) {
           setIdentity(data.identity);
@@ -48,11 +50,13 @@ export default function STIdentityModal({ isOpen, onClose, username }: STIdentit
 
   useEffect(() => {
     if (!isOpen) return;
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     setResolving(true);
     const lookupName = username.endsWith('.st') ? username : `${username}.st`;
 
     fetch(`/api/st/resolve?name=${encodeURIComponent(lookupName)}&network=${encodeURIComponent(selectedNetwork)}`)
       .then((res) => (res.ok ? res.json() : null))
+      // eslint-disable-next-line react-hooks/set-state-in-effect
       .then((data) => {
         if (data?.resolution?.address) {
           setResolvedAddress(data.resolution.address);

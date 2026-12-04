@@ -11,7 +11,7 @@ export interface ChatMessage {
   text: string;
   timestamp: number;
   /** Rich message type — defaults to 'text' */
-  type?: 'text' | 'audio' | 'card' | 'gallery' | 'image';
+  type?: 'text' | 'audio' | 'card' | 'gallery' | 'image' | 'ping' | 'call';
   /** Optional metadata for rich messages */
   meta?: Record<string, any>;
   /** Optional delivery/read status */

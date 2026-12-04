@@ -421,7 +421,7 @@ export function useRouletteSocket({
   }, [activeRoomId]);
 
   return {
-    socket: socketRef.current,
+    socketRef,
     isConnected,
     activeRoomId,
     joinQueue,

@@ -9,6 +9,7 @@ import { getPublicKeyId, verifyRazorpayPayment } from '@/app/lib/razorpay';
 import { escapeHtml, getCanonicalBaseUrl } from '@/app/lib/sanitize';
 import { createBooking } from '@/app/api/call/book/route';
 import { MoveDirection, MoveMeConfig, MoveMeSupporter } from '@/app/lib/moveme';
+import { trackPlatformEvent } from '@/app/lib/analytics';
 
 interface Product {
   id: string;
@@ -308,6 +309,15 @@ export async function POST(req: NextRequest) {
       } else {
         console.log('[Purchase API] ⚠️ RESEND_API_KEY not set — skipping all emails');
       }
+
+      void trackPlatformEvent({
+        type: isMove ? 'fundraise_donated' : productId ? 'payment_product' : 'tip_sent',
+        path: creatorUsername ? `/${creatorUsername.toLowerCase()}` : '/',
+        actorEmail: buyerEmail ? String(buyerEmail).toLowerCase() : undefined,
+        targetUsername: creatorUsername ? creatorUsername.toLowerCase() : undefined,
+        amount: Number(amount) || 0,
+        label: productName || (isMove ? 'MoveMe Support' : 'Tip'),
+      });
 
       // Return deliverable if it's a product purchase
       if (productId && creatorUsername) {

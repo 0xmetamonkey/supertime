@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { kv } from '@vercel/kv';
 import { currentUser } from "@clerk/nextjs/server";
+import { trackPlatformEvent } from '@/app/lib/analytics';
 
 export async function POST(req: Request) {
   try {
@@ -25,6 +26,13 @@ export async function POST(req: Request) {
 
     // Store in KV as a list of feedbacks
     await kv.lpush('global_feedback', feedbackPayload);
+
+    void trackPlatformEvent({
+      type: 'feedback_submitted',
+      path: '/',
+      actorEmail: email === 'anonymous@supertime.app' ? undefined : email.toLowerCase(),
+      label: String(details).slice(0, 80),
+    });
 
     return NextResponse.json({ success: true, id: feedbackPayload.id });
   } catch (error) {

@@ -25,13 +25,17 @@ import {
   HelpCircle,
   MessageSquare,
   Check,
+  Wallet,
+  PhoneMissed,
 } from 'lucide-react';
 import Link from 'next/link';
 import SafetyModal from './SafetyModal';
 import SupertimeLogo from './SupertimeLogo';
 import { useAlertDialog } from './AlertDialog';
 import { startPlanUpgrade, planSuccessMessage } from '@/app/lib/planCheckout';
-import { PLAN_NAMES, formatPlanPrice } from '@/app/lib/plans';
+import { PLAN_NAMES, PLAN_CATALOG, formatPlanPrice } from '@/app/lib/plans';
+import WalletPill from './WalletPill';
+import { useWallet } from './WalletContext';
 
 export default function Header() {
   const router = useRouter();
@@ -40,6 +44,7 @@ export default function Header() {
   const { signOut, openSignIn } = useClerk();
   const { theme, setTheme } = useTheme();
   const { alert: customAlert, AlertDialog } = useAlertDialog();
+  const { balance, loaded: walletLoaded, currency, formatCurrency } = useWallet();
 
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [isSafetyOpen, setIsSafetyOpen] = useState(false);
@@ -61,12 +66,14 @@ export default function Header() {
   const upgradeMenuRef = useRef<HTMLDivElement | null>(null);
   const chatsMenuRef = useRef<HTMLDivElement | null>(null);
 
-  // Fetch recent chats when chats dropdown opens
+  // Fetch recent chats when chats dropdown opens or inbox updates
   useEffect(() => {
-    if (isChatsOpen && isSignedIn) {
+    if (!isSignedIn) return;
+    const loadChats = () => {
+      if (!isChatsOpen) return;
       setHasUnreadChats(false);
       setIsLoadingChats(true);
-      fetch('/api/chat/inbox')
+      fetch('/api/chat/inbox', { cache: 'no-store' })
         .then((res) => res.json())
         .then((data) => {
           if (data?.conversations) {
@@ -75,7 +82,10 @@ export default function Header() {
         })
         .catch((err) => console.error('Failed to load recent chats:', err))
         .finally(() => setIsLoadingChats(false));
-    }
+    };
+    loadChats();
+    window.addEventListener('supertime:inbox-updated', loadChats);
+    return () => window.removeEventListener('supertime:inbox-updated', loadChats);
   }, [isChatsOpen, isSignedIn]);
 
   const handleUpgradeSubmit = async () => {
@@ -242,6 +252,9 @@ export default function Header() {
               <span className="hidden sm:inline">Search artists...</span>
               <span className="sm:hidden text-xs">Search</span>
             </Link>
+
+            {/* Wallet & Currency Pill (all throughout) */}
+            <WalletPill />
 
             {/* When Logged Out: Join + Burger Menu */}
             {!isSignedIn ? (
@@ -475,7 +488,9 @@ export default function Header() {
                               </div>
                             </div>
                             <div className="text-sm font-bold text-foreground">
-                              {billingCycle === 'weekly' ? '₹199' : '₹499'}
+                              {currency === 'INR'
+                                ? (billingCycle === 'weekly' ? '₹199' : '₹499')
+                                : formatCurrency(PLAN_CATALOG.pro[billingCycle].amount)}
                               <span className="text-[10px] text-muted font-normal">{billingCycle === 'weekly' ? '/wk' : '/mo'}</span>
                             </div>
                             <div className="text-[10px] text-muted mt-0.5">
@@ -531,7 +546,9 @@ export default function Header() {
                               </div>
                             </div>
                             <div className="text-sm font-bold text-foreground">
-                              {billingCycle === 'weekly' ? '₹349' : '₹899'}
+                              {currency === 'INR'
+                                ? (billingCycle === 'weekly' ? '₹349' : '₹899')
+                                : formatCurrency(PLAN_CATALOG.pro_plus[billingCycle].amount)}
                               <span className="text-[10px] text-muted font-normal">{billingCycle === 'weekly' ? '/wk' : '/mo'}</span>
                             </div>
                             <div className="text-[10px] text-muted mt-0.5">
@@ -647,15 +664,27 @@ export default function Header() {
                               </div>
                               <div className="flex-1 min-w-0">
                                 <div className="flex items-center justify-between gap-1">
-                                  <p className="text-xs font-semibold text-foreground truncate">
-                                    @{conv.with}
+                                  <p className="text-xs font-semibold text-foreground truncate flex items-center gap-1.5">
+                                    <span>@{conv.with}</span>
+                                    {(conv.missedCallCount || 0) > 0 && (
+                                      <span className="text-[9px] font-bold px-1.5 py-0.2 rounded-full bg-rose-500/15 text-rose-500">
+                                        {conv.missedCallCount} missed
+                                      </span>
+                                    )}
                                   </p>
                                   <span className="text-[10px] text-muted shrink-0">
                                     {formatTimestamp(conv.timestamp)}
                                   </span>
                                 </div>
-                                <p className="text-[11px] text-muted truncate">
-                                  {conv.lastMessage || 'Sent an attachment'}
+                                <p className={`text-[11px] truncate flex items-center gap-1 ${
+                                  (conv.missedCallCount || 0) > 0 || (conv.lastMessageType === 'call' && (conv.lastCallStatus === 'missed' || conv.lastCallStatus === 'declined'))
+                                    ? 'text-rose-500 font-medium'
+                                    : 'text-muted'
+                                }`}>
+                                  {conv.lastMessageType === 'call' && (conv.lastCallStatus === 'missed' || conv.lastCallStatus === 'declined') && (
+                                    <PhoneMissed className="w-3 h-3 shrink-0" />
+                                  )}
+                                  <span className="truncate">{conv.lastMessage || 'Sent an attachment'}</span>
                                 </p>
                               </div>
                             </div>
@@ -729,6 +758,21 @@ export default function Header() {
                       >
                         <LayoutDashboard className="w-4 h-4 text-purple-500" />
                         <span>Artist Studio / Dashboard</span>
+                      </Link>
+
+                      {/* Wallet & Currency */}
+                      <Link
+                        href="/dashboard?tab=wallet"
+                        onClick={() => setIsProfileMenuOpen(false)}
+                        className="flex items-center justify-between px-3 py-2 rounded-xl text-xs font-medium text-foreground hover:bg-background transition-colors"
+                      >
+                        <span className="flex items-center gap-2.5">
+                          <Wallet className="w-4 h-4 text-amber-500" />
+                          <span>Wallet</span>
+                        </span>
+                        <span className="text-[11px] font-semibold text-muted tabular-nums">
+                          {walletLoaded ? formatCurrency(balance) : '···'}
+                        </span>
                       </Link>
 
                       {/* Chats / Inbox */}

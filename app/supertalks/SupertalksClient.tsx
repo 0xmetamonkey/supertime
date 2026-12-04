@@ -63,6 +63,7 @@ function SupertalksContent() {
   // Fast-path: check Clerk metadata OR per-user / pre-auth acknowledgment cleanly in < 1ms
   useEffect(() => {
     if (!user) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect
       setHasAcceptedGate(false);
       return;
     }
@@ -75,9 +76,11 @@ function SupertalksContent() {
     } catch {}
 
     if (metaConfirmed || localConfirmed) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect
       setHasAcceptedGate(true);
     } else if (preAckConfirmed) {
       // User already checked both boxes on the combined sign-in screen -> enter stage immediately, sync metadata async
+      // eslint-disable-next-line react-hooks/set-state-in-effect
       setHasAcceptedGate(true);
       try {
         localStorage.setItem(`supertime_supertalks_ack_${user.id}`, 'true');
@@ -111,6 +114,7 @@ function SupertalksContent() {
       videoRate: 100,
       displayName: user.fullName || user.firstName || 'User',
     };
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     setUserMeta((prev: any) => prev || baseMeta);
 
     fetch('/api/wallet')

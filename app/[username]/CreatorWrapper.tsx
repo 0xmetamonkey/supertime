@@ -1,11 +1,11 @@
 'use client';
-// Force Vercel rebuild to catch bio prop
 
 import { useEffect, useState } from 'react';
 import { AblyProvider, useCallSignaling } from '@/app/lib/ably';
 import CreatorClient from './CreatorClient';
 import { IncomingCallRing } from '@/app/components/IncomingCallRing';
 import { MoveMeConfig, MoveMeSupporter } from '@/app/lib/moveme';
+import { useTelephone } from '@/app/components/TelephoneContext';
 
 interface CreatorWrapperProps {
   username: string;
@@ -34,25 +34,31 @@ interface CreatorWrapperProps {
   subscriptionBenefits?: string[];
   moveMe?: MoveMeConfig | null;
   moveMeSupporters?: MoveMeSupporter[];
+  norpoEnabled?: boolean;
 }
 
 function CreatorWithSignaling(props: CreatorWrapperProps & { clientId: string }) {
-  const signaling = useCallSignaling(props.clientId);
+  const telephone = useTelephone();
+  const useGlobal = Boolean(telephone.username);
+  const fallbackSignaling = useCallSignaling(useGlobal ? '' : props.clientId);
+  const signaling = useGlobal ? telephone : fallbackSignaling;
 
   return (
     <>
-      <IncomingCallRing
-        incomingCall={signaling.incomingCall}
-        onAccept={async () => {
-          signaling.acceptCall();
-        }}
-        onReject={async () => {
-          await signaling.rejectCall();
-        }}
-      />
+      {!useGlobal && (
+        <IncomingCallRing
+          incomingCall={fallbackSignaling.incomingCall}
+          onAccept={async () => {
+            await fallbackSignaling.acceptCall();
+          }}
+          onReject={async () => {
+            await fallbackSignaling.rejectCall();
+          }}
+        />
+      )}
       <CreatorClient
         {...props}
-        // Inject Ably signaling for call initiation
+        norpoEnabled={props.norpoEnabled}
         _ablySignaling={signaling}
       />
     </>
@@ -66,24 +72,21 @@ export default function CreatorWrapper(props: CreatorWrapperProps) {
     setMounted(true);
   }, []);
 
-  // Generate a client ID for the visitor
-  // CRITICAL: If owner, we MUST use the username slug so callers (who use props.username) can find us.
   const clientId = props.isOwner
     ? props.username.toLowerCase()
     : (props.user?.id || props.user?.email || `visitor-${Math.random().toString(36).slice(2, 8)}`).toLowerCase();
 
   if (!mounted) {
-    // SSR fallback - Wrap with AblyProvider (even if client isn't fully ready yet) to avoid useContext errors
     return (
       <AblyProvider clientId={clientId}>
-        <CreatorClient {...props} />
+        <CreatorClient {...props} norpoEnabled={props.norpoEnabled} />
       </AblyProvider>
     );
   }
 
   return (
     <AblyProvider clientId={clientId}>
-      <CreatorWithSignaling {...props} clientId={clientId} />
+      <CreatorWithSignaling {...props} clientId={clientId} norpoEnabled={props.norpoEnabled} />
     </AblyProvider>
   );
 }

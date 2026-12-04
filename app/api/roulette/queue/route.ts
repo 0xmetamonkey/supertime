@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import Ably from 'ably';
+import { trackPlatformEvent } from '@/app/lib/analytics';
 
 export const dynamic = 'force-dynamic';
 
@@ -101,6 +102,12 @@ export async function POST(req: NextRequest) {
 
     // 3. JOIN / FIND MATCH
     if (action === 'join' || action === 'skip') {
+      void trackPlatformEvent({
+        type: 'roulette_join',
+        path: '/roulette',
+        label: action,
+        metadata: { peerId },
+      });
       // Remove any lingering assignment for this peer
       memPeerToSession.delete(peerId);
 

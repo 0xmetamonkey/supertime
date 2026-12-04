@@ -1,22 +1,28 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
+import { createPortal } from 'react-dom';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Zap, X, Send, Sparkles, DollarSign, Clock } from 'lucide-react';
+import { Zap, X, Send, Sparkles, Coins, Clock, CheckCircle2 } from 'lucide-react';
+
+import type { ChatMessage } from './chat/upgrade/useChatConnection';
 
 interface PingModalProps {
   isOpen: boolean;
   onClose: () => void;
   targetUsername: string;
-  onSuccess?: () => void;
+  isPreview?: boolean;
+  onSuccess?: (dmMessage?: ChatMessage) => void;
 }
 
 export default function PingModal({
   isOpen,
   onClose,
   targetUsername,
+  isPreview = false,
   onSuccess,
 }: PingModalProps) {
+  const [mounted, setMounted] = useState(false);
   const [sessionType, setSessionType] = useState<'free' | 'paid'>('free');
   const [message, setMessage] = useState('');
   const [duration, setDuration] = useState(15);
@@ -24,9 +30,28 @@ export default function PingModal({
   const [status, setStatus] = useState<'idle' | 'success' | 'error'>('idle');
   const [errorMsg, setErrorMsg] = useState('');
 
-  if (!isOpen) return null;
+  useEffect(() => {
+    setMounted(true);
+  }, []);
+
+  useEffect(() => {
+    if (isOpen) {
+      setStatus('idle');
+      setErrorMsg('');
+    }
+  }, [isOpen]);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [isOpen, onClose]);
 
   const handleSendPing = async () => {
+    if (isPreview) return;
     setSending(true);
     setErrorMsg('');
     try {
@@ -47,144 +72,181 @@ export default function PingModal({
       }
 
       setStatus('success');
+      onSuccess?.(data.dmMessage);
       setTimeout(() => {
-        onSuccess?.();
         onClose();
         setStatus('idle');
         setMessage('');
-      }, 1500);
-    } catch (err: any) {
-      setErrorMsg(err.message || 'Something went wrong');
+      }, 1300);
+    } catch (err: unknown) {
+      setErrorMsg(err instanceof Error ? err.message : 'Something went wrong');
       setStatus('error');
     } finally {
       setSending(false);
     }
   };
 
-  return (
+  if (!mounted) return null;
+
+  return createPortal(
     <AnimatePresence>
-      <div className="fixed inset-0 z-[99999] flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm">
+      {isOpen && (
         <motion.div
-          initial={{ opacity: 0, scale: 0.95, y: 10 }}
-          animate={{ opacity: 1, scale: 1, y: 0 }}
-          exit={{ opacity: 0, scale: 0.95, y: 10 }}
-          className="bg-white dark:bg-zinc-950 border-2 border-black dark:border-white shadow-[6px_6px_0px_0px_rgba(0,0,0,1)] dark:shadow-[6px_6px_0px_0px_rgba(255,255,255,1)] rounded-2xl w-full max-w-md p-6 relative overflow-hidden"
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          exit={{ opacity: 0 }}
+          className="fixed inset-0 z-[99999] bg-black/50 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) onClose();
+          }}
         >
-          {/* Header */}
-          <div className="flex items-center justify-between pb-4 border-b border-zinc-200 dark:border-zinc-800">
-            <div className="flex items-center gap-2.5">
-              <div className="w-9 h-9 rounded-xl bg-amber-400 border border-black flex items-center justify-center shadow-[2px_2px_0px_0px_rgba(0,0,0,1)]">
-                <Zap className="w-5 h-5 text-black fill-black" />
-              </div>
-              <div>
-                <h3 className="font-black text-base uppercase tracking-tight text-black dark:text-white">
-                  Ping @{targetUsername}
-                </h3>
-                <p className="text-xs text-zinc-500 font-medium">Grab attention for a quick session</p>
-              </div>
-            </div>
-            <button
-              onClick={onClose}
-              className="p-1 rounded-lg text-zinc-400 hover:text-black dark:hover:text-white transition-colors"
-            >
-              <X className="w-5 h-5" />
-            </button>
-          </div>
+          <motion.div
+            initial={{ y: '100%', opacity: 0.8 }}
+            animate={{ y: 0, opacity: 1 }}
+            exit={{ y: '100%', opacity: 0 }}
+            transition={{ type: 'spring', damping: 28, stiffness: 300 }}
+            className="bg-surface border border-border/80 dark:border-white/10 rounded-t-3xl sm:rounded-2xl shadow-2xl w-full sm:max-w-md p-6 relative overflow-hidden"
+          >
+            {/* Mobile drag handle */}
+            <div className="w-10 h-1 bg-border rounded-full mx-auto mb-4 sm:hidden" />
 
-          {/* Form Content */}
-          {status === 'success' ? (
-            <div className="py-10 text-center">
-              <div className="w-14 h-14 bg-emerald-100 text-emerald-600 rounded-full flex items-center justify-center mx-auto mb-4 border-2 border-emerald-500">
-                <Sparkles className="w-7 h-7" />
-              </div>
-              <h4 className="font-black text-lg text-black dark:text-white uppercase">Ping Sent!</h4>
-              <p className="text-xs text-zinc-500 mt-1">@{targetUsername} received your request in realtime.</p>
-            </div>
-          ) : (
-            <div className="space-y-4 pt-4">
-              {/* Type Switcher */}
-              <div className="grid grid-cols-2 gap-2 p-1 bg-zinc-100 dark:bg-zinc-900 rounded-xl border border-zinc-200 dark:border-zinc-800">
-                <button
-                  type="button"
-                  onClick={() => setSessionType('free')}
-                  className={`py-2 text-xs font-bold uppercase rounded-lg flex items-center justify-center gap-1.5 transition-all ${
-                    sessionType === 'free'
-                      ? 'bg-white dark:bg-zinc-800 text-black dark:text-white shadow-sm border border-black/10'
-                      : 'text-zinc-500 hover:text-black dark:hover:text-white'
-                  }`}
-                >
-                  <Sparkles className="w-3.5 h-3.5" /> Free Sesh
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setSessionType('paid')}
-                  className={`py-2 text-xs font-bold uppercase rounded-lg flex items-center justify-center gap-1.5 transition-all ${
-                    sessionType === 'paid'
-                      ? 'bg-amber-400 text-black font-black shadow-sm border border-black'
-                      : 'text-zinc-500 hover:text-black dark:hover:text-white'
-                  }`}
-                >
-                  <DollarSign className="w-3.5 h-3.5" /> Paid Sesh
-                </button>
-              </div>
-
-              {/* Duration Selector */}
-              <div>
-                <label className="block text-xs font-bold uppercase tracking-wider text-zinc-500 mb-1.5 flex items-center gap-1">
-                  <Clock className="w-3.5 h-3.5" /> Desired Duration
-                </label>
-                <div className="grid grid-cols-3 gap-2">
-                  {[5, 15, 30].map((mins) => (
-                    <button
-                      key={mins}
-                      type="button"
-                      onClick={() => setDuration(mins)}
-                      className={`py-2 rounded-xl text-xs font-bold border transition-all ${
-                        duration === mins
-                          ? 'border-black dark:border-white bg-black dark:bg-white text-white dark:text-black shadow-[2px_2px_0px_0px_rgba(0,0,0,1)]'
-                          : 'border-zinc-200 dark:border-zinc-800 hover:border-zinc-400 text-zinc-700 dark:text-zinc-300'
-                      }`}
-                    >
-                      {mins} mins
-                    </button>
-                  ))}
+            {/* Header */}
+            <div className="flex items-start justify-between pb-4 border-b border-border/60">
+              <div className="flex items-center gap-3">
+                <div className="w-10 h-10 rounded-xl bg-amber-500/10 border border-amber-500/20 flex items-center justify-center shrink-0">
+                  <Zap className="w-5 h-5 text-amber-500 fill-amber-500/20" />
+                </div>
+                <div>
+                  <h3 className="font-semibold text-base text-foreground tracking-tight">
+                    Ping @{targetUsername}
+                  </h3>
+                  <p className="text-xs text-muted">
+                    Ask for a free or paid sesh right now
+                  </p>
                 </div>
               </div>
-
-              {/* Note / Message */}
-              <div>
-                <label className="block text-xs font-bold uppercase tracking-wider text-zinc-500 mb-1.5">
-                  Brief Pitch / Topic
-                </label>
-                <textarea
-                  value={message}
-                  onChange={(e) => setMessage(e.target.value)}
-                  placeholder="Hey, loved your latest art track! Would love to pick your brain..."
-                  rows={3}
-                  className="w-full text-xs p-3 rounded-xl border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-black dark:text-white placeholder:text-zinc-400 outline-none focus:border-black dark:focus:border-white resize-none font-medium"
-                />
-              </div>
-
-              {errorMsg && (
-                <div className="p-2.5 rounded-xl bg-red-50 text-red-600 text-xs font-medium border border-red-200">
-                  {errorMsg}
-                </div>
-              )}
-
-              {/* Submit Button */}
               <button
                 type="button"
-                onClick={handleSendPing}
-                disabled={sending}
-                className="w-full py-3 bg-black dark:bg-white text-white dark:text-black font-black uppercase tracking-wider text-xs rounded-xl border-2 border-black dark:border-white shadow-[3px_3px_0px_0px_rgba(0,0,0,1)] dark:shadow-[3px_3px_0px_0px_rgba(255,255,255,1)] hover:translate-x-[1px] hover:translate-y-[1px] hover:shadow-none transition-all flex items-center justify-center gap-2 active:scale-95 disabled:opacity-50"
+                onClick={onClose}
+                className="w-8 h-8 rounded-full hover:bg-foreground/5 flex items-center justify-center text-muted hover:text-foreground transition-colors cursor-pointer"
+                aria-label="Close"
               >
-                <Send className="w-3.5 h-3.5" />
-                {sending ? 'Sending Ping...' : `Send ${sessionType === 'paid' ? 'Paid' : 'Free'} Ping`}
+                <X className="w-4 h-4" />
               </button>
             </div>
-          )}
+
+            {status === 'success' ? (
+              <div className="py-10 text-center">
+                <div className="w-14 h-14 bg-emerald-500/10 text-emerald-500 rounded-full flex items-center justify-center mx-auto mb-4 border border-emerald-500/20">
+                  <CheckCircle2 className="w-7 h-7" />
+                </div>
+                <h4 className="font-semibold text-lg text-foreground">Ping sent</h4>
+                <p className="text-xs text-muted mt-1">
+                  @{targetUsername} got your {sessionType} sesh ping.
+                </p>
+              </div>
+            ) : (
+              <div className="space-y-4 pt-5">
+                {isPreview && (
+                  <div className="px-3.5 py-2.5 rounded-xl bg-amber-500/10 border border-amber-500/20 text-xs text-amber-600 dark:text-amber-400 font-medium">
+                    Preview mode — visitors can use this to ping you for a free or paid sesh.
+                  </div>
+                )}
+
+                {/* Free vs Paid Segmented Switcher */}
+                <div className="grid grid-cols-2 gap-1.5 p-1 bg-background rounded-xl border border-border">
+                  <button
+                    type="button"
+                    onClick={() => setSessionType('free')}
+                    className={`py-2.5 text-xs font-semibold rounded-lg flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
+                      sessionType === 'free'
+                        ? 'bg-surface text-foreground shadow-sm border border-border/80'
+                        : 'text-muted hover:text-foreground'
+                    }`}
+                  >
+                    <Sparkles className="w-3.5 h-3.5 text-emerald-500" />
+                    <span>Free Sesh</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setSessionType('paid')}
+                    className={`py-2.5 text-xs font-semibold rounded-lg flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
+                      sessionType === 'paid'
+                        ? 'bg-surface text-foreground shadow-sm border border-border/80'
+                        : 'text-muted hover:text-foreground'
+                    }`}
+                  >
+                    <Coins className="w-3.5 h-3.5 text-amber-500" />
+                    <span>Paid Sesh</span>
+                  </button>
+                </div>
+
+                {/* Duration Selector */}
+                <div>
+                  <label className="text-[11px] font-semibold uppercase tracking-wider text-muted mb-2 flex items-center gap-1.5">
+                    <Clock className="w-3.5 h-3.5" /> Duration
+                  </label>
+                  <div className="grid grid-cols-3 gap-2">
+                    {[5, 15, 30].map((mins) => (
+                      <button
+                        key={mins}
+                        type="button"
+                        onClick={() => setDuration(mins)}
+                        className={`py-2.5 rounded-xl text-xs font-semibold border transition-all cursor-pointer ${
+                          duration === mins
+                            ? 'bg-foreground text-background border-foreground shadow-sm'
+                            : 'bg-background border-border text-muted hover:text-foreground hover:border-foreground/30'
+                        }`}
+                      >
+                        {mins} mins
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                {/* Note / Message */}
+                <div>
+                  <label className="block text-[11px] font-semibold uppercase tracking-wider text-muted mb-2">
+                    Quick Note
+                  </label>
+                  <textarea
+                    value={message}
+                    onChange={(e) => setMessage(e.target.value)}
+                    placeholder="What do you want to jam on or talk about?"
+                    rows={3}
+                    maxLength={280}
+                    className="w-full text-sm p-3.5 rounded-xl border border-border bg-background text-foreground placeholder:text-muted/70 outline-none focus:border-foreground transition-colors resize-none"
+                  />
+                </div>
+
+                {errorMsg && (
+                  <div className="p-3 rounded-xl bg-rose-500/10 text-rose-500 text-xs font-medium border border-rose-500/20">
+                    {errorMsg}
+                  </div>
+                )}
+
+                {/* Submit Button */}
+                <button
+                  type="button"
+                  onClick={handleSendPing}
+                  disabled={sending || isPreview}
+                  className="w-full py-3.5 bg-foreground text-background font-semibold text-sm rounded-xl hover:opacity-90 active:scale-[0.99] transition-all flex items-center justify-center gap-2 disabled:opacity-45 cursor-pointer shadow-sm"
+                >
+                  <Send className="w-4 h-4" />
+                  <span>
+                    {isPreview
+                      ? 'Preview Only'
+                      : sending
+                      ? 'Sending Ping...'
+                      : `Send ${sessionType === 'paid' ? 'Paid' : 'Free'} Ping`}
+                  </span>
+                </button>
+              </div>
+            )}
+          </motion.div>
         </motion.div>
-      </div>
-    </AnimatePresence>
+      )}
+    </AnimatePresence>,
+    document.body
   );
 }

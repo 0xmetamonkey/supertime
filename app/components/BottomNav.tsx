@@ -3,20 +3,23 @@
 import React, { Suspense } from 'react';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { motion } from 'framer-motion';
-import { Home, MessageSquare, LayoutDashboard } from 'lucide-react';
+import { Home, MessageSquare, LayoutDashboard, Wallet } from 'lucide-react';
 import { useUser } from '@clerk/nextjs';
+import { useWallet } from './WalletContext';
 
 function BottomNavContent() {
   const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
   const { isSignedIn } = useUser();
+  const { balance, loaded: walletLoaded, formatCurrency } = useWallet();
 
   const currentTab = searchParams?.get('tab');
   const chatTo = searchParams?.get('to');
 
   // Hide bottom nav on immersive fullscreen video / call screens OR active mobile chat view
   const isImmersiveMode =
+    pathname?.startsWith('/admin') ||
     pathname?.startsWith('/roulette') ||
     pathname?.startsWith('/hourglass') ||
     pathname?.startsWith('/supertalks') ||
@@ -29,7 +32,8 @@ function BottomNavContent() {
   }
   const isHome = pathname === '/';
   const isInbox = (pathname === '/dashboard' && currentTab === 'inbox') || pathname === '/chat';
-  const isStudio = pathname?.startsWith('/dashboard') && currentTab !== 'inbox';
+  const isWallet = pathname === '/wallet' || (pathname === '/dashboard' && currentTab === 'wallet');
+  const isStudio = pathname?.startsWith('/dashboard') && currentTab !== 'inbox' && currentTab !== 'wallet';
 
   return (
     <nav
@@ -106,7 +110,43 @@ function BottomNavContent() {
           )}
         </button>
 
-        {/* Tab 3: Studio Dashboard / You */}
+        {/* Tab 3: Wallet & Currency */}
+        <button
+          onClick={() => {
+            if (!isSignedIn) {
+              router.push('/sign-in?forceRedirectUrl=/dashboard?tab=wallet');
+            } else {
+              router.push('/dashboard?tab=wallet');
+            }
+          }}
+          className="flex flex-col items-center justify-center flex-1 h-full py-1 text-xs font-semibold transition-all relative group cursor-pointer active:scale-95 duration-150"
+        >
+          <div
+            className={`p-1.5 rounded-full transition-colors ${
+              isWallet
+                ? 'text-foreground bg-surface shadow-sm'
+                : 'text-muted hover:text-foreground'
+            }`}
+          >
+            <Wallet className="w-5 h-5" />
+          </div>
+          <span
+            className={`text-[10px] mt-0.5 tracking-tight transition-colors tabular-nums truncate max-w-[74px] ${
+              isWallet ? 'text-foreground font-bold' : 'text-muted'
+            }`}
+          >
+            {isSignedIn && walletLoaded ? formatCurrency(balance) : 'Wallet'}
+          </span>
+          {isWallet && (
+            <motion.div
+              layoutId="bottom-nav-active-pill"
+              className="absolute top-1 w-1 h-1 rounded-full bg-foreground"
+              transition={{ type: 'spring', stiffness: 380, damping: 30 }}
+            />
+          )}
+        </button>
+
+        {/* Tab 4: Studio Dashboard / You */}
         <button
           onClick={() => {
             if (!isSignedIn) {

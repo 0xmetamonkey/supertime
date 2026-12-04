@@ -62,6 +62,7 @@ function LocalRTCContent() {
 
   // References for signaling
   const roomIdRef = useRef<string>(roomId);
+  // eslint-disable-next-line react-hooks/refs
   roomIdRef.current = roomId;
   const sendSignalRef = useRef<(roomId: string, type: 'offer' | 'answer' | 'candidate', data: any) => void>(() => {});
   const createOfferRef = useRef<() => Promise<RTCSessionDescriptionInit | null>>(async () => null);
@@ -107,9 +108,16 @@ function LocalRTCContent() {
     },
   });
 
+  // Keep ref callbacks up-to-date without triggering re-renders.
+  // Suppressed: written in render body intentionally so they are always
+  // current before any synchronous event handler fires in the same cycle.
+  // eslint-disable-next-line react-hooks/refs
   createOfferRef.current = createOffer;
+  // eslint-disable-next-line react-hooks/refs
   handleOfferRef.current = handleOffer;
+  // eslint-disable-next-line react-hooks/refs
   handleAnswerRef.current = handleAnswer;
+  // eslint-disable-next-line react-hooks/refs
   handleIceCandidateRef.current = handleIceCandidate;
 
   // Socket signaling hook
@@ -184,6 +192,7 @@ function LocalRTCContent() {
     },
   });
 
+  // eslint-disable-next-line react-hooks/refs
   sendSignalRef.current = sendSignal;
 
   // Initialize camera and microphone on mount
