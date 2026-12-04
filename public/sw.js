@@ -1,0 +1,239 @@
+/*
+ * Supertime service worker.
+ *
+ * Two jobs, deliberately merged into ONE worker because two service workers
+ * cannot both own the "/" scope:
+ *   1. PWA: installability (a fetch handler is required for Chrome to offer
+ *      "Install app") plus a small offline shell.
+ *   2. Push: the Firebase Cloud Messaging background handler that used to live
+ *      in /firebase-messaging-sw.js.
+ *
+ * /firebase-messaging-sw.js is now a thin shim that imports this file, so
+ * installations registered before this change keep working.
+ */
+
+/* ------------------------------------------------------------------ */
+/* Cache plumbing                                                      */
+/* ------------------------------------------------------------------ */
+
+const VERSION = 'v1';
+const STATIC_CACHE = `supertime-static-${VERSION}`;
+const PAGE_CACHE = `supertime-pages-${VERSION}`;
+
+const PRECACHE_URLS = [
+  '/',
+  '/manifest.webmanifest',
+  '/icon-192.png',
+  '/icon-512.png',
+  '/apple-touch-icon.png',
+  '/icon.png',
+];
+
+/* Never cache these: they are auth, payments, realtime or build plumbing. */
+const BYPASS_PREFIXES = [
+  '/api/',
+  '/_next/webpack-hmr',
+  '/_next/static/development/',
+  '/socket.io',
+  '/.well-known/',
+  '/~partytown/',
+];
+
+self.addEventListener('install', (event) => {
+  event.waitUntil(
+    (async () => {
+      const cache = await caches.open(STATIC_CACHE);
+      // allSettled: one missing asset must not block the whole install.
+      await Promise.allSettled(
+        PRECACHE_URLS.map((url) => cache.add(new Request(url, { cache: 'reload' })))
+      );
+      await self.skipWaiting();
+    })()
+  );
+});
+
+self.addEventListener('activate', (event) => {
+  event.waitUntil(
+    (async () => {
+      const keys = await caches.keys();
+      await Promise.all(
+        keys
+          .filter((k) => k.startsWith('supertime-') && k !== STATIC_CACHE && k !== PAGE_CACHE)
+          .map((k) => caches.delete(k))
+      );
+      await self.clients.claim();
+    })()
+  );
+});
+
+self.addEventListener('message', (event) => {
+  if (event.data && event.data.type === 'SKIP_WAITING') {
+    self.skipWaiting();
+  }
+});
+
+function isBypassed(url, request) {
+  if (url.origin !== self.location.origin) return true;
+  if (request.method !== 'GET') return true;
+  if (BYPASS_PREFIXES.some((p) => url.pathname.startsWith(p))) return true;
+  // Next.js App Router flight requests - never cache or replay these.
+  if (url.searchParams.has('_rsc')) return true;
+  if (request.headers.get('RSC')) return true;
+  return false;
+}
+
+function isStaticAsset(pathname) {
+  if (pathname.startsWith('/_next/static/')) return true;
+  if (pathname === '/favicon.ico' || pathname === '/favicon.svg') return true;
+  if (pathname.startsWith('/_next/image')) return true;
+  return /\.(png|jpe?g|gif|svg|webp|avif|ico|woff2?|ttf|otf|mp3|mp4|webm)$/i.test(pathname);
+}
+
+function isCacheable(response) {
+  if (!response || !response.ok || response.status !== 200) return false;
+  const cacheControl = response.headers.get('Cache-Control') || '';
+  if (cacheControl.includes('no-store') || cacheControl.includes('private')) return false;
+  return true;
+}
+
+async function cacheFirst(request) {
+  const cache = await caches.open(STATIC_CACHE);
+  const cached = await cache.match(request);
+  if (cached) return cached;
+  const response = await fetch(request);
+  if (isCacheable(response)) {
+    cache.put(request, response.clone());
+  }
+  return response;
+}
+
+async function networkFirstPage(request) {
+  const cache = await caches.open(PAGE_CACHE);
+  try {
+    const response = await fetch(request);
+    if (isCacheable(response)) {
+      cache.put(request, response.clone());
+    }
+    return response;
+  } catch (err) {
+    const cached = await cache.match(request);
+    if (cached) return cached;
+    // Offline and nothing cached for this route: fall back to the shell.
+    const shell = await cache.match('/');
+    if (shell) return shell;
+    const staticShell = await caches.open(STATIC_CACHE).then((c) => c.match('/'));
+    if (staticShell) return staticShell;
+    throw err;
+  }
+}
+
+self.addEventListener('fetch', (event) => {
+  const request = event.request;
+  const url = new URL(request.url);
+
+  if (isBypassed(url, request)) return; // default browser handling
+
+  if (request.mode === 'navigate') {
+    event.respondWith(networkFirstPage(request));
+    return;
+  }
+
+  if (isStaticAsset(url.pathname)) {
+    event.respondWith(cacheFirst(request));
+    return;
+  }
+
+  // Everything else (RSC payloads, images proxied elsewhere, etc.): straight
+  // to the network, never cached.
+});
+
+/* ------------------------------------------------------------------ */
+/* Firebase Cloud Messaging (unchanged behaviour)                      */
+/* ------------------------------------------------------------------ */
+
+importScripts('https://www.gstatic.com/firebasejs/10.0.0/firebase-app-compat.js');
+importScripts('https://www.gstatic.com/firebasejs/10.0.0/firebase-messaging-compat.js');
+
+firebase.initializeApp({
+  apiKey: 'AIzaSyArNzoCmOfKHZIPhy-Jx-CTq5RVm0578QY',
+  authDomain: 'supertime-b9ac2.firebaseapp.com',
+  projectId: 'supertime-b9ac2',
+  storageBucket: 'supertime-b9ac2.firebasestorage.app',
+  messagingSenderId: '502678672221',
+  appId: '1:502678672221:web:1cdf1eff1a351933004eb4',
+});
+
+const messaging = firebase.messaging();
+
+messaging.onBackgroundMessage((payload) => {
+  console.log('[sw.js] Received background message ', payload);
+
+  if (payload.data && payload.data.action === 'cancel-call') {
+    console.log('[sw.js] Dismissing active call notification');
+    self.registration.getNotifications({ tag: 'incoming-call' }).then((notifications) => {
+      notifications.forEach((notification) => notification.close());
+    });
+    return;
+  }
+
+  const type = payload.data?.type || 'incoming-call';
+  const notificationTitle = payload.notification?.title || 'Supertime';
+  const body = payload.notification?.body || 'You have a new notification';
+
+  let notificationOptions = {
+    body,
+    icon: '/icon.png',
+    badge: '/icon.png',
+    data: payload.data,
+    renotify: true,
+    requireInteraction: true,
+  };
+
+  if (type === 'chat-message') {
+    notificationOptions.tag = 'chat-message';
+    notificationOptions.actions = [
+      {
+        action: 'reply',
+        title: 'Reply',
+      },
+    ];
+  } else {
+    // Incoming Call Default
+    notificationOptions.tag = 'incoming-call';
+    notificationOptions.actions = [
+      {
+        action: 'answer',
+        title: 'Answer',
+      },
+      {
+        action: 'reject',
+        title: 'Reject',
+      },
+    ];
+  }
+
+  self.registration.showNotification(notificationTitle, notificationOptions);
+});
+
+self.addEventListener('notificationclick', (event) => {
+  event.notification.close();
+  const data = event.notification.data || {};
+
+  if (data.type === 'chat-message' || event.action === 'reply') {
+    // Open the chat tab
+    const toUser = data.from ? `&to=${encodeURIComponent(data.from)}` : '';
+    const urlToOpen = new URL(`/dashboard?tab=inbox${toUser}`, self.location.origin).href;
+    event.waitUntil(clients.openWindow(urlToOpen));
+    return;
+  }
+
+  if (event.action === 'answer' || (!event.action && data.type === 'incoming-call')) {
+    // Redirect to the main studio or creator page
+    const path = (data.action === 'incoming-call' && data.to) ? `/${data.to}` : '/studio';
+    const urlToOpen = new URL(
+      `${path}?call_channel=${data.channelName}&call_type=${data.type}`,
+      self.location.origin
+    ).href;
+    event.waitUntil(clients.openWindow(urlToOpen));
+  }
+});

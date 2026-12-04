@@ -16,7 +16,21 @@ export const viewport: Viewport = {
 export const metadata: Metadata = {
   metadataBase: new URL('https://supertime.wtf'),
   title: "Supertime — Monetize your existence, and make art.",
-  description: "A marketplace where anyone can monetize their existence, and make art.",
+  description: "A marketplace where anyone can monetize their existence, and make art. Direct 30-second video calls with +time extensions, paid 1:1 bookings, and creator storefronts at supertime.wtf.",
+  keywords: [
+    "Supertime",
+    "supertime.wtf",
+    "paid 1-on-1 video calls",
+    "30 second video chat",
+    "monetize your time",
+    "creator storefront",
+    "paid consulting link",
+    "Supertalks",
+    "Topmate alternative",
+  ],
+  alternates: {
+    canonical: 'https://supertime.wtf',
+  },
   icons: {
     icon: [
       { url: '/favicon.ico' },
@@ -47,6 +61,7 @@ import { ClerkProvider } from "@clerk/nextjs";
 import { ThemeProvider } from "./components/ThemeProvider";
 import { LanguageProvider } from "./components/LanguageContext";
 import GlobalChatListenerWrapper from "./components/GlobalChatListenerWrapper";
+import ServiceWorkerRegistrar from "./components/ServiceWorkerRegistrar";
 import BottomNav from "./components/BottomNav";
 
 export default function RootLayout({
@@ -105,6 +120,59 @@ export default function RootLayout({
           <link rel="preconnect" href="https://img.clerk.com" crossOrigin="anonymous" />
           <meta name="zoom-domain-verification" content="ZOOM_verify_16ae31b7f3954bf48e30084ba1a6977b" />
           <script
+            type="application/ld+json"
+            dangerouslySetInnerHTML={{
+              __html: JSON.stringify({
+                "@context": "https://schema.org",
+                "@graph": [
+                  {
+                    "@type": "Organization",
+                    "@id": "https://supertime.wtf/#organization",
+                    "name": "Supertime",
+                    "url": "https://supertime.wtf",
+                    "logo": "https://supertime.wtf/icon-512.png",
+                    "email": "support@supertime.wtf",
+                    "description": "A platform where creators, artists, and freelancers monetize their time through 30-second live video calls, +time extensions, and paid 1:1 sessions."
+                  },
+                  {
+                    "@type": "SoftwareApplication",
+                    "name": "Supertime",
+                    "url": "https://supertime.wtf",
+                    "applicationCategory": "CommunicationApplication",
+                    "operatingSystem": "Web, Android",
+                    "offers": {
+                      "@type": "Offer",
+                      "price": "0",
+                      "priceCurrency": "USD"
+                    },
+                    "description": "Direct browser 1-on-1 video calls capped at 30 seconds with +time extensions, personal booking links, digital products, and upfront payments."
+                  },
+                  {
+                    "@type": "FAQPage",
+                    "mainEntity": [
+                      {
+                        "@type": "Question",
+                        "name": "What is Supertime (supertime.wtf)?",
+                        "acceptedAnswer": {
+                          "@type": "Answer",
+                          "text": "Supertime is a video and storefront platform where creators, designers, and founders monetize their time via 30-second live calls with +time extensions and direct paid 1:1 bookings."
+                        }
+                      },
+                      {
+                        "@type": "Question",
+                        "name": "How much does Supertime cost?",
+                        "acceptedAnswer": {
+                          "@type": "Answer",
+                          "text": "Claiming your supertime.wtf/username link is free. Supertime charges a flat 10% platform fee only when you earn from bookings or digital products."
+                        }
+                      }
+                    ]
+                  }
+                ]
+              }),
+            }}
+          />
+          <script
             dangerouslySetInnerHTML={{
               __html: `
                 try {
@@ -126,6 +194,7 @@ export default function RootLayout({
               {children}
               <BottomNav />
               <GlobalChatListenerWrapper />
+              <ServiceWorkerRegistrar />
             </LanguageProvider>
           </ThemeProvider>
         </body>

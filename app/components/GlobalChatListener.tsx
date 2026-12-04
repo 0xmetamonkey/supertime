@@ -13,9 +13,13 @@ export default function GlobalChatListener({ username }: { username: string }) {
   const [popups, setPopups] = useState<any[]>([]);
 
   // 1. Explicit Service Worker Registration for Phone/Background Notifications
+  //    The single Supertime worker is /sw.js (PWA install + offline + push).
+  //    It is also registered at the app root by ServiceWorkerRegistrar; this
+  //    call is idempotent and makes sure push works even if the root
+  //    registrar has not run yet.
   useEffect(() => {
     if (typeof window !== 'undefined' && 'serviceWorker' in navigator) {
-      navigator.serviceWorker.register('/firebase-messaging-sw.js')
+      navigator.serviceWorker.register('/sw.js', { scope: '/' })
         .then((reg) => {
           console.log('[Service Worker] Scope:', reg.scope);
         })
