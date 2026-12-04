@@ -27,6 +27,7 @@ import {
 } from 'lucide-react';
 import Link from 'next/link';
 import AudioMeter from './AudioMeter';
+import MediaCapabilityNotice from '@/app/components/MediaCapabilityNotice';
 import UpgradeModal from '@/app/components/UpgradeModal';
 import { useWebRTC } from '@/app/hooks/useWebRTC';
 import { useRouletteSocket, MatchedEvent, SignalEvent, PartnerMeta } from '@/app/hooks/useRouletteSocket';
@@ -37,6 +38,10 @@ interface RouletteStageProps {
   defaultTimerDuration?: number;
   initialLocalStream?: MediaStream | null;
   initialMode?: 'video' | 'audio';
+  /** Camera the user selected before entering (landing page / lobby). */
+  preferredCameraId?: string;
+  /** Microphone the user selected before entering (landing page / lobby). */
+  preferredMicId?: string;
   initialUserMeta?: {
     isCreator?: boolean;
     isPro?: boolean;
@@ -130,6 +135,8 @@ export default function RouletteStage({
   defaultTimerDuration = DEFAULT_DURATION,
   initialLocalStream,
   initialMode = 'video',
+  preferredCameraId,
+  preferredMicId,
   initialUserMeta,
 }: RouletteStageProps) {
   const [peerId] = useState(() => `peer_${Math.random().toString(36).substring(2, 9)}_${Date.now()}`);
@@ -391,9 +398,19 @@ export default function RouletteStage({
   const handleAnswerRef = useRef<(sdp: RTCSessionDescriptionInit) => Promise<void>>(async () => {});
   const handleIceCandidateRef = useRef<(candidate: RTCIceCandidateInit) => Promise<void>>(async () => {});
 
+  // The peer connection is pre-warmed while the user waits for a partner, so
+  // ICE candidates are gathered BEFORE the room id exists. They are buffered
+  // here and flushed to the partner the moment the match is confirmed.
+  const pendingLocalCandidatesRef = useRef<RTCIceCandidateInit[]>([]);
+  const sentLocalCandidatesRef = useRef<Set<string>>(new Set());
+  const flushLocalCandidatesRef = useRef<(roomId: string) => void>(() => {});
+
   // Socket communication hook
   const {
     isConnected: isSocketConnected,
+    status: socketStatus,
+    connectionError: socketError,
+    reconnectNow: socketReconnect,
     joinQueue: socketJoinQueue,
     sendSignal: socketSendSignal,
     skip: socketSkip,
@@ -407,13 +424,17 @@ export default function RouletteStage({
     peerId,
     onMatched: async (match: MatchedEvent) => {
       console.log('[Roulette Stage] Matched with partner:', match.partnerId, 'role:', match.role, 'room:', match.roomId);
-      // Clean up any previous peer connection immediately so new match starts completely fresh
-      cleanupPeerConnection();
+      // Clean up any previous peer connection immediately so new match starts completely fresh.
+      // The warm (pre-gathered) connection is kept so the handshake starts instantly.
+      cleanupPeerConnection(true);
 
       // Synchronously set refs immediately so early ICE candidates & signals are never dropped
       roomIdRef.current = match.roomId;
       partnerIdRef.current = match.partnerId;
       partnerMetaRef.current = match.partnerMeta || null;
+
+      // Ship the ICE candidates that were gathered during pre-warming.
+      flushLocalCandidatesRef.current(match.roomId);
 
       setRoomId(match.roomId);
       setPartnerId(match.partnerId);
@@ -436,17 +457,19 @@ export default function RouletteStage({
       setUnreadChatCount(0);
 
       if (match.role === 'initiator') {
-        setTimeout(async () => {
-          try {
-            console.log('[Roulette Stage] Initiator creating WebRTC offer for room:', match.roomId);
-            const offer = await createOfferRef.current();
-            if (offer && roomIdRef.current === match.roomId) {
-              socketSendSignal(match.roomId, 'offer', offer);
-            }
-          } catch (err) {
-            console.error('[Roulette Stage] Error creating offer:', err);
+        // No artificial delay: the server has already placed both peers in the
+        // room and the peer connection is pre-warmed, so the offer can go out
+        // the moment it exists.
+        try {
+          console.log('[Roulette Stage] Initiator creating WebRTC offer for room:', match.roomId);
+          const offer = await createOfferRef.current();
+          if (offer && roomIdRef.current === match.roomId) {
+            socketSendSignal(match.roomId, 'offer', offer);
+            flushLocalCandidatesRef.current(match.roomId);
           }
-        }, 150);
+        } catch (err) {
+          console.error('[Roulette Stage] Error creating offer:', err);
+        }
       }
     },
     onSignal: async (signal: SignalEvent) => {
@@ -457,6 +480,7 @@ export default function RouletteStage({
           if (answer && roomIdRef.current) {
             console.log('[Roulette Stage] Sending answer back...');
             socketSendSignal(roomIdRef.current, 'answer', answer);
+            flushLocalCandidatesRef.current(roomIdRef.current);
           }
         } else if (signal.type === 'answer') {
           console.log('[Roulette Stage] Received answer, setting remote description...');
@@ -575,6 +599,25 @@ export default function RouletteStage({
     },
   });
 
+  // Ship every ICE candidate that was gathered before the room existed.
+  const flushPendingLocalCandidates = useCallback(
+    (targetRoomId: string) => {
+      const queued = pendingLocalCandidatesRef.current;
+      if (queued.length === 0) return;
+      pendingLocalCandidatesRef.current = [];
+      queued.forEach((payload) => {
+        const key = payload.candidate || '';
+        if (key) {
+          if (sentLocalCandidatesRef.current.has(key)) return;
+          sentLocalCandidatesRef.current.add(key);
+        }
+        socketSendSignal(targetRoomId, 'candidate', payload);
+      });
+    },
+    [socketSendSignal]
+  );
+  flushLocalCandidatesRef.current = flushPendingLocalCandidates;
+
   // Hide prices by default; only charge/display if partner is a creator who opted in to showPrice
   const isPriceVisible = Boolean(
     partnerMeta?.isCreator && partnerMeta?.showPrice && (partnerMeta?.videoRate || 0) > 0
@@ -591,6 +634,11 @@ export default function RouletteStage({
     facingMode,
     hasCameraPermission,
     error: rtcError,
+    mediaDevices,
+    selectedCameraId,
+    selectedMicId,
+    isSwitchingDevice,
+    deviceError,
     initLocalStream,
     createOffer,
     handleOffer,
@@ -600,20 +648,34 @@ export default function RouletteStage({
     toggleAudio,
     toggleVideo,
     flipCamera,
+    switchDevice,
+    prewarmPeerConnection,
   } = useWebRTC({
     initialStream: initialLocalStream,
     mode: callMode,
+    preferredCameraId,
+    preferredMicId,
     onIceCandidate: (candidate) => {
-      if (roomIdRef.current) {
-        const payload = candidate.toJSON
-          ? candidate.toJSON()
-          : {
-              candidate: candidate.candidate,
-              sdpMid: candidate.sdpMid,
-              sdpMLineIndex: candidate.sdpMLineIndex,
-              usernameFragment: candidate.usernameFragment,
-            };
-        socketSendSignal(roomIdRef.current, 'candidate', payload);
+      const payload = candidate.toJSON
+        ? candidate.toJSON()
+        : {
+            candidate: candidate.candidate,
+            sdpMid: candidate.sdpMid,
+            sdpMLineIndex: candidate.sdpMLineIndex,
+            usernameFragment: candidate.usernameFragment,
+          };
+
+      const key = payload.candidate || '';
+      if (key && sentLocalCandidatesRef.current.has(key)) return;
+
+      const rid = roomIdRef.current;
+      if (rid) {
+        if (key) sentLocalCandidatesRef.current.add(key);
+        socketSendSignal(rid, 'candidate', payload);
+      } else {
+        // Gathered before the room existed (pre-warmed connection) — hold it
+        // until the partner is known instead of throwing it away.
+        pendingLocalCandidatesRef.current.push(payload);
       }
     },
     onConnectionStateChange: (state) => {
@@ -633,6 +695,23 @@ export default function RouletteStage({
   handleOfferRef.current = handleOffer;
   handleAnswerRef.current = handleAnswer;
   handleIceCandidateRef.current = handleIceCandidate;
+
+  // Device pickers — both parties can switch their camera / microphone at any
+  // point during the talk, without dropping the connection.
+  const cameraDevices = mediaDevices.filter((d) => d.kind === 'videoinput');
+  const micDevices = mediaDevices.filter((d) => d.kind === 'audioinput');
+  const activeCameraId = localStream?.getVideoTracks()[0]?.getSettings?.().deviceId || '';
+  const activeMicId = localStream?.getAudioTracks()[0]?.getSettings?.().deviceId || '';
+  const cameraValue = cameraDevices.some((d) => d.deviceId === selectedCameraId)
+    ? selectedCameraId
+    : cameraDevices.some((d) => d.deviceId === activeCameraId)
+    ? activeCameraId
+    : cameraDevices[0]?.deviceId || '';
+  const micValue = micDevices.some((d) => d.deviceId === selectedMicId)
+    ? selectedMicId
+    : micDevices.some((d) => d.deviceId === activeMicId)
+    ? activeMicId
+    : micDevices[0]?.deviceId || '';
 
   // Attach local media stream to local video element
   useEffect(() => {
@@ -775,6 +854,13 @@ export default function RouletteStage({
     }
   }, []);
 
+  // Start gathering ICE candidates as soon as the stage mounts. By the time a
+  // partner is matched the connection is already warm, which removes the
+  // gathering round-trip from the critical path.
+  useEffect(() => {
+    prewarmPeerConnection().catch(() => {});
+  }, [prewarmPeerConnection]);
+
   // Step 1: Initialize local media (camera+mic or mic-only) on mount
   useEffect(() => {
     let mounted = true;
@@ -846,9 +932,10 @@ export default function RouletteStage({
     }
 
     cleanupPeerConnection();
+    // Re-warm a fresh peer connection so the next match connects just as fast.
+    prewarmPeerConnection().catch(() => {});
 
-    let updatedRecents = recentPeersRef.current;
-    if (currentPartner) {
+    let updatedRecents = recentPeersRef.current;    if (currentPartner) {
       previousPartnerRef.current = {
         peerId: currentPartner,
         displayName: partnerMetaRef.current?.isCreator
@@ -891,7 +978,7 @@ export default function RouletteStage({
         callMode
       );
     }, 300);
-  }, [socketSkip, cleanupPeerConnection, defaultTimerDuration, socketJoinQueue, initialUserMeta, callMode]);
+  }, [socketSkip, cleanupPeerConnection, defaultTimerDuration, socketJoinQueue, initialUserMeta, callMode, prewarmPeerConnection]);
 
   // Back / Rewind to Previous Participant (Pro / Upgraded Feature)
   const triggerBack = useCallback(() => {
@@ -1527,6 +1614,34 @@ export default function RouletteStage({
                 </p>
               </div>
 
+              {/* A dead signaling connection used to look identical to a quiet
+                  pool: spinner forever, "matching you with people", no match.
+                  Say which one it is and give the retry that fixes it. */}
+              {(!isSocketConnected || socketError) && (
+                <div className="w-full max-w-xs rounded-2xl border border-amber-500/30 bg-amber-500/10 p-3 text-left">
+                  <p className="text-xs font-semibold text-amber-200">
+                    {socketStatus === 'reconnecting'
+                      ? 'Lost the matchmaking server'
+                      : 'Not connected to the matchmaking server'}
+                  </p>
+                  <p className="text-[11px] leading-relaxed text-neutral-300 mt-0.5">
+                    {socketError || 'Reconnecting automatically. This is usually a momentary network drop, not a missing partner.'}
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => socketReconnect()}
+                    className="mt-2 w-full px-3 py-2 rounded-full bg-white text-black text-[11px] font-bold hover:bg-neutral-200 active:scale-95 transition-all"
+                  >
+                    Reconnect now
+                  </button>
+                </div>
+              )}
+
+              {/* No local media at all means the environment, not the pool, is
+                  the problem — say so instead of waiting for a match that
+                  would connect to a black screen. */}
+              {!localStream && <MediaCapabilityNotice variant="compact" />}
+
               {/* Dynamic Searching Quotes Carousel */}
               {sessionState === 'searching' && (
                 <div className="w-full mt-2 min-h-[96px] flex items-center justify-center">
@@ -1596,6 +1711,53 @@ export default function RouletteStage({
             muted
             className={`w-full h-full object-cover ${facingMode === 'user' ? 'scale-x-[-1]' : ''}`}
           />
+
+          {/* In-Call Camera & Microphone Pickers (available to both parties) */}
+          {(cameraDevices.length > 0 || micDevices.length > 0) && (
+            <div className="absolute top-3 right-3 z-40 flex flex-col sm:flex-row items-stretch gap-1.5 pointer-events-auto">
+              {callMode === 'video' && cameraDevices.length > 0 && (
+                <label className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-full bg-black/65 backdrop-blur-xl border border-white/10 shadow-xl">
+                  <VideoIcon className="w-3.5 h-3.5 text-neutral-300 shrink-0" />
+                  <select
+                    value={cameraValue}
+                    onChange={(e) => switchDevice('video', e.target.value)}
+                    disabled={isSwitchingDevice}
+                    aria-label="Select camera"
+                    title="Switch camera"
+                    className="max-w-[100px] sm:max-w-[150px] bg-transparent text-[11px] text-white outline-none cursor-pointer disabled:opacity-50"
+                  >
+                    {cameraDevices.map((d, i) => (
+                      <option key={d.deviceId || `cam-${i}`} value={d.deviceId} className="bg-neutral-900 text-white">
+                        {d.label || `Camera ${i + 1}`}
+                      </option>
+                    ))}
+                  </select>
+                  {isSwitchingDevice && <Loader2 className="w-3 h-3 text-neutral-300 animate-spin shrink-0" />}
+                </label>
+              )}
+
+              {micDevices.length > 0 && (
+                <label className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-full bg-black/65 backdrop-blur-xl border border-white/10 shadow-xl">
+                  <Mic className="w-3.5 h-3.5 text-neutral-300 shrink-0" />
+                  <select
+                    value={micValue}
+                    onChange={(e) => switchDevice('audio', e.target.value)}
+                    disabled={isSwitchingDevice}
+                    aria-label="Select microphone"
+                    title="Switch microphone"
+                    className="max-w-[100px] sm:max-w-[150px] bg-transparent text-[11px] text-white outline-none cursor-pointer disabled:opacity-50"
+                  >
+                    {micDevices.map((d, i) => (
+                      <option key={d.deviceId || `mic-${i}`} value={d.deviceId} className="bg-neutral-900 text-white">
+                        {d.label || `Microphone ${i + 1}`}
+                      </option>
+                    ))}
+                  </select>
+                  {isSwitchingDevice && <Loader2 className="w-3 h-3 text-neutral-300 animate-spin shrink-0" />}
+                </label>
+              )}
+            </div>
+          )}
 
           {/* Audio-Only Mode Voice Stage for Local User */}
           {callMode === 'audio' && (
@@ -1825,6 +1987,23 @@ export default function RouletteStage({
             >
               <div className="px-4 py-2 rounded-full bg-neutral-900/95 text-white font-semibold text-xs shadow-2xl border border-white/20 backdrop-blur-md flex items-center gap-2">
                 <span>{audioOutputToast}</span>
+              </div>
+            </motion.div>
+          )}
+        </AnimatePresence>
+
+        {/* Device Switch Failure Notice */}
+        <AnimatePresence>
+          {deviceError && (
+            <motion.div
+              initial={{ opacity: 0, y: -20, scale: 0.95 }}
+              animate={{ opacity: 1, y: 0, scale: 1 }}
+              exit={{ opacity: 0, y: -20, scale: 0.95 }}
+              className="absolute top-20 inset-x-0 flex justify-center z-50 pointer-events-none px-4"
+            >
+              <div className="px-4 py-2 rounded-full bg-neutral-900/95 text-white font-semibold text-xs shadow-2xl border border-white/20 backdrop-blur-md flex items-center gap-2">
+                <VideoOff className="w-3.5 h-3.5" />
+                <span>{deviceError}</span>
               </div>
             </motion.div>
           )}

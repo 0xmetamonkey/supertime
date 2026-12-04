@@ -23,6 +23,8 @@ import {
   Volume2
 } from 'lucide-react';
 import AudioMeter from './AudioMeter';
+import MediaCapabilityNotice from '@/app/components/MediaCapabilityNotice';
+import { describeMediaError } from '@/app/lib/browserCompat';
 
 interface MatchingLobbyProps {
   title?: string;
@@ -38,6 +40,11 @@ export default function MatchingLobby({
   const [stream, setStream] = useState<MediaStream | null>(null);
   const [permissionStatus, setPermissionStatus] = useState<'requesting' | 'granted' | 'denied'>('requesting');
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [mediaAdvice, setMediaAdvice] = useState<{ title: string; advice: string; retryMayHelp: boolean } | null>(null);
+  // Some containers (in-app browsers, locked-down WebViews) never surface the
+  // permission dialog, so the promise hangs instead of rejecting. Without a
+  // stall detector the user just stares at "Starting your camera…".
+  const [promptStalled, setPromptStalled] = useState(false);
 
   const [isAudioMuted, setIsAudioMuted] = useState(false);
   const [isVideoMuted, setIsVideoMuted] = useState(false);
@@ -87,6 +94,8 @@ export default function MatchingLobby({
   const requestMedia = useCallback(async (desiredFacing: 'user' | 'environment' = facingMode) => {
     setPermissionStatus('requesting');
     setErrorMessage(null);
+    setMediaAdvice(null);
+    setPromptStalled(false);
 
     // Stop existing tracks before requesting fresh ones
     if (streamRef.current) {
@@ -161,11 +170,12 @@ export default function MatchingLobby({
     } catch (err: any) {
       console.error('[MatchingLobby] Camera/mic permission error:', err);
       setPermissionStatus('denied');
-      setErrorMessage(
-        err.name === 'NotAllowedError' || err.name === 'PermissionDeniedError'
-          ? 'Camera & microphone access was denied. Please allow camera and mic permissions in your browser address bar.'
-          : err.message || 'Unable to access your camera or microphone.'
-      );
+      // Raw DOMException messages are empty or platform-specific; what a caller
+      // needs is the reason they can act on ("another app has the camera" vs
+      // "Instagram blocks this entirely").
+      const described = describeMediaError(err);
+      setMediaAdvice(described);
+      setErrorMessage(`${described.title} — ${described.advice}`);
     }
   }, [facingMode, isAudioMuted, isVideoMuted]);
 
@@ -181,6 +191,13 @@ export default function MatchingLobby({
       }
     };
   }, []);
+
+  // A getUserMedia that neither resolves nor rejects is itself a symptom.
+  useEffect(() => {
+    if (permissionStatus !== 'requesting') return;
+    const timer = setTimeout(() => setPromptStalled(true), 9000);
+    return () => clearTimeout(timer);
+  }, [permissionStatus]);
 
   // Attach stream to video preview element
   useEffect(() => {
@@ -346,6 +363,22 @@ export default function MatchingLobby({
                   Please click &ldquo;Allow&rdquo; in your browser prompt when asked.
                 </p>
               </div>
+
+              {promptStalled && (
+                <div className="w-full max-w-xs space-y-2 pt-1">
+                  <p className="text-xs text-amber-300">
+                    No permission prompt appeared, so this browser is not going to hand over the camera.
+                  </p>
+                  <MediaCapabilityNotice variant="compact" />
+                  <button
+                    type="button"
+                    onClick={() => requestMedia(facingMode)}
+                    className="w-full px-4 py-2 rounded-full bg-white text-black font-bold text-xs hover:bg-neutral-200 active:scale-95 transition-all"
+                  >
+                    Try again
+                  </button>
+                </div>
+              )}
             </div>
           )}
 
@@ -356,19 +389,29 @@ export default function MatchingLobby({
                 <AlertCircle className="w-6 h-6 text-rose-400" />
               </div>
               <div className="space-y-1 max-w-sm">
-                <h3 className="text-sm font-bold text-white">Camera & Mic Access Required</h3>
+                <h3 className="text-sm font-bold text-white">
+                  {mediaAdvice?.title || 'Camera & Mic Access Required'}
+                </h3>
                 <p className="text-xs text-neutral-400 leading-relaxed">
                   {errorMessage || 'Camera access is required to connect with people on Supertalks.'}
                 </p>
               </div>
-              <button
-                type="button"
-                onClick={() => requestMedia(facingMode)}
-                className="mt-1 px-5 py-2.5 rounded-full bg-white text-black font-bold text-xs hover:bg-neutral-200 active:scale-95 transition-all shadow-md flex items-center gap-2 cursor-pointer"
-              >
-                <Shield className="w-3.5 h-3.5" />
-                <span>Grant Camera & Mic Access</span>
-              </button>
+              {/* Retry is the right move for a denial, but pointless when the
+                  container itself refuses media — the notice self-hides when
+                  there is no environment blocker, so both can coexist. */}
+              <div className="mt-1 w-full max-w-xs">
+                <MediaCapabilityNotice variant="full" onRetry={() => requestMedia(facingMode)} />
+              </div>
+              {mediaAdvice?.retryMayHelp !== false && (
+                <button
+                  type="button"
+                  onClick={() => requestMedia(facingMode)}
+                  className="mt-1 px-5 py-2.5 rounded-full bg-white text-black font-bold text-xs hover:bg-neutral-200 active:scale-95 transition-all shadow-md flex items-center gap-2 cursor-pointer"
+                >
+                  <Shield className="w-3.5 h-3.5" />
+                  <span>Grant Camera & Mic Access</span>
+                </button>
+              )}
             </div>
           )}
 

@@ -64,6 +64,17 @@ export function useRouletteSocket({
   const [isConnected, setIsConnected] = useState<boolean>(false);
   const [activeRoomId, setActiveRoomId] = useState<string | null>(null);
   const [onlineCount, setOnlineCount] = useState<number>(0);
+  // 'reconnecting' is the state that used to be invisible: the socket gave up
+  // after 10 attempts, the UI still said "searching", and no match ever came.
+  const [status, setStatus] = useState<'connecting' | 'connected' | 'reconnecting' | 'offline'>('connecting');
+  const [connectionError, setConnectionError] = useState<string | null>(null);
+
+  // Replay state. The server drops queue/room membership with the socket, so a
+  // phone that briefly loses Wi-Fi (or is backgrounded) must re-announce itself
+  // rather than sit in a room nobody knows about.
+  const activeRoomRef = useRef<{ roomId: string; mode: 'video' | 'audio'; meta?: Partial<PartnerMeta> } | null>(null);
+  const pendingJoinRef = useRef<{ recentPeers: string[]; meta?: Partial<PartnerMeta>; mode: 'video' | 'audio'; preferPeerId?: string } | null>(null);
+  const everConnectedRef = useRef(false);
 
   // Fetch real-time online pool metrics immediately on mount
   useEffect(() => {
@@ -152,12 +163,24 @@ export function useRouletteSocket({
     console.log('[Roulette Socket] Connecting to:', targetUrl);
 
     const socket = io(targetUrl, {
-      transports: ['polling', 'websocket'],
+      // Websocket first: the offer / answer / candidate exchange is the
+      // critical path for a fast connection, and starting on HTTP polling
+      // means every signaling message pays an extra round trip until the
+      // upgrade completes. `tryAllTransports` keeps polling as a fallback.
+      transports: ['websocket', 'polling'],
+      tryAllTransports: true,
       extraHeaders: {
         'ngrok-skip-browser-warning': 'true',
       },
-      reconnectionAttempts: 10,
-      reconnectionDelay: 1000,
+      // Retries used to stop at 10. On a phone that means: lock the screen for
+      // half a minute, come back, and the pool is unreachable until reload.
+      // Socket.IO reconnects forever with exponential backoff, capped here so
+      // the server is not hammered when it is genuinely down.
+      reconnection: true,
+      reconnectionAttempts: Infinity,
+      reconnectionDelay: 700,
+      reconnectionDelayMax: 8000,
+      randomizationFactor: 0.4,
       timeout: 10000,
     });
 
@@ -165,21 +188,59 @@ export function useRouletteSocket({
 
     socket.on('connect', () => {
       console.log('[Roulette Socket] Connected. Socket ID:', socket.id);
+      const isResume = everConnectedRef.current;
+      everConnectedRef.current = true;
       setIsConnected(true);
+      setStatus('connected');
+      setConnectionError(null);
+
+      // Re-announce after a drop: room first (an in-progress call matters more
+      // than the queue), then a queued search that never got a match.
+      if (isResume) {
+        const room = activeRoomRef.current;
+        if (room) {
+          console.log('[Roulette Socket] Re-joining room after reconnect:', room.roomId);
+          socket.emit('join_room', { roomId: room.roomId, peerId, mode: room.mode, ...room.meta });
+        } else if (pendingJoinRef.current) {
+          const q = pendingJoinRef.current;
+          console.log('[Roulette Socket] Re-joining queue after reconnect');
+          socket.emit('join_queue', {
+            peerId,
+            recentPeers: q.recentPeers,
+            mode: q.mode,
+            ...(q.preferPeerId ? { preferPeerId: q.preferPeerId } : {}),
+            ...q.meta,
+          });
+        }
+      }
     });
 
     socket.on('disconnect', (reason) => {
       console.log('[Roulette Socket] Disconnected:', reason);
       setIsConnected(false);
-      setActiveRoomId(null);
+      // "io client disconnect" / "ping timeout" are transient; a namespace
+      // disconnect means the server rejected us. Either way the room state is
+      // kept so the reconnect handler can restore it.
+      setStatus(reason === 'io client disconnect' ? 'offline' : 'reconnecting');
     });
 
     socket.on('connect_error', (err) => {
       console.warn('[Roulette Socket] Connection error:', err.message);
+      setIsConnected(false);
+      setStatus(everConnectedRef.current ? 'reconnecting' : 'connecting');
+      setConnectionError(
+        everConnectedRef.current
+          ? 'Lost the matchmaking server. Reconnecting…'
+          : 'Cannot reach the matchmaking server right now.'
+      );
     });
+
+    socket.io.on('reconnect_attempt', () => setStatus('reconnecting'));
 
     socket.on('matched', (data: MatchedEvent) => {
       console.log('[Roulette Socket] Matched event:', data);
+      pendingJoinRef.current = null;
+      activeRoomRef.current = { roomId: data.roomId, mode: data.mode ?? 'video' };
       setActiveRoomId(data.roomId);
       callbacksRef.current.onMatched?.(data);
     });
@@ -194,12 +255,14 @@ export function useRouletteSocket({
 
     socket.on('peer_skipped', () => {
       console.log('[Roulette Socket] Peer skipped');
+      activeRoomRef.current = null;
       setActiveRoomId(null);
       callbacksRef.current.onPeerSkipped?.();
     });
 
     socket.on('peer_left', () => {
       console.log('[Roulette Socket] Peer left');
+      activeRoomRef.current = null;
       setActiveRoomId(null);
       callbacksRef.current.onPeerLeft?.();
     });
@@ -252,15 +315,34 @@ export function useRouletteSocket({
 
     return () => {
       console.log('[Roulette Socket] Disconnecting socket...');
+      pendingJoinRef.current = null;
+      activeRoomRef.current = null;
       socket.disconnect();
       socketRef.current = null;
     };
   }, [getSocketUrl]);
 
+  // Manual "try again" for the UI: Socket.IO backs off on its own, but a user
+  // who just fixed their network expects the retry to be instant.
+  const reconnectNow = useCallback(() => {
+    const socket = socketRef.current;
+    if (!socket) return;
+    if (socket.connected) return;
+    socket.io.reconnection(true);
+    socket.connect();
+    setStatus('connecting');
+  }, []);
+
   const joinQueue = useCallback((recentPeers: string[] = [], meta?: Partial<PartnerMeta>, mode: 'video' | 'audio' = 'video', preferPeerId?: string) => {
+    // Remember the intent even when the socket is down: joining used to be a
+    // silent no-op here, which is what "I pressed start and nothing happened"
+    // actually was. The connect handler replays it as soon as we are back.
+    pendingJoinRef.current = { recentPeers, meta, mode, preferPeerId };
     if (!socketRef.current || !socketRef.current.connected) {
-      console.warn('[Roulette Socket] Cannot join queue: socket not connected');
-      return;
+      console.warn('[Roulette Socket] Cannot join queue: socket not connected (queued for reconnect)');
+      setStatus((prev) => (prev === 'connected' ? 'reconnecting' : prev));
+      socketRef.current?.connect();
+      return false;
     }
     console.log('[Roulette Socket] Emitting join_queue with peerId:', peerId, 'mode:', mode);
     socketRef.current.emit('join_queue', {
@@ -270,11 +352,19 @@ export function useRouletteSocket({
       ...(preferPeerId ? { preferPeerId } : {}),
       ...meta,
     });
+    return true;
+  }, [peerId]);
+
+  const leaveQueue = useCallback(() => {
+    pendingJoinRef.current = null;
+    if (socketRef.current?.connected) socketRef.current.emit('leave_queue', { peerId });
   }, [peerId]);
 
   const joinRoom = useCallback((roomId: string, meta?: Partial<PartnerMeta>, mode: 'video' | 'audio' = 'video') => {
+    activeRoomRef.current = { roomId, mode, meta };
     if (!socketRef.current || !socketRef.current.connected) {
-      console.warn('[Roulette Socket] Cannot join room: socket not connected');
+      console.warn('[Roulette Socket] Cannot join room: socket not connected (will retry on reconnect)');
+      socketRef.current?.connect();
       return;
     }
     console.log('[Roulette Socket] Emitting join_room with roomId:', roomId, 'peerId:', peerId);
@@ -296,6 +386,7 @@ export function useRouletteSocket({
     if (!socketRef.current || !socketRef.current.connected) return;
     const targetRoom = roomId || activeRoomId;
     socketRef.current.emit('skip', { roomId: targetRoom });
+    activeRoomRef.current = null;
     setActiveRoomId(null);
   }, [activeRoomId]);
 
@@ -334,6 +425,7 @@ export function useRouletteSocket({
     isConnected,
     activeRoomId,
     joinQueue,
+    leaveQueue,
     joinRoom,
     sendSignal,
     skip,
@@ -343,5 +435,8 @@ export function useRouletteSocket({
     sendChatMessage,
     updateActivity,
     onlineCount,
+    status,
+    connectionError,
+    reconnectNow,
   };
 }

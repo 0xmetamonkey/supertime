@@ -3,6 +3,7 @@
 import React, { useState, useEffect, Suspense } from 'react';
 import dynamic from 'next/dynamic';
 import Link from 'next/link';
+import MediaCapabilityNotice from '@/app/components/MediaCapabilityNotice';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useSignIn, GoogleOneTap, useUser, useClerk } from '@clerk/nextjs';
 import { ArrowLeft, Check, ShieldCheck, Zap } from 'lucide-react';
@@ -17,6 +18,11 @@ function SupertalksContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const modeParam = searchParams.get('mode') === 'audio' ? 'audio' : 'video';
+  // The landing page lets the user pick a camera / mic before entering. Carry
+  // that choice into the talk, otherwise the browser opens its default device
+  // and the camera the user selected never comes on.
+  const camParam = searchParams.get('cam') || '';
+  const micParam = searchParams.get('mic') || '';
   const { user, isLoaded, isSignedIn } = useUser();
   const { openSignIn } = useClerk();
   const { signIn: _prewarmSignIn } = useSignIn();
@@ -122,6 +128,28 @@ function SupertalksContent() {
       .catch(() => {});
   }, [isSignedIn, user]);
 
+  // A plan bought from the Upgrade modal must light up the Pro gates without a
+  // page reload — reloading here would drop the live WebRTC session.
+  useEffect(() => {
+    if (!isSignedIn) return;
+    const onPlanUpgraded = () => {
+      fetch('/api/wallet')
+        .then((res) => res.json())
+        .then((data) => {
+          const planMeta =
+            (user?.publicMetadata as Record<string, unknown> | undefined)?.plan ||
+            (user?.unsafeMetadata as Record<string, unknown> | undefined)?.plan;
+          const legacyMetaPro = planMeta === 'pro' || planMeta === 'pro_plus';
+          setUserMeta((prev: Record<string, unknown> | null) =>
+            prev ? { ...prev, isPro: Boolean(data.isPro) || legacyMetaPro } : prev
+          );
+        })
+        .catch(() => {});
+    };
+    window.addEventListener('supertime:plan-upgraded', onPlanUpgraded);
+    return () => window.removeEventListener('supertime:plan-upgraded', onPlanUpgraded);
+  }, [isSignedIn, user]);
+
   const handleConfirmGate = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!user || !isOver18 || !acceptedRules || isSavingAck) return;
@@ -184,6 +212,13 @@ function SupertalksContent() {
           >
             Sign in to continue
           </button>
+
+          {/* Told them here, not after the sign-in round trip: a Clerk popup and
+              a camera prompt both fail inside a social app's browser, and the
+              user currently just lands back on this card with no explanation. */}
+          <div className="mt-4">
+            <MediaCapabilityNotice variant="compact" />
+          </div>
 
           {/* Two 18+ & Safety Checkboxes tucked cleanly underneath */}
           <div className="mt-4 pt-4 border-t border-white/10 space-y-2.5 text-left">
@@ -324,6 +359,8 @@ function SupertalksContent() {
     <RouletteStage
       initialMode={modeParam}
       initialUserMeta={userMeta}
+      preferredCameraId={camParam}
+      preferredMicId={micParam}
       onClose={() => router.push('/')}
     />
   );

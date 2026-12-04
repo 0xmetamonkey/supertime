@@ -43,6 +43,10 @@ export default function LandingPageClient({
   // Live selfie camera preview for signed-in users
   const videoRef = useRef<HTMLVideoElement>(null);
   const streamRef = useRef<MediaStream | null>(null);
+  // Tracks whether this page is still mounted. A getUserMedia that resolves
+  // after the user has navigated away must release the camera immediately —
+  // otherwise the device stays locked and the talk can never open it.
+  const mountedRef = useRef(true);
   const [cameraActive, setCameraActive] = useState(false);
   const [cameraError, setCameraError] = useState<string | null>(null);
 
@@ -102,6 +106,13 @@ export default function LandingPageClient({
     }
   }, []);
 
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
+
   const startCameraStream = async (targetVideoId?: string) => {
     try {
       if (typeof navigator === 'undefined' || !navigator.mediaDevices?.getUserMedia) return;
@@ -119,6 +130,13 @@ export default function LandingPageClient({
         audio: false, // muted self-preview
       });
 
+      // The user may have navigated into the talk while we were waiting for
+      // the camera. Release it so the talk can open the same device.
+      if (!mountedRef.current) {
+        stream.getTracks().forEach((track) => track.stop());
+        return;
+      }
+
       streamRef.current = stream;
       if (videoRef.current) {
         videoRef.current.srcObject = stream;
@@ -130,6 +148,7 @@ export default function LandingPageClient({
       await refreshDevices();
     } catch (err: any) {
       console.warn('[Landing Hero Preview] Camera mirror error:', err);
+      if (!mountedRef.current) return;
       setCameraActive(false);
       setCameraError(err.message || 'Camera preview not available');
     }
@@ -270,7 +289,7 @@ export default function LandingPageClient({
               </h1>
 
               <p className="text-xs sm:text-sm text-neutral-200 leading-relaxed max-w-sm drop-shadow">
-                Spontaneous 1-on-1 conversations with real people. Pure human presence, full frame.
+                Spontaneous 1-on-1 conversations with real people. Pure human presence.
               </p>
 
               {/* Media Mode Switcher (Video vs Audio-Only) */}
