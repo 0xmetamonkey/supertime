@@ -1,6 +1,7 @@
 import type { MetadataRoute } from 'next';
 import { kv } from '@vercel/kv';
 import { TEAM_MEMBERS } from './config';
+import { getAllNotes } from './lib/notes';
 
 const BASE_URL = process.env.NEXT_PUBLIC_APP_URL || 'https://supertime.wtf';
 
@@ -22,10 +23,22 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       priority: 0.9,
     },
     {
+      url: `${BASE_URL}/explore`,
+      lastModified: currentDate,
+      changeFrequency: 'daily',
+      priority: 0.9,
+    },
+    {
       url: `${BASE_URL}/about`,
       lastModified: currentDate,
       changeFrequency: 'weekly',
       priority: 0.8,
+    },
+    {
+      url: `${BASE_URL}/notes`,
+      lastModified: currentDate,
+      changeFrequency: 'daily',
+      priority: 0.85,
     },
     {
       url: `${BASE_URL}/pricing`,
@@ -85,5 +98,12 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     priority: 0.85,
   }));
 
-  return [...staticRoutes, ...creatorRoutes];
+  const noteRoutes: MetadataRoute.Sitemap = getAllNotes().map((note) => ({
+    url: `${BASE_URL}/notes/${note.slug}`,
+    lastModified: new Date(note.date),
+    changeFrequency: 'monthly',
+    priority: 0.8,
+  }));
+
+  return [...staticRoutes, ...noteRoutes, ...creatorRoutes];
 }

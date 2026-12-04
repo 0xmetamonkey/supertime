@@ -14,10 +14,10 @@ Disallow: /admin/
 Disallow: /roulette/
 Disallow: /hourglass/
 Disallow: /wallet/
-Disallow: /explore/
 
-# Allow indexing of public storefronts and marketing pages
+# Allow indexing of public storefronts, creator directory, and marketing pages
 Allow: /
+Allow: /explore
 Allow: /about
 Allow: /supertalks
 Allow: /pricing
@@ -25,5 +25,22 @@ Allow: /roadmap
 Allow: /protocol
 Allow: /terms
 Allow: /privacy
+Allow: /llms.txt
+
+# Explicitly welcome AI search & GEO crawlers
+User-agent: GPTBot
+Allow: /
+
+User-agent: ChatGPT-User
+Allow: /
+
+User-agent: ClaudeBot
+Allow: /
+
+User-agent: PerplexityBot
+Allow: /
+
+User-agent: Google-Extended
+Allow: /
 
 Sitemap: https://supertime.wtf/sitemap.xml

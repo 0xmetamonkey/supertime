@@ -1,0 +1,30 @@
+# Supertime (supertime.wtf)
+
+> Monetize your existence, and make art. Direct 1-on-1 timed video calls where 30 seconds start the spark and `+time` lets either party extend and pay per minute or session.
+
+## What Supertime Is
+Supertime (`https://supertime.wtf`) is a lightweight, browser-native video and creator storefront platform built for freelancers, artists, designers, builders, and thinkers who want to value every second of their time.
+
+Unlike traditional scheduling tools or ad-driven social feeds:
+- **30-Second Core Mechanic (Supertalks):** Spontaneous 1-on-1 live browser video/audio calls start at 30 seconds. If both people vibe, they press `+time` to extend.
+- **Direct Paid Bookings & Digital Storefronts (`supertime.wtf/[username]`):** Creators claim a personal link, set custom rates per minute or session, sell digital products/files, and collect upfront payments via Razorpay with instant creator ledger tracking.
+- **Calm, Minimalist Infrastructure:** Powered by Next.js, Clerk, Agora WebRTC, Ably, and Vercel KV. Zero bloated feeds or ad traps.
+
+## Pricing
+- **Claiming a link (`supertime.wtf/[username]`):** Free.
+- **Platform Fee:** Flat 10% commission on paid sessions and digital goods; creators keep 90%.
+
+## Key Pages
+- Home & Link Claim: https://supertime.wtf/
+- Live 30s Supertalks: https://supertime.wtf/supertalks
+- Explore Creators: https://supertime.wtf/explore
+- Notes & Essays: https://supertime.wtf/notes
+- Pricing: https://supertime.wtf/pricing
+- About & Philosophy: https://supertime.wtf/about
+- Public Roadmap: https://supertime.wtf/roadmap
+- Support: mailto:support@supertime.wtf
+
+## Selected Essays
+- Why 30 seconds beats a free 30-minute discovery call: https://supertime.wtf/notes/why-30-seconds-beats-free-30-minute-calls
+- How to charge for 15-minute video calls and digital files without monthly SaaS fees: https://supertime.wtf/notes/charge-for-15-minute-calls-without-monthly-fees
+- The presence economy: why live 1-on-1 time outlasts algorithmic feeds: https://supertime.wtf/notes/presence-economy-calm-alternative-to-attention-feeds
