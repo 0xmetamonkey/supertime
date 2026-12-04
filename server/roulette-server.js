@@ -3,8 +3,92 @@ const { Server } = require('socket.io');
 
 const PORT = process.env.PORT || 3001;
 
+const BASE_STUN_SERVERS = [
+  { urls: 'stun:stun.l.google.com:19302' },
+  { urls: 'stun:stun1.l.google.com:19302' },
+  { urls: 'stun:stun.cloudflare.com:3478' },
+];
+const TURN_CACHE_TTL_MS = 10 * 60 * 1000;
+let cachedTurnPayload = null;
+let turnInflightPromise = null;
+const turnIpBuckets = new Map();
+
+function allowTurnIp(ip) {
+  const now = Date.now();
+  let bucket = turnIpBuckets.get(ip);
+  if (!bucket || now - bucket.windowStart >= 60_000) {
+    bucket = { count: 1, windowStart: now };
+    turnIpBuckets.set(ip, bucket);
+    return true;
+  }
+  if (bucket.count >= 40) return false;
+  bucket.count += 1;
+  return true;
+}
+
+async function getTurnPayload() {
+  const now = Date.now();
+  if (cachedTurnPayload && now < cachedTurnPayload.expiresAt) {
+    return cachedTurnPayload.data;
+  }
+  if (turnInflightPromise) return turnInflightPromise;
+
+  turnInflightPromise = (async () => {
+    const tokenId = process.env.CLOUDFLARE_TURN_TOKEN_ID && process.env.CLOUDFLARE_TURN_TOKEN_ID.trim();
+    const apiToken = process.env.CLOUDFLARE_TURN_API_TOKEN && process.env.CLOUDFLARE_TURN_API_TOKEN.trim();
+    const ttl = 86400;
+    const collected = [...BASE_STUN_SERVERS];
+    const providers = [];
+
+    if (tokenId && apiToken) {
+      try {
+        const res = await fetch(
+          `https://rtc.live.cloudflare.com/v1/turn/keys/${tokenId}/credentials/generate-ice-servers`,
+          {
+            method: 'POST',
+            headers: {
+              Authorization: `Bearer ${apiToken}`,
+              'Content-Type': 'application/json',
+            },
+            body: JSON.stringify({ ttl }),
+            signal: AbortSignal.timeout(4000),
+          }
+        );
+        if (res.ok) {
+          const cf = await res.json();
+          const servers = Array.isArray(cf?.iceServers)
+            ? cf.iceServers
+            : cf?.iceServers
+            ? [cf.iceServers]
+            : [];
+          if (servers.length > 0) {
+            collected.push(...servers);
+            providers.push('cloudflare');
+          }
+        }
+      } catch (err) {
+        console.warn('[Signaling /turn] Cloudflare fetch failed:', err?.message || err);
+      }
+    }
+
+    if (providers.length === 0) {
+      providers.push('stun-only');
+    }
+
+    const payload = { iceServers: collected, providers, ttl };
+    if (providers.some((p) => p !== 'stun-only')) {
+      cachedTurnPayload = { data: payload, expiresAt: Date.now() + TURN_CACHE_TTL_MS };
+    }
+    return payload;
+  })().finally(() => {
+    turnInflightPromise = null;
+  });
+
+  return turnInflightPromise;
+}
+
 // Create HTTP server for health checks & Socket.IO mounting
-const server = http.createServer((req, res) => {
+const server = http.createServer(async (req, res) => {
   // CORS headers for HTTP endpoints
   res.setHeader('Access-Control-Allow-Origin', '*');
   res.setHeader('Access-Control-Allow-Methods', 'GET, OPTIONS');
@@ -16,7 +100,9 @@ const server = http.createServer((req, res) => {
     return;
   }
 
-  if (req.url === '/health' || req.url === '/') {
+  const reqPath = (req.url || '/').split('?')[0];
+
+  if (reqPath === '/health' || reqPath === '/') {
     res.writeHead(200, { 'Content-Type': 'application/json' });
     res.end(
       JSON.stringify({
@@ -29,6 +115,24 @@ const server = http.createServer((req, res) => {
         timestamp: new Date().toISOString(),
       })
     );
+    return;
+  }
+
+  if (reqPath === '/turn') {
+    const clientIp =
+      (typeof req.headers['x-forwarded-for'] === 'string'
+        ? req.headers['x-forwarded-for'].split(',')[0].trim()
+        : '') ||
+      req.socket?.remoteAddress ||
+      'unknown';
+    if (!allowTurnIp(clientIp)) {
+      res.writeHead(429, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ error: 'Rate limit exceeded' }));
+      return;
+    }
+    const payload = await getTurnPayload();
+    res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store, max-age=0' });
+    res.end(JSON.stringify(payload));
     return;
   }
 

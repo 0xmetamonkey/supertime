@@ -182,6 +182,40 @@ export async function GET(req: NextRequest) {
         }
       }
 
+      // Priority 4: Railway Signaling TURN relay fallback (if Vercel env vars aren't configured yet)
+      if (providersUsed.length === 0 || includeBackups) {
+        try {
+          const signalingUrl = (
+            process.env.ROULETTE_SOCKET_URL ||
+            process.env.NEXT_PUBLIC_ROULETTE_SOCKET_URL ||
+            (process.env.NODE_ENV === 'production'
+              ? 'https://roulette-signaling-production.up.railway.app'
+              : '')
+          ).replace(/\/$/, '');
+          if (signalingUrl) {
+            const rwRes = await fetch(`${signalingUrl}/turn`, {
+              signal: AbortSignal.timeout(4000),
+              cache: 'no-store',
+            });
+            if (rwRes.ok) {
+              const rwData = await rwRes.json();
+              if (Array.isArray(rwData?.iceServers) && rwData.iceServers.length > 0) {
+                collected.push(...rwData.iceServers);
+                if (Array.isArray(rwData.providers)) {
+                  for (const p of rwData.providers) {
+                    if (p && p !== 'stun-only' && !providersUsed.includes(p)) {
+                      providersUsed.push(p);
+                    }
+                  }
+                }
+              }
+            }
+          }
+        } catch (err) {
+          console.warn('[TURN Pool] Signaling TURN fallback failed:', err);
+        }
+      }
+
       if (providersUsed.length === 0) {
         providersUsed.push('stun-only');
       }
