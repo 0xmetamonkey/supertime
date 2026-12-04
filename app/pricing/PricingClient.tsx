@@ -4,12 +4,18 @@ import React, { useState } from 'react';
 import { motion } from 'framer-motion';
 import { Check, Minus } from 'lucide-react';
 import Link from 'next/link';
+import { useClerk, useUser } from '@clerk/nextjs';
 import SupertimeLogo from '../components/SupertimeLogo';
+import { useAlertDialog } from '../components/AlertDialog';
+import { startPlanUpgrade, planSuccessMessage } from '../lib/planCheckout';
 
 export default function PricingClient({ countryCode }: { countryCode: string }) {
   const [selectedPlan, setSelectedPlan] = useState<'pro' | 'pro_plus'>('pro_plus');
   const [billingCycle, setBillingCycle] = useState<'weekly' | 'monthly'>('monthly');
   const [isLoading, setIsLoading] = useState(false);
+  const { user, isSignedIn } = useUser();
+  const { openSignIn } = useClerk();
+  const { alert: customAlert, AlertDialog } = useAlertDialog();
 
   const plans = {
     pro: {
@@ -44,27 +50,29 @@ export default function PricingClient({ countryCode }: { countryCode: string }) 
   };
 
   const handleUpgrade = async () => {
+    if (!isSignedIn) {
+      openSignIn({ afterSignInUrl: '/pricing', afterSignUpUrl: '/pricing' });
+      return;
+    }
+
     setIsLoading(true);
-    try {
-      const res = await fetch('/api/payment/subscribe', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          action: 'initiate',
-          plan: selectedPlan,
-          cycle: billingCycle,
-        }),
-      });
-      const data = await res.json();
-      if (data?.checkoutUrl) {
-        window.location.href = data.checkoutUrl;
-      } else {
-        alert(`Selected ${plans[selectedPlan].name} (${billingCycle}).`);
-      }
-    } catch (e) {
-      console.warn('Upgrade checkout error:', e);
-    } finally {
-      setIsLoading(false);
+    const result = await startPlanUpgrade({
+      plan: selectedPlan,
+      cycle: billingCycle,
+      prefill: {
+        email: user?.primaryEmailAddress?.emailAddress,
+        name: user?.fullName || undefined,
+      },
+    });
+    setIsLoading(false);
+
+    if (result.status === 'paid') {
+      window.dispatchEvent(new Event('supertime:plan-upgraded'));
+      const msg = planSuccessMessage(result);
+      await customAlert({ ...msg, variant: 'success' });
+      window.location.reload();
+    } else if (result.status === 'failed') {
+      await customAlert({ title: 'Upgrade failed', message: result.error, variant: 'error' });
     }
   };
 
@@ -218,7 +226,7 @@ export default function PricingClient({ countryCode }: { countryCode: string }) 
             className="w-full py-3.5 px-6 rounded-xl bg-foreground text-background font-semibold text-sm hover:opacity-90 active:scale-[0.99] transition-all cursor-pointer shadow-sm"
           >
             {isLoading
-              ? 'Processing...'
+              ? 'Opening secure payment…'
               : `Upgrade to ${plans[selectedPlan].name} · ${plans[selectedPlan].price}${plans[selectedPlan].period}`}
           </button>
         </div>
@@ -304,6 +312,9 @@ export default function PricingClient({ countryCode }: { countryCode: string }) 
           </div>
         </div>
       </main>
+
+      {/* Upgrade outcome dialog */}
+      {AlertDialog}
     </div>
   );
 }

@@ -29,13 +29,17 @@ import {
 import Link from 'next/link';
 import SafetyModal from './SafetyModal';
 import SupertimeLogo from './SupertimeLogo';
+import { useAlertDialog } from './AlertDialog';
+import { startPlanUpgrade, planSuccessMessage } from '@/app/lib/planCheckout';
+import { PLAN_NAMES, formatPlanPrice } from '@/app/lib/plans';
 
 export default function Header() {
   const router = useRouter();
   const pathname = usePathname();
   const { isSignedIn, user } = useUser();
-  const { signOut } = useClerk();
+  const { signOut, openSignIn } = useClerk();
   const { theme, setTheme } = useTheme();
+  const { alert: customAlert, AlertDialog } = useAlertDialog();
 
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [isSafetyOpen, setIsSafetyOpen] = useState(false);
@@ -75,32 +79,33 @@ export default function Header() {
   }, [isChatsOpen, isSignedIn]);
 
   const handleUpgradeSubmit = async () => {
+    if (!isSignedIn) {
+      setIsUpgradeOpen(false);
+      openSignIn({ afterSignInUrl: pathname || '/', afterSignUpUrl: pathname || '/' });
+      return;
+    }
+
     setIsUpgrading(true);
-    try {
-      const res = await fetch('/api/payment/subscribe', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          action: 'initiate',
-          plan: selectedUpgradePlan,
-          cycle: billingCycle,
-        }),
-      });
-      const data = await res.json();
-      if (data?.checkoutUrl) {
-        window.location.href = data.checkoutUrl;
-      } else {
-        const planName = selectedUpgradePlan === 'pro' ? 'Pro' : 'Pro Plus';
-        const price = selectedUpgradePlan === 'pro' 
-          ? (billingCycle === 'weekly' ? '₹199/wk' : '₹499/mo')
-          : (billingCycle === 'weekly' ? '₹349/wk' : '₹899/mo');
-        alert(`Selected ${planName} (${price}).`);
-        setIsUpgradeOpen(false);
-      }
-    } catch (e) {
-      console.warn('Upgrade checkout error:', e);
-    } finally {
-      setIsUpgrading(false);
+    const result = await startPlanUpgrade({
+      plan: selectedUpgradePlan,
+      cycle: billingCycle,
+      prefill: {
+        email: user?.primaryEmailAddress?.emailAddress,
+        name: user?.fullName || undefined,
+      },
+    });
+    setIsUpgrading(false);
+
+    if (result.status === 'paid') {
+      setIsUpgradeOpen(false);
+      // Let a live Supertalks session refresh its plan without dropping the call.
+      window.dispatchEvent(new Event('supertime:plan-upgraded'));
+      const msg = planSuccessMessage(result);
+      await customAlert({ ...msg, variant: 'success' });
+      const inCallFlow = pathname?.startsWith('/supertalks') || pathname?.startsWith('/roulette');
+      if (!inCallFlow) window.location.reload();
+    } else if (result.status === 'failed') {
+      await customAlert({ title: 'Upgrade failed', message: result.error, variant: 'error' });
     }
   };
 
@@ -571,12 +576,8 @@ export default function Header() {
                         className="w-full py-2.5 px-4 rounded-xl bg-foreground text-background font-semibold text-xs hover:opacity-90 active:scale-[0.99] transition-all cursor-pointer"
                       >
                         {isUpgrading
-                          ? 'Processing...'
-                          : `Continue with ${selectedUpgradePlan === 'pro' ? 'Pro' : 'Pro Plus'} · ${
-                              selectedUpgradePlan === 'pro'
-                                ? billingCycle === 'weekly' ? '₹199/wk' : '₹499/mo'
-                                : billingCycle === 'weekly' ? '₹349/wk' : '₹899/mo'
-                            }`}
+                          ? 'Opening secure payment…'
+                          : `Continue with ${PLAN_NAMES[selectedUpgradePlan]} · ${formatPlanPrice(selectedUpgradePlan, billingCycle)}`}
                       </button>
                     </div>
                   )}
@@ -871,6 +872,9 @@ export default function Header() {
         isOpen={isSafetyOpen}
         onClose={() => setIsSafetyOpen(false)}
       />
+
+      {/* Upgrade outcome dialog */}
+      {AlertDialog}
     </>
   );
 }

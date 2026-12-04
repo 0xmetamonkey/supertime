@@ -3,6 +3,8 @@
 import React, { useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { X, Check } from 'lucide-react';
+import { useUser } from '@clerk/nextjs';
+import { startPlanUpgrade, planSuccessMessage } from '@/app/lib/planCheckout';
 
 interface UpgradeModalProps {
   isOpen: boolean;
@@ -16,6 +18,8 @@ export default function UpgradeModal({ isOpen, onClose }: UpgradeModalProps) {
   const [selectedPlan, setSelectedPlan] = useState<PlanTier>('pro');
   const [billingCycle, setBillingCycle] = useState<BillingCycle>('weekly');
   const [isLoading, setIsLoading] = useState(false);
+  const [status, setStatus] = useState<{ title: string; message: string; variant: 'success' | 'error' } | null>(null);
+  const { user } = useUser();
 
   if (!isOpen) return null;
 
@@ -53,26 +57,24 @@ export default function UpgradeModal({ isOpen, onClose }: UpgradeModalProps) {
 
   const handleUpgrade = async () => {
     setIsLoading(true);
-    try {
-      const res = await fetch('/api/payment/subscribe', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          action: 'initiate',
-          plan: selectedPlan,
-          cycle: billingCycle,
-        }),
-      });
-      const data = await res.json();
-      if (data?.checkoutUrl) {
-        window.location.href = data.checkoutUrl;
-      } else {
-        alert(`Selected ${pricing[selectedPlan].name} (${billingCycle}).`);
-      }
-    } catch (e) {
-      console.warn('Upgrade checkout error:', e);
-    } finally {
-      setIsLoading(false);
+    setStatus(null);
+    const result = await startPlanUpgrade({
+      plan: selectedPlan,
+      cycle: billingCycle,
+      prefill: {
+        email: user?.primaryEmailAddress?.emailAddress,
+        name: user?.fullName || undefined,
+      },
+    });
+    setIsLoading(false);
+
+    if (result.status === 'paid') {
+      // RouletteStage reads isPro from /api/wallet — tell it to refetch instead of
+      // reloading the page, which would drop the live call.
+      window.dispatchEvent(new Event('supertime:plan-upgraded'));
+      setStatus({ ...planSuccessMessage(result), variant: 'success' });
+    } else if (result.status === 'failed') {
+      setStatus({ title: 'Upgrade failed', message: result.error, variant: 'error' });
     }
   };
 
@@ -219,13 +221,55 @@ export default function UpgradeModal({ isOpen, onClose }: UpgradeModalProps) {
           {/* Action CTA */}
           <button
             onClick={handleUpgrade}
-            disabled={isLoading}
-            className="w-full py-2.5 px-4 rounded-xl bg-foreground text-background font-semibold text-xs hover:opacity-90 active:scale-[0.99] transition-all cursor-pointer"
+            disabled={isLoading || status?.variant === 'success'}
+            className="w-full py-2.5 px-4 rounded-xl bg-foreground text-background font-semibold text-xs hover:opacity-90 active:scale-[0.99] transition-all cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
           >
             {isLoading
-              ? 'Processing...'
-              : `Continue with ${pricing[selectedPlan].name} · ${pricing[selectedPlan].price}${pricing[selectedPlan].period}`}
+              ? 'Opening secure payment…'
+              : status?.variant === 'success'
+                ? `${pricing[selectedPlan].name} is active`
+                : `Continue with ${pricing[selectedPlan].name} · ${pricing[selectedPlan].price}${pricing[selectedPlan].period}`}
           </button>
+
+          {status && (
+            <div
+              className={`mt-3 rounded-xl border px-3 py-2.5 text-[11px] leading-relaxed ${
+                status.variant === 'success'
+                  ? 'border-emerald-500/30 bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-400'
+                  : 'border-rose-500/30 bg-rose-50 text-rose-700 dark:bg-rose-950/40 dark:text-rose-400'
+              }`}
+            >
+              <p className="font-semibold">{status.title}</p>
+              <p className="mt-0.5 opacity-90">{status.message}</p>
+              {/* Explicit way out. Without it the only affordance is the X, and
+                  the CTA still reads "Continue with …", which looks like the
+                  purchase did nothing. */}
+              <div className="mt-2.5 flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (status.variant === 'success') {
+                      onClose();
+                    } else {
+                      setStatus(null);
+                    }
+                  }}
+                  className="px-3 py-1 rounded-lg bg-foreground text-background text-[11px] font-semibold hover:opacity-90 active:scale-[0.99] transition-all cursor-pointer"
+                >
+                  {status.variant === 'success' ? 'Okay' : 'Try again'}
+                </button>
+                {status.variant === 'success' && (
+                  <button
+                    type="button"
+                    onClick={() => setStatus(null)}
+                    className="px-2 py-1 rounded-lg text-[11px] text-muted hover:text-foreground transition-colors cursor-pointer"
+                  >
+                    Stay here
+                  </button>
+                )}
+              </div>
+            </div>
+          )}
         </motion.div>
       </div>
     </AnimatePresence>

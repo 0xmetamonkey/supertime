@@ -1,6 +1,6 @@
 import { kv } from "@vercel/kv";
 
-export type PlanTier = 'free' | 'pro' | 'enterprise';
+export type PlanTier = 'free' | 'pro' | 'pro_plus' | 'enterprise';
 
 export const TIER_LIMITS = {
   free: {
@@ -17,6 +17,13 @@ export const TIER_LIMITS = {
     maxVault: 20,
     platformFee: 0.15
   },
+  pro_plus: {
+    callMinutes: 1500,
+    broadcastMins: 240,
+    maxProducts: Infinity,
+    maxVault: Infinity,
+    platformFee: 0.10
+  },
   enterprise: {
     callMinutes: Infinity,
     broadcastMins: Infinity,
@@ -26,14 +33,64 @@ export const TIER_LIMITS = {
   }
 };
 
-export async function getUserPlan(email: string): Promise<PlanTier> {
-  const plan = await kv.get<string>(`user:${email.toLowerCase()}:plan`);
-  if (plan === 'pro' || plan === 'enterprise') return plan as PlanTier;
-  return 'free'; // default
+const VALID_PAID_TIERS = ['pro', 'pro_plus', 'enterprise'] as const;
+
+export interface PlanStatus {
+  plan: PlanTier;
+  /** Millisecond epoch when the paid tier lapses, or null when it never expires. */
+  expiresAt: number | null;
+  isPro: boolean;
 }
 
-export async function setUserPlan(email: string, plan: PlanTier) {
-  await kv.set(`user:${email.toLowerCase()}:plan`, plan);
+async function readPlanRecord(email: string): Promise<{ plan: string | null; expiresAt: number | null }> {
+  if (!process.env.KV_URL) return { plan: null, expiresAt: null };
+  const normalized = email.toLowerCase();
+  const [plan, expiresAt] = await kv.mget<[string | null, number | null]>(
+    `user:${normalized}:plan`,
+    `user:${normalized}:plan:expires_at`
+  );
+  return { plan, expiresAt: typeof expiresAt === 'number' ? expiresAt : null };
+}
+
+export async function getPlanStatus(email: string): Promise<PlanStatus> {
+  const { plan, expiresAt } = await readPlanRecord(email);
+  const isPaidTier = Boolean(plan && (VALID_PAID_TIERS as readonly string[]).includes(plan));
+  const expired = Boolean(expiresAt && expiresAt <= Date.now());
+  const active = isPaidTier && !expired;
+  return {
+    plan: active ? (plan as PlanTier) : 'free',
+    expiresAt: active ? expiresAt : null,
+    isPro: active,
+  };
+}
+
+export async function getUserPlan(email: string): Promise<PlanTier> {
+  return (await getPlanStatus(email)).plan;
+}
+
+/**
+ * Grants a tier. Pass `days` or an absolute `until` timestamp to make the grant
+ * expire; a paid tier without either never expires (legacy/manual admin grants).
+ */
+export async function setUserPlan(
+  email: string,
+  plan: PlanTier,
+  opts: { days?: number; until?: number } = {}
+) {
+  if (!process.env.KV_URL) return;
+  const normalized = email.toLowerCase();
+  await kv.set(`user:${normalized}:plan`, plan);
+
+  let until = opts.until ?? null;
+  if (until === null && typeof opts.days === 'number' && opts.days > 0) {
+    until = Date.now() + opts.days * 24 * 60 * 60 * 1000;
+  }
+
+  if (plan === 'free' || until === null) {
+    await kv.del(`user:${normalized}:plan:expires_at`);
+  } else {
+    await kv.set(`user:${normalized}:plan:expires_at`, until);
+  }
 }
 
 /**
