@@ -259,6 +259,7 @@ self.addEventListener('notificationclick', (event) => {
     });
     if (data.from) params.set('call_from', data.from);
     if (data.fromName) params.set('call_from_name', data.fromName);
+    if (data.fromAvatar) params.set('call_from_avatar', data.fromAvatar);
 
     const urlToOpen = new URL(`/studio?${params.toString()}`, self.location.origin).href;
 

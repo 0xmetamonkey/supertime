@@ -133,6 +133,7 @@ export function useCallSignaling(userId: string) {
   const [incomingCall, setIncomingCall] = useState<{
     from: string;
     fromName?: string;
+    fromAvatar?: string;
     type: 'audio' | 'video';
     channelName: string;
   } | null>(null);
@@ -141,6 +142,7 @@ export function useCallSignaling(userId: string) {
   const [activeCall, setActiveCall] = useState<{
     from: string;
     fromName?: string;
+    fromAvatar?: string;
     type: 'audio' | 'video';
     channelName: string;
   } | null>(null);
@@ -155,6 +157,7 @@ export function useCallSignaling(userId: string) {
     const callType = params.get('call_type') as 'audio' | 'video' | null;
     const callFrom = params.get('call_from');
     const callFromName = params.get('call_from_name');
+    const callFromAvatar = params.get('call_from_avatar');
     const autoAnswer = params.get('auto_answer') === '1';
 
     if (callChannel && callType) {
@@ -167,6 +170,7 @@ export function useCallSignaling(userId: string) {
         setActiveCall({
           from: callFrom || 'System',
           fromName: callFromName || 'Caller',
+          fromAvatar: callFromAvatar || undefined,
           type: callType,
           channelName: callChannel,
         });
@@ -174,6 +178,7 @@ export function useCallSignaling(userId: string) {
         setIncomingCall({
           from: callFrom || 'System',
           fromName: callFromName || 'Caller',
+          fromAvatar: callFromAvatar || undefined,
           type: callType,
           channelName: callChannel,
         });
@@ -185,6 +190,7 @@ export function useCallSignaling(userId: string) {
       url.searchParams.delete('call_type');
       url.searchParams.delete('call_from');
       url.searchParams.delete('call_from_name');
+      url.searchParams.delete('call_from_avatar');
       url.searchParams.delete('auto_answer');
       window.history.replaceState({}, '', url.toString());
     }
@@ -216,6 +222,7 @@ export function useCallSignaling(userId: string) {
         setIncomingCall({
           from: message.data.from,
           fromName: message.data.fromName,
+          fromAvatar: message.data.fromAvatar,
           type: message.data.type,
           channelName: message.data.channelName,
         });
@@ -241,7 +248,7 @@ export function useCallSignaling(userId: string) {
     return unsubscribe;
   }, [subscribe, isConnected, userId]);
 
-  const initiateCall = useCallback(async (targetUserId: string, type: 'audio' | 'video', fromName?: string) => {
+  const initiateCall = useCallback(async (targetUserId: string, type: 'audio' | 'video', fromName?: string, fromAvatar?: string) => {
     const channelName = `call:${userId}-${targetUserId}-${Date.now()}`;
     setHasBeenRejected(false);
     setIsAccepted(false);
@@ -258,6 +265,7 @@ export function useCallSignaling(userId: string) {
     await publish(`user:${normalizedTargetId}`, 'call:incoming', {
       from: userId,
       fromName: fromName,
+      fromAvatar: fromAvatar || '',
       type,
       channelName,
     });
@@ -268,6 +276,7 @@ export function useCallSignaling(userId: string) {
     setActiveCall({
       from: userId,
       fromName: fromName,
+      fromAvatar: fromAvatar || undefined,
       type,
       channelName
     });

@@ -19,7 +19,7 @@ export async function POST(req: NextRequest) {
     const identity = await getIdentity();
     if (!identity) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
 
-    const { action, from, fromName, to, type, channelName: providedChannel } = await req.json();
+    const { action, from, fromName, fromAvatar: bodyAvatar, to, type, channelName: providedChannel } = await req.json();
 
     // Only a participant of the call may act on its signal.
     const isParticipant = matchesIdentity(from, identity) || matchesIdentity(to, identity);
@@ -48,9 +48,16 @@ export async function POST(req: NextRequest) {
         channelName,
       });
 
+      const serverAvatar =
+        hasKV && identity.email
+          ? (await kv.get<string>(`user:${identity.email}:profileImage`).catch(() => null)) || ''
+          : '';
+      const fromAvatar = serverAvatar || (typeof bodyAvatar === 'string' ? bodyAvatar : '');
+
       const signalData = {
         from,
         fromName,
+        fromAvatar,
         type: callType,
         timestamp: Date.now(),
         channelName,
@@ -74,6 +81,7 @@ export async function POST(req: NextRequest) {
           channelName,
           from: String(from || ''),
           fromName: String(fromName || ''),
+          fromAvatar,
           to: normalizedTo,
           callType,
         },
@@ -229,6 +237,7 @@ export async function GET(req: NextRequest) {
         incoming: {
           from: signal.from,
           fromName: signal.fromName,
+          fromAvatar: signal.fromAvatar,
           type: signal.type,
           channelName: signal.channelName,
         },

@@ -10,6 +10,7 @@ import { IncomingCallRing } from './IncomingCallRing';
 interface GlobalIncomingCall {
   from: string;
   fromName?: string;
+  fromAvatar?: string;
   type: 'audio' | 'video';
   channelName: string;
 }
@@ -60,6 +61,7 @@ export default function GlobalChatListener({ username }: { username: string }) {
       setIncomingCall({
         from: data.from || 'Caller',
         fromName: data.fromName,
+        fromAvatar: data.fromAvatar,
         type: data.type === 'audio' ? 'audio' : 'video',
         channelName: data.channelName,
       });
@@ -204,6 +206,7 @@ export default function GlobalChatListener({ username }: { username: string }) {
           setIncomingCall({
             from: data.incoming.from || 'Caller',
             fromName: data.incoming.fromName,
+            fromAvatar: data.incoming.fromAvatar,
             type: data.incoming.type === 'audio' ? 'audio' : 'video',
             channelName: data.incoming.channelName,
           });
@@ -247,6 +250,7 @@ export default function GlobalChatListener({ username }: { username: string }) {
       auto_answer: '1',
     });
     if (call.fromName) params.set('call_from_name', call.fromName);
+    if (call.fromAvatar) params.set('call_from_avatar', call.fromAvatar);
     router.push(`/studio?${params.toString()}`);
   };
 

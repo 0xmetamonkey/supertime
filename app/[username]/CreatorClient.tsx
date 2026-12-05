@@ -556,11 +556,12 @@ export default function CreatorClient({
         clerkUser?.firstName,
         clerkUser?.emailAddresses?.[0]?.emailAddress?.split('@')[0],
       ].find(n => n && typeof n === 'string' && n.trim() !== "" && !isUUID(n)) || (isSimulated ? 'Test User' : 'Guest');
+      const fromAvatar = initialUser?.imageUrl || clerkUser?.imageUrl || '';
 
       // Use Ably for instant signaling if available
       if (_ablySignaling?.isConnected && _ablySignaling?.initiateCall) {
         console.log('[Caller] Using Ably to initiate call to:', username);
-        callChannelName = await _ablySignaling.initiateCall(username, type, fromName);
+        callChannelName = await _ablySignaling.initiateCall(username, type, fromName, fromAvatar);
         setActiveChannelName(callChannelName);
 
         // Also send FCM Web Push so a backgrounded/locked PWA phone still rings
@@ -571,6 +572,7 @@ export default function CreatorClient({
             action: 'call',
             from: uid,
             fromName,
+            fromAvatar,
             to: username,
             type,
             channelName: callChannelName,
@@ -593,7 +595,7 @@ export default function CreatorClient({
         const response = await fetch('/api/call/signal', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ action: 'call', from: uid, fromName, to: username, type })
+          body: JSON.stringify({ action: 'call', from: uid, fromName, fromAvatar, to: username, type })
         });
         const data = await response.json();
 

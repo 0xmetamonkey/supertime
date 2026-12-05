@@ -51,6 +51,10 @@ export default async function CreatorPage({ params }: Props) {
   }
 
   const visitorUsername = email ? await resolveUsername(email) : null;
+  const visitorImage =
+    email && process.env.KV_URL
+      ? (await kv.get<string>(`user:${email}:profileImage`).catch(() => null)) || ""
+      : "";
 
   let isOwner = false;
   let ownerEmail: string | null = null;
@@ -157,7 +161,7 @@ export default async function CreatorPage({ params }: Props) {
   return (
     <CreatorWrapper
       username={username}
-      user={userId ? { id: userId, email: email, username: visitorUsername, imageUrl: "" } : null}
+      user={userId ? { id: userId, email: email, username: visitorUsername, imageUrl: visitorImage } : null}
       isOwner={isOwner}
       ownerEmail={ownerEmail || ""}
       isVerified={isVerified}
