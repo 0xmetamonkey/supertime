@@ -5,12 +5,25 @@ import Ably from 'ably';
 import { useRouter, usePathname } from 'next/navigation';
 import { MessageSquare, X, Zap } from 'lucide-react';
 import { AnimatePresence, motion } from 'framer-motion';
+import { IncomingCallRing } from './IncomingCallRing';
+
+interface GlobalIncomingCall {
+  from: string;
+  fromName?: string;
+  type: 'audio' | 'video';
+  channelName: string;
+}
 
 export default function GlobalChatListener({ username }: { username: string }) {
   const router = useRouter();
   const pathname = usePathname();
   const ablyRef = useRef<Ably.Realtime | null>(null);
   const [popups, setPopups] = useState<any[]>([]);
+  const [incomingCall, setIncomingCall] = useState<GlobalIncomingCall | null>(null);
+
+  const hasLocalCallUI =
+    pathname === '/studio' ||
+    pathname?.toLowerCase() === `/${username.toLowerCase()}`;
 
   // 1. Explicit Service Worker Registration for Phone/Background Notifications
   //    The single Supertime worker is /sw.js (PWA install + offline + push).
@@ -39,7 +52,27 @@ export default function GlobalChatListener({ username }: { username: string }) {
     });
 
     const channel = client.channels.get(`user:${username.toLowerCase()}`);
-    
+
+    channel.subscribe('call:incoming', (message) => {
+      if (hasLocalCallUI) return;
+      const data = message.data || {};
+      if (!data.channelName) return;
+      setIncomingCall({
+        from: data.from || 'Caller',
+        fromName: data.fromName,
+        type: data.type === 'audio' ? 'audio' : 'video',
+        channelName: data.channelName,
+      });
+    });
+
+    channel.subscribe('call:cancelled', () => {
+      setIncomingCall(null);
+    });
+
+    channel.subscribe('call:rejected', () => {
+      setIncomingCall(null);
+    });
+
     channel.subscribe('notification', (message) => {
       const data = message.data;
       
@@ -154,10 +187,98 @@ export default function GlobalChatListener({ username }: { username: string }) {
       channel.unsubscribe();
       client.close();
     };
-  }, [username, pathname, router]);
+  }, [username, pathname, router, hasLocalCallUI]);
+
+  // Fallback check for pending calls when user opens or returns to any non-Studio page
+  useEffect(() => {
+    if (!username || hasLocalCallUI) {
+      return;
+    }
+    let cancelled = false;
+    const checkPending = async () => {
+      try {
+        const res = await fetch(`/api/call/signal?username=${encodeURIComponent(username)}`);
+        if (!res.ok) return;
+        const data = await res.json();
+        if (!cancelled && data?.incoming?.channelName) {
+          setIncomingCall({
+            from: data.incoming.from || 'Caller',
+            fromName: data.incoming.fromName,
+            type: data.incoming.type === 'audio' ? 'audio' : 'video',
+            channelName: data.incoming.channelName,
+          });
+        }
+      } catch {}
+    };
+
+    checkPending();
+    const onVisibility = () => {
+      if (document.visibilityState === 'visible') checkPending();
+    };
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => {
+      cancelled = true;
+      document.removeEventListener('visibilitychange', onVisibility);
+    };
+  }, [username, hasLocalCallUI]);
+
+  const handleAcceptGlobalCall = async () => {
+    if (!incomingCall) return;
+    const call = incomingCall;
+    setIncomingCall(null);
+
+    try {
+      const client = ablyRef.current;
+      if (client && call.from) {
+        const callerChannel = client.channels.get(`user:${call.from.toLowerCase()}`);
+        await callerChannel.publish('call:accepted', { from: username }).catch(() => {});
+      }
+      fetch('/api/call/signal', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'answer', from: call.from, to: username }),
+      }).catch(() => {});
+    } catch {}
+
+    const params = new URLSearchParams({
+      call_channel: call.channelName,
+      call_type: call.type,
+      call_from: call.from,
+      auto_answer: '1',
+    });
+    if (call.fromName) params.set('call_from_name', call.fromName);
+    router.push(`/studio?${params.toString()}`);
+  };
+
+  const handleRejectGlobalCall = async () => {
+    if (!incomingCall) return;
+    const call = incomingCall;
+    setIncomingCall(null);
+
+    try {
+      const client = ablyRef.current;
+      if (client && call.from) {
+        const callerChannel = client.channels.get(`user:${call.from.toLowerCase()}`);
+        await callerChannel.publish('call:rejected', { from: username }).catch(() => {});
+      }
+      fetch('/api/call/signal', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'reject', from: call.from, to: username }),
+      }).catch(() => {});
+    } catch {}
+  };
 
   return (
-    <div className="fixed top-4 right-4 z-[9999] flex flex-col gap-2 pointer-events-none">
+    <>
+      {!hasLocalCallUI && (
+        <IncomingCallRing
+          incomingCall={incomingCall}
+          onAccept={handleAcceptGlobalCall}
+          onReject={handleRejectGlobalCall}
+        />
+      )}
+      <div className="fixed top-4 right-4 z-[9999] flex flex-col gap-2 pointer-events-none">
       <AnimatePresence>
         {popups.map(popup => (
           <motion.div
@@ -206,5 +327,6 @@ export default function GlobalChatListener({ username }: { username: string }) {
         ))}
       </AnimatePresence>
     </div>
+    </>
   );
 }

@@ -210,18 +210,18 @@ export async function GET(req: NextRequest) {
     let signal: Record<string, unknown> | null = null;
 
     if (hasKV) {
-      const raw = await kv.get(`call_signal:${normalizedUsername}`);
+      const raw = await kv.get<Record<string, unknown> | string>(`call_signal:${normalizedUsername}`);
       if (typeof raw === 'string') {
         try {
-          signal = JSON.parse(raw);
+          signal = JSON.parse(raw) as Record<string, unknown>;
         } catch {
           signal = null;
         }
-      } else {
+      } else if (raw && typeof raw === 'object') {
         signal = raw;
       }
     } else {
-      signal = global.mockSignalStore.get(`call_signal:${normalizedUsername}`);
+      signal = global.mockSignalStore.get(`call_signal:${normalizedUsername}`) ?? null;
     }
 
     if (signal && !signal.rejected) {
