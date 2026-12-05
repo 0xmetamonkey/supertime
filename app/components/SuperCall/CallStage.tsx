@@ -7,10 +7,12 @@ import AgoraRTC, {
   IMicrophoneAudioTrack,
   IAgoraRTCRemoteUser
 } from 'agora-rtc-sdk-ng';
-import { Sparkles, Mic, MicOff, Video, VideoOff, X, Volume2, VolumeX, Phone, MessageCircle, DollarSign, Send, Zap, MonitorUp } from 'lucide-react';
+import { Mic, MicOff, Video, VideoOff, X, Volume2, Phone, MonitorUp } from 'lucide-react';
 import { playRouteSwitchSound } from '@/app/utils/soundEffects';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useAlertDialog } from '../AlertDialog';
+import AcousticPresenceFace from './AcousticPresenceFace';
+import { SupertimeMark } from '../SupertimeLogo';
 
 interface CallStageProps {
   channelName: string;
@@ -698,28 +700,27 @@ export default function CallStage({
   const remoteVolume = volumes[remotePeer?.uid?.toString() || ''] || 0;
 
   return (
-    <div className="fixed inset-0 z-[500] bg-black overflow-hidden select-none">
-      {/* ERROR OVERLAY - PREVENTS CRASHES BY SHOWING UI INSTEAD */}
+    <div className="fixed inset-0 z-[500] h-[100dvh] w-full bg-[#060606] text-white overflow-hidden select-none">
       {/* ERROR OVERLAY - PREVENTS CRASHES BY SHOWING UI INSTEAD */}
       {errorMessage && (
-        <div className="absolute inset-0 z-[1000] bg-zinc-950/90 backdrop-blur-xl flex flex-col items-center justify-center p-8 text-center animate-in fade-in duration-300">
-          <div className="w-20 h-20 bg-red-500/10 rounded-full flex items-center justify-center mb-6 border-2 border-red-500/20">
-            <span className="text-3xl">⚠️</span>
+        <div className="absolute inset-0 z-[1000] bg-[#060606]/95 backdrop-blur-2xl flex flex-col items-center justify-center p-8 text-center animate-in fade-in duration-300">
+          <div className="w-16 h-16 bg-red-500/10 rounded-2xl flex items-center justify-center mb-6 border border-red-500/25">
+            <span className="text-2xl">⚠️</span>
           </div>
-          <h3 className="text-red-500 font-black uppercase text-3xl tracking-tighter mb-4 drop-shadow-lg">Engine Error</h3>
-          <p className="text-zinc-300 mb-8 max-w-md font-medium text-lg border-l-4 border-red-500 pl-4 text-left bg-black/50 p-4 rounded-r-lg">
+          <h3 className="text-white font-semibold text-2xl tracking-tight mb-3">Connection Interrupted</h3>
+          <p className="text-zinc-400 mb-8 max-w-md text-sm border-l-2 border-red-500/70 pl-4 text-left bg-white/[0.03] p-4 rounded-r-xl">
             {errorMessage}
           </p>
           <div className="flex flex-col gap-3 w-full max-w-xs">
             <button
               onClick={() => window.location.reload()}
-              className="bg-white text-black w-full py-4 font-black uppercase tracking-widest rounded-full hover:scale-105 transition-transform"
+              className="bg-white text-black w-full py-3.5 text-xs font-mono uppercase tracking-[0.18em] rounded-full hover:opacity-90 transition-opacity cursor-pointer"
             >
-              Restart App
+              Restart Session
             </button>
             <button
               onClick={onDisconnect}
-              className="bg-zinc-800 text-white w-full py-4 font-black uppercase tracking-widest rounded-full hover:bg-zinc-700 transition-colors"
+              className="bg-white/[0.06] border border-white/[0.12] text-zinc-200 w-full py-3.5 text-xs font-mono uppercase tracking-[0.18em] rounded-full hover:bg-white/[0.12] transition-colors cursor-pointer"
             >
               Exit Call
             </button>
@@ -727,81 +728,83 @@ export default function CallStage({
         </div>
       )}
 
-      {/* IMMERSIVE BACKGROUND (REMOTE PEER) */}
-      <div className="absolute inset-0 z-0 bg-zinc-950 flex items-center justify-center">
+      {/* IMMERSIVE FULL-SCREEN STAGE (REMOTE PEER) */}
+      <div className="absolute inset-0 z-0 bg-[#060606] flex items-center justify-center">
         {remotePeer ? (
           remotePeer.videoTrack ? (
-            <VideoPlayer track={remotePeer.videoTrack} />
+            <div className="relative w-full h-full">
+              <VideoPlayer track={remotePeer.videoTrack} />
+              {/* Subtle cinematic edge scrims so controls & status remain legible */}
+              <div className="pointer-events-none absolute inset-x-0 top-0 h-32 bg-gradient-to-b from-black/65 to-transparent" />
+              <div className="pointer-events-none absolute inset-x-0 bottom-0 h-44 bg-gradient-to-t from-black/75 to-transparent" />
+            </div>
           ) : (
-            <div className="relative w-full h-full flex flex-col items-center justify-center bg-gradient-to-b from-zinc-900 to-black">
-              {/* Energy Orb Audio UI */}
-              <div className="relative group">
-                <div
-                  className="absolute inset-0 bg-neo-pink blur-[100px] opacity-20 rounded-full animate-pulse transition-all duration-300"
-                  style={{ transform: `scale(${1 + remoteVolume / 100})` }}
-                />
-                <div
-                  className="w-48 h-48 rounded-full bg-white/5 border border-white/10 backdrop-blur-2xl flex items-center justify-center relative overflow-hidden shadow-2xl transition-transform duration-75"
-                  style={{ transform: `scale(${1 + remoteVolume / 200})` }}
-                >
-                  <div className="absolute inset-0 bg-gradient-to-tr from-neo-pink/20 to-neo-blue/20 opacity-50" />
-                  <Sparkles className="w-16 h-16 text-white/40 animate-spin-slow" />
-                </div>
-              </div>
-              <p className="mt-12 text-white/40 text-[10px] font-black uppercase tracking-[0.4em] italic animate-pulse">
-                Exchanging Energy
-              </p>
+            <div className="relative w-full h-full flex flex-col items-center justify-center bg-[#060606]">
+              <AcousticPresenceFace
+                volume={remoteVolume}
+                status="live"
+                label="Live Presence · Voice"
+              />
             </div>
           )
         ) : (
-          <div className="flex flex-col items-center gap-8">
-            <div className="flex flex-col items-center gap-6">
-              <div className="w-2 h-2 bg-neo-pink rounded-full animate-ping" />
-              <span className="text-white/20 text-[10px] font-black uppercase tracking-[0.5em] italic">Awaiting connection...</span>
-            </div>
+          <div className="relative w-full h-full flex flex-col items-center justify-center bg-[#060606] px-6">
+            <AcousticPresenceFace
+              volume={0}
+              status="awaiting"
+              label="Ringing · Waiting to Join"
+            />
 
             {/* Safety Valve for slow connections */}
             {!isConnected && (
               <button
                 onClick={onDisconnect}
-                className="mt-4 px-6 py-2 bg-white/5 border border-white/10 rounded-full text-[10px] font-black text-white/30 uppercase tracking-widest hover:bg-white/10 hover:text-white/60 transition-all active:scale-95"
+                className="mt-6 px-5 py-2 bg-white/[0.05] border border-white/[0.10] rounded-full font-mono text-[10px] text-zinc-400 uppercase tracking-[0.2em] hover:bg-white/[0.10] hover:text-white transition-all active:scale-95 cursor-pointer"
               >
-                Cancel Attempt
+                Cancel
               </button>
             )}
           </div>
         )}
       </div>
 
-      {/* TOP STATUS OVERLAYS (REC & RECONNECTING) */}
-      <div className="absolute top-0 left-0 right-0 p-4 md:p-8 flex flex-col items-end gap-2 z-50 pointer-events-none">
+      {/* TOP STATUS OVERLAYS (LIVE / REC / RECONNECTING) */}
+      <div className="absolute top-0 left-0 right-0 px-5 pt-[max(1.25rem,env(safe-area-inset-top))] flex flex-col items-end gap-2 z-50 pointer-events-none">
+        {remotePeer && (
+          <div className="pointer-events-auto px-3 py-1.5 rounded-full bg-black/45 backdrop-blur-xl border border-white/[0.10] flex items-center gap-2">
+            <span className="w-1.5 h-1.5 rounded-full bg-[#10B981] shadow-[0_0_8px_#10B981]" />
+            <span className="font-mono text-[10px] uppercase tracking-[0.2em] text-zinc-200">
+              Live
+            </span>
+          </div>
+        )}
         {isRecording && (
-          <div className="pointer-events-auto bg-red-600 px-3 py-1 rounded-full border border-white/20 flex items-center gap-2 shadow-2xl animate-in fade-in slide-in-from-right-4">
+          <div className="pointer-events-auto bg-red-600/90 backdrop-blur-md px-3 py-1 rounded-full border border-white/20 flex items-center gap-2 shadow-xl">
             <div className="w-1.5 h-1.5 rounded-full bg-white animate-ping" />
-            <span className="text-white text-[9px] md:text-[10px] font-black uppercase tracking-widest whitespace-nowrap">
-              REC • {formatDuration(recordDuration)}
+            <span className="text-white font-mono text-[10px] uppercase tracking-[0.18em] whitespace-nowrap">
+              REC · {formatDuration(recordDuration)}
             </span>
           </div>
         )}
         {isReconnecting && (
           <div className="pointer-events-auto flex flex-col items-end gap-2">
-            <div className="bg-neo-yellow text-black px-4 py-2 rounded-xl border-2 border-black flex items-center gap-3 shadow-[4px_4px_0px_0px_rgba(0,0,0,1)] animate-bounce">
-              <div className="w-2 h-2 rounded-full bg-black animate-pulse" />
-              <span className="text-[10px] font-black uppercase tracking-widest">
-                Reconnecting...
+            <div className="bg-[#0F0F12]/90 backdrop-blur-xl text-amber-300 px-3.5 py-1.5 rounded-full border border-amber-400/30 flex items-center gap-2.5 shadow-xl">
+              <div className="w-1.5 h-1.5 rounded-full bg-amber-400 animate-pulse" />
+              <span className="font-mono text-[10px] uppercase tracking-[0.18em]">
+                Reconnecting
               </span>
             </div>
             <button
               onClick={() => window.location.reload()}
-              className="bg-zinc-900 border border-white/20 text-white text-[9px] font-black uppercase tracking-widest px-4 py-1.5 rounded-lg shadow-xl hover:bg-zinc-800"
+              className="bg-white/[0.08] border border-white/[0.14] text-white font-mono text-[9px] uppercase tracking-[0.18em] px-3.5 py-1.5 rounded-full hover:bg-white/[0.14] cursor-pointer"
             >
-              Manual Recovery
+              Recover
             </button>
           </div>
         )}
       </div>
 
-      {/* DRAGGABLE SELF VIEW (GLASS PIL) */}
+      {/* DRAGGABLE SELF VIEW (OBSIDIAN SQUIRCLE) */}
       {isVideo && localTracks?.[1] && (
         <div
           onMouseDown={onDragStart}
@@ -814,116 +817,143 @@ export default function CallStage({
             transform: `translate3d(${pos.x}px, ${pos.y}px, 0)`,
             transition: dragging ? 'none' : 'transform 0.2s cubic-bezier(0.16, 1, 0.3, 1)'
           }}
-          className="absolute bottom-32 right-8 w-28 h-40 bg-black/40 backdrop-blur-3xl border border-white/20 rounded-[2.5rem] overflow-hidden shadow-2xl z-20 cursor-move touch-none group"
+          className="absolute bottom-28 right-5 md:bottom-32 md:right-8 w-28 h-40 md:w-32 md:h-44 bg-[#0B0B0D]/80 backdrop-blur-2xl border border-white/[0.16] rounded-[1.75rem] overflow-hidden shadow-[0_20px_50px_rgba(0,0,0,0.7)] z-20 cursor-move touch-none group"
         >
           {localTracks[1].enabled ? (
             <VideoPlayer track={localTracks[1]} />
           ) : (
-            <div className="w-full h-full flex items-center justify-center bg-zinc-900">
-              <div className="w-12 h-12 rounded-full bg-white/5 border border-white/10 flex items-center justify-center text-xl">
-                👤
-              </div>
+            <div className="w-full h-full flex items-center justify-center bg-[#0C0C0E]">
+              <SupertimeMark size={30} className="text-zinc-500" />
             </div>
           )}
-          <div className="absolute top-3 left-1/2 -translate-x-1/2 w-8 h-1 bg-white/10 rounded-full" />
+          <div className="absolute top-2.5 left-1/2 -translate-x-1/2 w-7 h-1 bg-white/20 rounded-full" />
         </div>
       )}
 
-      {/* MINIMALIST GLASS CONTROLS */}
-      <div className="absolute bottom-6 md:bottom-12 left-0 right-0 flex justify-center items-center z-30 pointer-events-none px-2">
-        <div className="flex items-center gap-2 md:gap-4 p-2 md:p-4 bg-white/5 backdrop-blur-2xl border border-white/10 rounded-full md:rounded-[2rem] shadow-2xl pointer-events-auto group hover:bg-white/10 transition-all duration-500 w-full max-w-sm md:max-w-fit justify-between md:justify-center overflow-x-auto no-scrollbar">
+      {/* MINIMALIST OBSIDIAN GLASS DOCK */}
+      <div className="absolute bottom-0 left-0 right-0 flex justify-center items-center z-30 pointer-events-none px-4 pb-[max(1.5rem,env(safe-area-inset-bottom))]">
+        <div className="flex items-center gap-2.5 md:gap-3 p-2 md:p-2.5 bg-[#0C0C0E]/80 backdrop-blur-2xl border border-white/[0.12] rounded-full shadow-[0_24px_60px_rgba(0,0,0,0.85)] pointer-events-auto max-w-full overflow-x-auto no-scrollbar">
           <button
             onClick={toggleMic}
-            className={`flex-shrink-0 w-12 h-12 md:w-14 md:h-14 rounded-full md:rounded-2xl flex items-center justify-center transition-all border ${localTracks?.[0]?.enabled ? 'bg-white/5 border-white/10 hover:bg-white/10' : 'bg-red-500/80 border-red-400/50'}`}
+            aria-label={localTracks?.[0]?.enabled ? 'Mute microphone' : 'Unmute microphone'}
+            className={`flex-shrink-0 w-12 h-12 rounded-full flex items-center justify-center transition-all border cursor-pointer ${
+              localTracks?.[0]?.enabled
+                ? 'bg-white/[0.06] border-white/[0.10] text-white/85 hover:bg-white/[0.12]'
+                : 'bg-red-500/20 border-red-500/40 text-red-400'
+            }`}
           >
-            {localTracks?.[0]?.enabled ? <Mic className="w-5 h-5 text-white/80" /> : <MicOff className="w-5 h-5 text-white" />}
+            {localTracks?.[0]?.enabled ? <Mic className="w-5 h-5" /> : <MicOff className="w-5 h-5" />}
           </button>
 
           {isVideo && (
             <>
               <button
                 onClick={toggleCam}
-                className={`flex-shrink-0 w-12 h-12 md:w-14 md:h-14 rounded-full md:rounded-2xl flex items-center justify-center transition-all border ${localTracks?.[1]?.enabled && !isScreenSharing ? 'bg-white/5 border-white/10 hover:bg-white/10' : 'bg-red-500/80 border-red-400/50'}`}
+                aria-label={localTracks?.[1]?.enabled && !isScreenSharing ? 'Turn camera off' : 'Turn camera on'}
+                className={`flex-shrink-0 w-12 h-12 rounded-full flex items-center justify-center transition-all border cursor-pointer ${
+                  localTracks?.[1]?.enabled && !isScreenSharing
+                    ? 'bg-white/[0.06] border-white/[0.10] text-white/85 hover:bg-white/[0.12]'
+                    : 'bg-red-500/20 border-red-500/40 text-red-400'
+                }`}
               >
-                {localTracks?.[1]?.enabled && !isScreenSharing ? <Video className="w-5 h-5 text-white/80" /> : <VideoOff className="w-5 h-5 text-white" />}
+                {localTracks?.[1]?.enabled && !isScreenSharing ? <Video className="w-5 h-5" /> : <VideoOff className="w-5 h-5" />}
               </button>
-              
+
               <button
                 onClick={toggleScreenShare}
-                className={`flex-shrink-0 w-12 h-12 md:w-14 md:h-14 rounded-full md:rounded-2xl flex items-center justify-center transition-all border ${isScreenSharing ? 'bg-neo-blue/80 border-neo-blue hover:bg-neo-blue' : 'bg-white/5 border-white/10 hover:bg-white/10'}`}
+                aria-label="Share screen"
+                className={`flex-shrink-0 w-12 h-12 rounded-full flex items-center justify-center transition-all border cursor-pointer ${
+                  isScreenSharing
+                    ? 'bg-[#10B981]/20 border-[#10B981]/50 text-[#10B981]'
+                    : 'bg-white/[0.06] border-white/[0.10] text-white/85 hover:bg-white/[0.12]'
+                }`}
               >
-                <MonitorUp className={`w-4 h-4 md:w-5 md:h-5 ${isScreenSharing ? 'text-white' : 'text-white/80'}`} />
+                <MonitorUp className="w-5 h-5" />
               </button>
             </>
           )}
 
           <button
             onClick={toggleSpeaker}
-            className={`flex-shrink-0 w-12 h-12 md:w-14 md:h-14 rounded-full md:rounded-2xl flex items-center justify-center transition-all border ${audioOutputRoute === 'earpiece' ? 'bg-amber-500/20 border-amber-500/50 text-amber-300' : 'bg-white/5 border-white/10 hover:bg-white/10 text-white/80'}`}
+            className={`flex-shrink-0 w-12 h-12 rounded-full flex items-center justify-center transition-all border cursor-pointer ${
+              audioOutputRoute === 'earpiece'
+                ? 'bg-white text-black border-white'
+                : 'bg-white/[0.06] border-white/[0.10] text-white/85 hover:bg-white/[0.12]'
+            }`}
             title={audioOutputRoute === 'earpiece' ? 'Audio: Earpiece (Click for Speaker)' : 'Audio: Speaker (Click for Earpiece)'}
           >
             {audioOutputRoute === 'earpiece' ? (
-              <Phone className="w-5 h-5 text-amber-300" />
+              <Phone className="w-5 h-5" />
             ) : (
-              <Volume2 className="w-5 h-5 text-white/80" />
+              <Volume2 className="w-5 h-5" />
             )}
           </button>
 
           <button
             onClick={isRecording ? stopRecording : requestRecording}
             disabled={isUploading || consentState === 'requesting'}
-            className={`flex-shrink-0 relative group w-12 h-12 md:w-14 md:h-14 rounded-full flex flex-col items-center justify-center transition-all border-2 ${isRecording ? 'bg-neo-pink border-neo-pink scale-110 shadow-[0_0_20px_theme(colors.neo-pink.default)]' : 'bg-white/10 border-white/20 hover:scale-105'}`}
+            aria-label="Record call"
+            className={`flex-shrink-0 w-12 h-12 rounded-full flex items-center justify-center transition-all border cursor-pointer ${
+              isRecording
+                ? 'bg-red-500/20 border-red-500/50 scale-105'
+                : 'bg-white/[0.06] border-white/[0.10] hover:bg-white/[0.12]'
+            }`}
           >
             {isUploading ? (
               <div className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" />
             ) : (
-              <div className={`w-3 h-3 md:w-3.5 md:h-3.5 rounded-full transition-all duration-500 ${isRecording ? 'bg-white animate-pulse' : 'bg-red-600'}`} />
+              <div className={`w-3 h-3 rounded-full transition-all duration-300 ${isRecording ? 'bg-red-500 animate-pulse shadow-[0_0_12px_#ef4444]' : 'bg-red-500/80'}`} />
             )}
           </button>
 
           <button
             onClick={onDisconnect}
-            className="flex-shrink-0 w-12 h-12 md:w-14 md:h-14 rounded-full bg-red-600 text-white border-2 border-white/20 flex items-center justify-center hover:bg-red-700 transition-all hover:scale-105 shadow-xl"
+            aria-label="End call"
+            className="flex-shrink-0 w-14 h-12 rounded-full bg-red-600 text-white flex items-center justify-center hover:bg-red-500 transition-all active:scale-95 shadow-[0_0_24px_rgba(220,38,38,0.45)] cursor-pointer"
           >
-            <X className="w-5 h-5 md:w-6 md:h-6" />
+            <X className="w-5 h-5" />
           </button>
         </div>
       </div>
 
-      {/* CONSENT MODAL (REIMAGINED AS GLASS CARD) */}
+      {/* CONSENT MODAL (OBSIDIAN HAIRLINE CARD) */}
       <AnimatePresence>
         {consentState === 'pending_approval' && (
           <motion.div
             initial={{ opacity: 0, backdropFilter: 'blur(0px)' }}
             animate={{ opacity: 1, backdropFilter: 'blur(20px)' }}
             exit={{ opacity: 0, backdropFilter: 'blur(0px)' }}
-            className="fixed inset-0 z-[600] bg-black/40 flex items-center justify-center p-6"
+            className="fixed inset-0 z-[600] bg-black/60 flex items-center justify-center p-6"
           >
             <motion.div
-              initial={{ scale: 0.9, opacity: 0, y: 20 }}
+              initial={{ scale: 0.94, opacity: 0, y: 14 }}
               animate={{ scale: 1, opacity: 1, y: 0 }}
-              className="w-full max-w-sm bg-zinc-900/80 backdrop-blur-3xl border border-white/10 rounded-[3rem] p-10 shadow-[0_32px_64px_rgba(0,0,0,0.5)] text-center relative overflow-hidden"
+              className="w-full max-w-sm bg-[#0C0C0E]/95 backdrop-blur-3xl border border-white/[0.12] rounded-3xl p-8 shadow-[0_32px_64px_rgba(0,0,0,0.75)] text-center relative overflow-hidden"
             >
-              <div className="absolute top-0 inset-x-0 h-1 bg-gradient-to-r from-transparent via-neo-pink to-transparent animate-shimmer" />
-              <div className="w-20 h-20 bg-neo-pink/20 rounded-full flex items-center justify-center mx-auto mb-8 shadow-inner">
-                <div className="w-10 h-10 bg-neo-pink rounded-full animate-pulse shadow-[0_0_30px_theme(colors.neo-pink.default)]" />
+              <div className="w-14 h-14 bg-white/[0.05] border border-white/[0.10] rounded-2xl flex items-center justify-center mx-auto mb-6">
+                <div className="w-3.5 h-3.5 bg-red-500 rounded-full animate-pulse shadow-[0_0_16px_#ef4444]" />
               </div>
-              <h2 className="text-2xl font-black uppercase italic tracking-tight text-white mb-3">REC Request</h2>
-              <p className="text-zinc-400 text-sm font-medium leading-relaxed mb-10 px-4">
-                The creator wants to save this session to their <span className="text-neo-pink">Private Vault</span>. You will always be asked first.
+              <p className="font-mono text-[10px] uppercase tracking-[0.22em] text-zinc-500 mb-2">
+                Recording Consent
               </p>
-              <div className="flex gap-4">
+              <h2 className="text-xl font-semibold tracking-tight text-white mb-2">
+                Save This Session?
+              </h2>
+              <p className="text-zinc-400 text-sm leading-relaxed mb-8">
+                The host wants to archive this session to their Private Vault. Nothing is recorded without your approval.
+              </p>
+              <div className="flex gap-3">
                 <button
                   onClick={() => respondToConsent(false)}
-                  className="flex-1 py-4 bg-white/5 text-white/40 text-xs font-black uppercase tracking-widest rounded-2xl border border-white/10 hover:bg-white/10 transition-all active:scale-95"
+                  className="flex-1 py-3.5 bg-white/[0.06] text-zinc-300 text-xs font-mono uppercase tracking-[0.16em] rounded-full border border-white/[0.10] hover:bg-white/[0.12] transition-all active:scale-95 cursor-pointer"
                 >
-                  Skip
+                  Decline
                 </button>
                 <button
                   onClick={() => respondToConsent(true)}
-                  className="flex-1 py-4 bg-white text-black text-xs font-black uppercase tracking-widest rounded-2xl shadow-xl hover:bg-neo-pink hover:text-white transition-all active:scale-95"
+                  className="flex-1 py-3.5 bg-white text-black text-xs font-mono uppercase tracking-[0.16em] rounded-full hover:opacity-90 transition-all active:scale-95 cursor-pointer"
                 >
-                  Consent
+                  Allow
                 </button>
               </div>
             </motion.div>
@@ -933,9 +963,6 @@ export default function CallStage({
 
       <style jsx global>{`
         video { object-fit: cover !important; width: 100% !important; height: 100% !important; }
-        .animate-spin-slow { animation: spin 8s linear infinite; }
-        @keyframes spin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
-        @keyframes shimmer { 0% { opacity: 0.3; } 50% { opacity: 1; } 100% { opacity: 0.3; } }
       `}</style>
       {AlertDialog}
     </div>

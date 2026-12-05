@@ -901,17 +901,16 @@ export default function CreatorClient({
         />
       )}
 
-      {/* 1:1 Call → SuperCall (Premium HUD) */}
+      {/* 1:1 Call → SuperCall (Full-Screen Obsidian HUD) */}
       {isCalling && activeChannelName && (
-        <div className="fixed inset-0 z-[500] bg-zinc-950">
-          {/* Status Bar for 1:1 calls - Standardized Premium Style */}
-          <div className="absolute top-6 left-6 right-6 z-[510] flex items-center justify-start">
-            <div className="flex items-center gap-2">
-              <div className="bg-neo-pink/10 border border-neo-pink/20 px-4 py-2 rounded-xl">
-                <span className="text-neo-pink text-sm font-black tabular-nums">-{creditsSpent} Credits</span>
+        <div className="fixed inset-0 z-[500] h-[100dvh] bg-[#060606]">
+          <div className="absolute top-0 left-0 right-0 px-5 pt-[max(1.25rem,env(safe-area-inset-top))] z-[510] flex items-center justify-start pointer-events-none">
+            <div className="flex items-center gap-2 pointer-events-auto">
+              <div className="bg-black/45 backdrop-blur-xl border border-white/[0.10] px-3.5 py-1.5 rounded-full">
+                <span className="text-zinc-200 font-mono text-xs tabular-nums">-{creditsSpent} Cr</span>
               </div>
-              <div className="bg-black/40 backdrop-blur-xl border border-white/10 px-4 py-2 rounded-xl">
-                <span className="text-white text-sm font-black tabular-nums">{formatTime(callDuration)}</span>
+              <div className="bg-black/45 backdrop-blur-xl border border-white/[0.10] px-3.5 py-1.5 rounded-full">
+                <span className="text-white font-mono text-xs tabular-nums">{formatTime(callDuration)}</span>
               </div>
             </div>
           </div>

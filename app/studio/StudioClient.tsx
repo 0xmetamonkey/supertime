@@ -531,16 +531,16 @@ export default function StudioClient({ username, session, initialSettings }: { u
         />
       )}
 
-      {/* Active 1:1 Call → SuperCall (Premium HUD) */}
+      {/* Active 1:1 Call → SuperCall (Full-Screen Obsidian HUD) */}
       {isCalling && activeChannelName && (
-        <div className="fixed inset-0 z-[500] bg-black">
-          <div className="absolute top-6 left-6 right-6 z-[510] flex items-center justify-start">
-            <div className="flex items-center gap-2">
-              <div className="bg-green-500/10 border border-green-500/20 px-4 py-2 rounded-xl">
-                <span className="text-green-500 text-sm font-semibold tabular-nums">+{creditsEarned.toFixed(0)} Credits</span>
+        <div className="fixed inset-0 z-[500] h-[100dvh] bg-[#060606]">
+          <div className="absolute top-0 left-0 right-0 px-5 pt-[max(1.25rem,env(safe-area-inset-top))] z-[510] flex items-center justify-start pointer-events-none">
+            <div className="flex items-center gap-2 pointer-events-auto">
+              <div className="bg-[#10B981]/10 backdrop-blur-xl border border-[#10B981]/25 px-3.5 py-1.5 rounded-full">
+                <span className="text-[#10B981] font-mono text-xs tabular-nums">+{creditsEarned.toFixed(0)} Cr</span>
               </div>
-              <div className="bg-black/40 backdrop-blur-xl border border-white/10 px-4 py-2 rounded-xl">
-                <span className="text-white text-sm font-semibold tabular-nums">{formatTime(callDuration)}</span>
+              <div className="bg-black/45 backdrop-blur-xl border border-white/[0.10] px-3.5 py-1.5 rounded-full">
+                <span className="text-white font-mono text-xs tabular-nums">{formatTime(callDuration)}</span>
               </div>
             </div>
           </div>
