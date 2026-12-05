@@ -25,6 +25,12 @@ import {
   Send,
   Infinity as InfinityIcon,
 } from 'lucide-react';
+import {
+  attachHandSwipeDetector,
+  getCameraFilterPreset,
+  stepCameraFilter,
+} from '@/app/utils/cameraFilters';
+import { useSwipeFilmGesture } from '@/app/hooks/useSwipeFilmGesture';
 import Link from 'next/link';
 import AudioMeter from './AudioMeter';
 import MediaCapabilityNotice from '@/app/components/MediaCapabilityNotice';
@@ -220,6 +226,8 @@ export default function RouletteStage({
   const [showActivityMenu, setShowActivityMenu] = useState<boolean>(false);
   const [customActivityDraft, setCustomActivityDraft] = useState<string>('');
   const activityMenuRef = useRef<HTMLDivElement | null>(null);
+  const [filterToast, setFilterToast] = useState<{ label: string; desc: string; source: 'hand' | 'swipe' | 'pick' } | null>(null);
+  const filterToastTimerRef = useRef<NodeJS.Timeout | null>(null);
 
   // Back / Rewind Participant & Upgrade Gate States
   const previousPartnerRef = useRef<{ peerId: string; displayName: string } | null>(null);
@@ -639,6 +647,8 @@ export default function RouletteStage({
     selectedMicId,
     isSwitchingDevice,
     deviceError,
+    cameraFilter,
+    setCameraFilter,
     initLocalStream,
     createOffer,
     handleOffer,
@@ -695,6 +705,41 @@ export default function RouletteStage({
   handleOfferRef.current = handleOffer;
   handleAnswerRef.current = handleAnswer;
   handleIceCandidateRef.current = handleIceCandidate;
+
+  const cameraFilterRef = useRef(cameraFilter);
+  cameraFilterRef.current = cameraFilter;
+
+  const triggerFilterChange = useCallback(
+    (nextId: ReturnType<typeof stepCameraFilter>, source: 'hand' | 'swipe' | 'pick') => {
+      setCameraFilter(nextId);
+      const preset = getCameraFilterPreset(nextId);
+      setFilterToast({ label: preset.label, desc: preset.desc, source });
+      if (filterToastTimerRef.current) clearTimeout(filterToastTimerRef.current);
+      filterToastTimerRef.current = setTimeout(() => setFilterToast(null), 1350);
+    },
+    [setCameraFilter]
+  );
+
+  // Hand-wave swipe detector on local Supertalks video preview
+  useEffect(() => {
+    if (callMode !== 'video' || isVideoMuted || !localStream) return;
+    const detector = attachHandSwipeDetector(
+      () => localVideoRef.current,
+      (dir) => {
+        const nextId = stepCameraFilter(cameraFilterRef.current, dir);
+        triggerFilterChange(nextId, 'hand');
+      },
+      { mirrored: facingMode === 'user' }
+    );
+    return () => detector.stop();
+  }, [callMode, isVideoMuted, localStream, facingMode, triggerFilterChange]);
+
+  const swipeFilmHandlers = useSwipeFilmGesture({
+    enabled: callMode === 'video',
+    onStep: (dir) => {
+      triggerFilterChange(stepCameraFilter(cameraFilterRef.current, dir), 'swipe');
+    },
+  });
 
   // Device pickers — both parties can switch their camera / microphone at any
   // point during the talk, without dropping the connection.
@@ -1702,8 +1747,11 @@ export default function RouletteStage({
           )}
         </div>
 
-        {/* Local Video (Self Preview) */}
-        <div className="flex-1 relative flex items-center justify-center bg-black overflow-hidden">
+        {/* Local Video (Self Preview — Drag/Swipe/Wave to switch camera film looks) */}
+        <div
+          className="flex-1 relative flex items-center justify-center bg-black overflow-hidden touch-pan-y select-none cursor-grab active:cursor-grabbing"
+          {...swipeFilmHandlers}
+        >
           <video
             ref={localVideoRef}
             autoPlay
@@ -1711,6 +1759,27 @@ export default function RouletteStage({
             muted
             className={`w-full h-full object-cover ${facingMode === 'user' ? 'scale-x-[-1]' : ''}`}
           />
+
+          <AnimatePresence>
+            {filterToast && (
+              <motion.div
+                initial={{ opacity: 0, y: 8, scale: 0.94 }}
+                animate={{ opacity: 1, y: 0, scale: 1 }}
+                exit={{ opacity: 0, y: -6, scale: 0.94 }}
+                transition={{ duration: 0.16 }}
+                className="absolute inset-0 flex items-center justify-center pointer-events-none z-30"
+              >
+                <div className="px-4 py-2 rounded-full bg-black/75 backdrop-blur-xl border border-white/20 text-white shadow-2xl flex items-center gap-2">
+                  <span className="text-xs font-semibold tracking-tight">
+                    {filterToast.source === 'hand' ? '✋ ' : ''}{filterToast.label}
+                  </span>
+                  <span className="text-[11px] text-neutral-400 border-l border-white/15 pl-2">
+                    {filterToast.desc}
+                  </span>
+                </div>
+              </motion.div>
+            )}
+          </AnimatePresence>
 
           {/* In-Call Camera & Microphone Pickers (available to both parties) */}
           {(cameraDevices.length > 0 || micDevices.length > 0) && (

@@ -1,15 +1,24 @@
 'use client';
 
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
-import { ArrowRight, Video, Camera, Mic, ChevronDown, Sparkles, DollarSign, Globe, Zap, CheckCircle2 } from 'lucide-react';
+import { Video, Camera, Mic, ChevronDown, Sparkles } from 'lucide-react';
 import { useUser } from "@clerk/nextjs";
 import { checkAvailability, completeOnboarding } from './actions';
 import Header from './components/Header';
 import Footer from './components/Footer';
 import HowItWorks from './components/landing/HowItWorks';
 import EarningsCalculator from './components/landing/EarningsCalculator';
+import {
+  CameraFilterId,
+  attachHandSwipeDetector,
+  getCameraFilterPreset,
+  persistCameraFilter,
+  readSavedCameraFilter,
+  stepCameraFilter,
+} from './utils/cameraFilters';
+import { useSwipeFilmGesture } from './hooks/useSwipeFilmGesture';
 
 export default function LandingPageClient({
   session,
@@ -50,11 +59,36 @@ export default function LandingPageClient({
   const [cameraActive, setCameraActive] = useState(false);
   const [cameraError, setCameraError] = useState<string | null>(null);
 
-  // Hardware device selection (Camera & Mic)
+  // Hardware device selection (Camera & Mic) + Pre-Call Film Looks
   const [videoDevices, setVideoDevices] = useState<MediaDeviceInfo[]>([]);
   const [audioDevices, setAudioDevices] = useState<MediaDeviceInfo[]>([]);
   const [selectedVideoId, setSelectedVideoId] = useState<string>('');
   const [selectedAudioId, setSelectedAudioId] = useState<string>('');
+
+  const [cameraFilter, setCameraFilter] = useState<CameraFilterId>(() => readSavedCameraFilter());
+  const [filterToast, setFilterToast] = useState<{ label: string; desc: string; byHand?: boolean } | null>(null);
+  const toastTimerRef = useRef<NodeJS.Timeout | null>(null);
+  const cameraFilterRef = useRef<CameraFilterId>(cameraFilter);
+  cameraFilterRef.current = cameraFilter;
+
+  const selectFilmFilter = useCallback((nextId: CameraFilterId, byHand = false, showFeedback = true) => {
+    setCameraFilter(nextId);
+    cameraFilterRef.current = nextId;
+    persistCameraFilter(nextId);
+    if (showFeedback) {
+      const preset = getCameraFilterPreset(nextId);
+      setFilterToast({ label: preset.label, desc: preset.desc, byHand });
+      if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+      toastTimerRef.current = setTimeout(() => setFilterToast(null), 1350);
+    }
+  }, []);
+
+  const swipeGestureHandlers = useSwipeFilmGesture({
+    enabled: isLoggedIn && talkMode === 'video',
+    onStep: (dir) => {
+      selectFilmFilter(stepCameraFilter(cameraFilterRef.current, dir), false, true);
+    },
+  });
 
   useEffect(() => {
     fetch('/api/roulette/online')
@@ -110,8 +144,23 @@ export default function LandingPageClient({
     mountedRef.current = true;
     return () => {
       mountedRef.current = false;
+      if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
     };
   }, []);
+
+  // Hand-wave swipe detection on Landing camera mirror before starting Supertalk
+  useEffect(() => {
+    if (!isLoggedIn || talkMode !== 'video' || !cameraActive) return;
+    const detector = attachHandSwipeDetector(
+      () => videoRef.current,
+      (dir) => {
+        const nextId = stepCameraFilter(cameraFilterRef.current, dir);
+        selectFilmFilter(nextId, true, true);
+      },
+      { mirrored: true }
+    );
+    return () => detector.stop();
+  }, [isLoggedIn, talkMode, cameraActive, selectFilmFilter]);
 
   const startCameraStream = async (targetVideoId?: string) => {
     try {
@@ -224,14 +273,17 @@ export default function LandingPageClient({
     }
   };
 
-  const currentHandle = savedUsername || clerkUser?.username;
   const supertalksHref = `/supertalks?mode=${talkMode}${
     selectedVideoId ? `&cam=${encodeURIComponent(selectedVideoId)}` : ''
   }${selectedAudioId ? `&mic=${encodeURIComponent(selectedAudioId)}` : ''}`;
+  const activeFilmPreset = getCameraFilterPreset(cameraFilter);
 
   if (isLoggedIn) {
     return (
-      <div className="h-[100dvh] bg-neutral-950 text-white font-sans selection:bg-white selection:text-black antialiased flex flex-col relative overflow-hidden">
+      <div
+        className="h-[100dvh] bg-neutral-950 text-white font-sans select-none antialiased flex flex-col relative overflow-hidden cursor-grab active:cursor-grabbing"
+        {...swipeGestureHandlers}
+      >
         {/* Always-Visible Top Navigation Bar */}
         <div className="relative z-30 shrink-0">
           <Header />
@@ -258,10 +310,28 @@ export default function LandingPageClient({
                 autoPlay
                 playsInline
                 muted
-                className={`w-full h-full object-cover -scale-x-100 transition-opacity duration-500 ${
+                style={{
+                  filter: activeFilmPreset.cssFilter !== 'none' ? activeFilmPreset.cssFilter : undefined,
+                }}
+                className={`w-full h-full object-cover -scale-x-100 transition-all duration-300 ${
                   cameraActive ? 'opacity-100' : 'opacity-0'
                 }`}
               />
+              {cameraActive && activeFilmPreset.tint && (
+                <div
+                  className="absolute inset-0 pointer-events-none transition-colors duration-300"
+                  style={{
+                    backgroundColor: activeFilmPreset.tint.color,
+                    opacity: activeFilmPreset.tint.opacity,
+                  }}
+                />
+              )}
+              {cameraActive && activeFilmPreset.letterbox && (
+                <>
+                  <div className="absolute top-0 inset-x-0 h-[10%] bg-[#060606] z-10 transition-all duration-300" />
+                  <div className="absolute bottom-0 inset-x-0 h-[10%] bg-[#060606] z-10 transition-all duration-300" />
+                </>
+              )}
               {!cameraActive && (
                 <div className="absolute inset-0 flex flex-col items-center justify-center p-6 text-center bg-neutral-950">
                   <div className="w-12 h-12 rounded-full bg-white/5 border border-white/15 flex items-center justify-center mb-3">
@@ -278,6 +348,20 @@ export default function LandingPageClient({
           {/* Subtle Atmospheric Gradient Vignette so foreground text and icons always pop */}
           <div className="absolute inset-0 bg-gradient-to-t from-black/85 via-black/25 to-black/50" />
         </div>
+
+        {/* Transient Gesture / Film Look Feedback HUD */}
+        {filterToast && talkMode === 'video' && (
+          <div className="fixed inset-0 flex items-center justify-center pointer-events-none z-30">
+            <div className="px-4 py-2 rounded-full bg-black/75 backdrop-blur-xl border border-white/20 text-white shadow-2xl flex items-center gap-2">
+              <span className="text-xs font-semibold tracking-tight">
+                {filterToast.byHand ? '✋ ' : ''}{filterToast.label}
+              </span>
+              <span className="text-[11px] text-neutral-400 border-l border-white/15 pl-2">
+                {filterToast.desc}
+              </span>
+            </div>
+          </div>
+        )}
 
         {/* Always-Visible Foreground Text, CTA & Icons */}
         <main className="relative z-20 flex-1 flex flex-col justify-end w-full max-w-6xl mx-auto px-5 sm:px-8 md:px-12 pb-5 sm:pb-8">
@@ -327,36 +411,21 @@ export default function LandingPageClient({
                   className="w-full flex items-center justify-center gap-2 py-3.5 px-6 rounded-2xl bg-white text-black font-bold text-sm sm:text-base hover:bg-neutral-200 active:scale-[0.99] transition-all cursor-pointer shadow-2xl"
                 >
                   <span>{talkMode === 'audio' ? 'Start an Audio Supertalk' : 'Start a Supertalk'}</span>
-                  <ArrowRight className="w-4 h-4" />
                 </Link>
-              </div>
-
-              {/* Honest Live Count & Quick Links */}
-              <div className="flex items-center justify-between text-xs text-neutral-300 max-w-sm px-1 pt-0.5">
-                <span className="flex items-center gap-1.5 font-medium text-white">
-                  <span className="w-1.5 h-1.5 rounded-full bg-white animate-pulse" />
-                  {onlineCount !== null && onlineCount > 0 ? `${onlineCount.toLocaleString()} live now` : 'Live talks ready'}
-                </span>
-                <div className="flex items-center gap-3">
-                  <Link href="/dashboard" className="text-white hover:underline font-semibold flex items-center gap-1">
-                    Studio <ArrowRight className="w-3 h-3" />
-                  </Link>
-                  {currentHandle && (
-                    <>
-                      <span className="text-white/30">•</span>
-                      <Link href={`/${currentHandle}`} className="text-white hover:underline font-semibold">
-                        Profile
-                      </Link>
-                    </>
-                  )}
-                </div>
               </div>
             </div>
 
             {/* Bottom-Right: Always-Visible Camera & Mic Hardware Selectors */}
-            <div className="flex items-center gap-2 p-1.5 rounded-2xl bg-black/65 backdrop-blur-xl border border-white/15 shadow-xl w-full sm:w-auto max-w-sm">
+            <div className="flex flex-col items-start md:items-end gap-2 w-full sm:w-auto max-w-sm">
               {talkMode === 'video' && (
-                <div className="flex-1 sm:w-40 relative min-w-0">
+                <span className="text-[11px] text-neutral-300/75 px-1">
+                  Swipe screen or wave hand ↔ for film looks
+                </span>
+              )}
+
+              <div className="flex items-center gap-2 p-1.5 rounded-2xl bg-black/65 backdrop-blur-xl border border-white/15 shadow-xl w-full sm:w-auto">
+                {talkMode === 'video' && (
+                  <div className="flex-1 sm:w-40 relative min-w-0">
                   <div className="flex items-center gap-1.5 px-2.5 py-2 rounded-xl bg-white/10 hover:bg-white/15 text-white text-[11px] font-medium transition-colors cursor-pointer min-w-0">
                     <Camera className="w-3.5 h-3.5 text-neutral-300 shrink-0" />
                     <select
@@ -406,6 +475,7 @@ export default function LandingPageClient({
               </div>
             </div>
           </div>
+        </div>
         </main>
 
         {/* Always-Visible Bottom Bar / Footer */}
@@ -451,7 +521,6 @@ export default function LandingPageClient({
                     className="flex-1 flex items-center justify-center gap-2 py-3 px-5 rounded-2xl bg-black dark:bg-white text-white dark:text-black font-bold text-sm hover:opacity-90 active:scale-[0.99] transition-all cursor-pointer shadow-sm"
                   >
                     <span>Claim Your Link</span>
-                    <ArrowRight className="w-4 h-4" />
                   </button>
 
                   <Link
@@ -463,15 +532,19 @@ export default function LandingPageClient({
                   </Link>
                 </div>
 
-                {/* Online status & Discovery */}
+                {/* Discovery */}
                 <div className="flex flex-wrap items-center gap-2 text-xs text-muted max-w-sm px-1 pt-0.5">
-                  <span className="flex items-center gap-1.5 font-medium text-emerald-600 dark:text-emerald-400">
-                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
-                    {onlineCount !== null && onlineCount > 0 ? `${onlineCount.toLocaleString()} live now` : 'Live talks open'}
-                  </span>
-                  <span>·</span>
+                  {onlineCount !== null && onlineCount > 0 && (
+                    <>
+                      <span className="flex items-center gap-1.5 font-medium text-emerald-600 dark:text-emerald-400">
+                        <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
+                        {`${onlineCount.toLocaleString()} live now`}
+                      </span>
+                      <span>·</span>
+                    </>
+                  )}
                   <Link href="/explore" className="hover:text-foreground underline underline-offset-2 font-medium">
-                    Explore artists →
+                    Explore artists
                   </Link>
                 </div>
               </div>

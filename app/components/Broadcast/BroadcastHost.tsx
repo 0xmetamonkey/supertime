@@ -3,8 +3,11 @@
 import React, { useState, useEffect, useRef } from 'react';
 import AgoraRTC, { IAgoraRTCClient, ICameraVideoTrack, IMicrophoneAudioTrack } from 'agora-rtc-sdk-ng';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Mic, MicOff, Video, VideoOff, Phone, MessageCircle, DollarSign, Users, X, Send, Volume2, VolumeX } from 'lucide-react';
+import { Mic, MicOff, Video, VideoOff, Phone, MessageCircle, DollarSign, Users, X, Send, Volume2, VolumeX, SlidersHorizontal } from 'lucide-react';
 import { useBroadcastChat } from '@/app/lib/ably';
+import { useAgoraCameraFilter } from '@/app/hooks/useAgoraCameraFilter';
+import { getCameraFilterPreset } from '@/app/utils/cameraFilters';
+import { CameraFilterPopover } from '../CameraFilterStrip';
 
 interface BroadcastHostProps {
   channelName: string;
@@ -71,6 +74,26 @@ export default function BroadcastHost({ channelName, uid, username, onEnd, onCal
   const chatContainerRef = useRef<HTMLDivElement>(null);
   const sessionStartTimeRef = useRef<number>(Date.now());
   const dataStreamIdRef = useRef<number | null>(null);
+
+  const {
+    cameraFilter,
+    showFilterMenu,
+    setShowFilterMenu,
+    filterMenuRef,
+    selectCameraFilter,
+  } = useAgoraCameraFilter({
+    client,
+    localTracks: localTracks as any,
+    setLocalTracks: setLocalTracks as any,
+    isConnected,
+  });
+
+  useEffect(() => {
+    const videoTrack = localTracks?.[1];
+    if (videoTrack && videoRef.current) {
+      videoTrack.play(videoRef.current);
+    }
+  }, [localTracks]);
 
   // Initialize broadcast
   useEffect(() => {
@@ -399,7 +422,16 @@ export default function BroadcastHost({ channelName, uid, username, onEnd, onCal
         </div>
 
         {/* BOTTOM CONTROL DOCK */}
-        <div className="absolute bottom-10 left-0 right-0 flex justify-center items-center z-30 pointer-events-none">
+        <div className="absolute bottom-10 left-0 right-0 flex flex-col items-center z-30 pointer-events-none">
+          {showFilterMenu && (
+            <div ref={filterMenuRef} className="mb-3 pointer-events-auto">
+              <CameraFilterPopover
+                value={cameraFilter}
+                onChange={selectCameraFilter}
+                subtitle="Live to viewers"
+              />
+            </div>
+          )}
           <div className="flex items-center gap-4 p-4 bg-black/40 backdrop-blur-2xl border border-white/10 rounded-[2rem] shadow-2xl pointer-events-auto group hover:bg-black/60 transition-all duration-500">
             <button onClick={toggleMute} className={`w-14 h-14 rounded-2xl flex items-center justify-center transition-all border ${!isMuted ? 'bg-white/5 border-white/10 hover:bg-white/10' : 'bg-red-500 border-red-400'}`}>
               {!isMuted ? <Mic className="w-5 h-5 text-white/80" /> : <MicOff className="w-5 h-5 text-white" />}
@@ -407,6 +439,22 @@ export default function BroadcastHost({ channelName, uid, username, onEnd, onCal
 
             <button onClick={toggleVideo} className={`w-14 h-14 rounded-2xl flex items-center justify-center transition-all border ${!isVideoOff ? 'bg-white/5 border-white/10 hover:bg-white/10' : 'bg-red-500 border-red-400'}`}>
               {!isVideoOff ? <Video className="w-5 h-5 text-white/80" /> : <VideoOff className="w-5 h-5 text-white" />}
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setShowFilterMenu((prev) => !prev)}
+              title={`Film Look: ${getCameraFilterPreset(cameraFilter).label}`}
+              className={`relative w-14 h-14 rounded-2xl flex items-center justify-center transition-all border cursor-pointer ${
+                cameraFilter !== 'natural' || showFilterMenu
+                  ? 'bg-white text-black border-white'
+                  : 'bg-white/5 border-white/10 text-white/80 hover:bg-white/10'
+              }`}
+            >
+              <SlidersHorizontal className="w-5 h-5" />
+              {cameraFilter !== 'natural' && (
+                <span className="absolute top-2 right-2 w-2 h-2 rounded-full bg-emerald-500" />
+              )}
             </button>
 
             <button

@@ -7,12 +7,15 @@ import AgoraRTC, {
   IMicrophoneAudioTrack,
   IAgoraRTCRemoteUser
 } from 'agora-rtc-sdk-ng';
-import { Mic, MicOff, Video, VideoOff, X, Volume2, Phone, MonitorUp } from 'lucide-react';
+import { Mic, MicOff, Video, VideoOff, X, Volume2, Phone, MonitorUp, SlidersHorizontal } from 'lucide-react';
 import { playRouteSwitchSound } from '@/app/utils/soundEffects';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useAlertDialog } from '../AlertDialog';
 import AcousticPresenceFace from './AcousticPresenceFace';
 import { SupertimeMark } from '../SupertimeLogo';
+import { useAgoraCameraFilter } from '@/app/hooks/useAgoraCameraFilter';
+import { getCameraFilterPreset } from '@/app/utils/cameraFilters';
+import { CameraFilterPopover } from '../CameraFilterStrip';
 
 interface CallStageProps {
   channelName: string;
@@ -528,6 +531,20 @@ export default function CallStage({
   const screenTrackRef = useRef<any>(null);
   const originalVideoTrackRef = useRef<any>(null);
 
+  const {
+    cameraFilter,
+    showFilterMenu,
+    setShowFilterMenu,
+    filterMenuRef,
+    selectCameraFilter,
+  } = useAgoraCameraFilter({
+    client,
+    localTracks,
+    setLocalTracks,
+    isConnected,
+    isBlocked: isScreenSharing,
+  });
+
   const toggleScreenShare = async () => {
     if (!client) return;
     
@@ -831,7 +848,15 @@ export default function CallStage({
       )}
 
       {/* MINIMALIST OBSIDIAN GLASS DOCK */}
-      <div className="absolute bottom-0 left-0 right-0 flex justify-center items-center z-30 pointer-events-none px-4 pb-[max(1.5rem,env(safe-area-inset-bottom))]">
+      <div className="absolute bottom-0 left-0 right-0 flex flex-col items-center z-30 pointer-events-none px-4 pb-[max(1.5rem,env(safe-area-inset-bottom))]">
+        {isVideo && showFilterMenu && (
+          <div ref={filterMenuRef} className="mb-3 pointer-events-auto">
+            <CameraFilterPopover
+              value={cameraFilter}
+              onChange={selectCameraFilter}
+            />
+          </div>
+        )}
         <div className="flex items-center gap-2.5 md:gap-3 p-2 md:p-2.5 bg-[#0C0C0E]/80 backdrop-blur-2xl border border-white/[0.12] rounded-full shadow-[0_24px_60px_rgba(0,0,0,0.85)] pointer-events-auto max-w-full overflow-x-auto no-scrollbar">
           <button
             onClick={toggleMic}
@@ -869,6 +894,24 @@ export default function CallStage({
                 }`}
               >
                 <MonitorUp className="w-5 h-5" />
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setShowFilterMenu((prev) => !prev)}
+                disabled={isScreenSharing}
+                aria-label={`Film Look: ${getCameraFilterPreset(cameraFilter).label}`}
+                title={`Film Look: ${getCameraFilterPreset(cameraFilter).label}`}
+                className={`relative flex-shrink-0 w-12 h-12 rounded-full flex items-center justify-center transition-all border cursor-pointer disabled:opacity-40 ${
+                  cameraFilter !== 'natural' || showFilterMenu
+                    ? 'bg-white text-black border-white'
+                    : 'bg-white/[0.06] border-white/[0.10] text-white/85 hover:bg-white/[0.12]'
+                }`}
+              >
+                <SlidersHorizontal className="w-5 h-5" />
+                {cameraFilter !== 'natural' && (
+                  <span className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-emerald-500 border border-black" />
+                )}
               </button>
             </>
           )}

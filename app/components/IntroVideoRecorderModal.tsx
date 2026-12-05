@@ -16,6 +16,17 @@ import {
   AlertCircle,
   Clock,
 } from 'lucide-react';
+import {
+  CameraFilterId,
+  FilteredVideoPipeline,
+  attachHandSwipeDetector,
+  createFilteredVideoPipeline,
+  getCameraFilterPreset,
+  persistCameraFilter,
+  readSavedCameraFilter,
+  stepCameraFilter,
+} from '@/app/utils/cameraFilters';
+import { CameraFilterBar } from './CameraFilterStrip';
 
 interface IntroVideoRecorderModalProps {
   isOpen: boolean;
@@ -39,20 +50,73 @@ export default function IntroVideoRecorderModal({
   const [recordedUrl, setRecordedUrl] = useState<string | null>(null);
   const [isPreviewMuted, setIsPreviewMuted] = useState(true);
   const [isPlayingReview, setIsPlayingReview] = useState(true);
+  const [cameraFilter, setCameraFilter] = useState<CameraFilterId>(() => readSavedCameraFilter());
 
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const reviewVideoRef = useRef<HTMLVideoElement | null>(null);
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
   const recordedChunksRef = useRef<BlobPart[]>([]);
   const timerIntervalRef = useRef<NodeJS.Timeout | null>(null);
+  const rawStreamRef = useRef<MediaStream | null>(null);
+  const filterPipelineRef = useRef<FilteredVideoPipeline | null>(null);
+  const swipeStartRef = useRef<{ x: number; y: number } | null>(null);
+  const cameraFilterRef = useRef<CameraFilterId>(cameraFilter);
+  cameraFilterRef.current = cameraFilter;
 
-  // Stop all camera and mic tracks
+  // Stop all camera and mic tracks cleanly
   const stopTracks = useCallback(() => {
+    if (filterPipelineRef.current) {
+      filterPipelineRef.current.destroy();
+      filterPipelineRef.current = null;
+    }
+    if (rawStreamRef.current) {
+      rawStreamRef.current.getTracks().forEach((track) => track.stop());
+      rawStreamRef.current = null;
+    }
     if (stream) {
       stream.getTracks().forEach((track) => track.stop());
       setStream(null);
     }
   }, [stream]);
+
+  const applyIntroFilter = useCallback(
+    (filterId: CameraFilterId, baseStream?: MediaStream | null) => {
+      const raw = baseStream || rawStreamRef.current;
+      if (!raw) return;
+      const rawVideo = raw.getVideoTracks()[0];
+      if (!rawVideo) return;
+
+      if (filterId === 'natural') {
+        if (filterPipelineRef.current) {
+          filterPipelineRef.current.destroy();
+          filterPipelineRef.current = null;
+        }
+        setStream(raw);
+        return;
+      }
+
+      if (filterPipelineRef.current) {
+        filterPipelineRef.current.setFilter(filterId);
+        return;
+      }
+
+      const pipeline = createFilteredVideoPipeline(rawVideo, filterId);
+      if (!pipeline) {
+        setStream(raw);
+        return;
+      }
+      filterPipelineRef.current = pipeline;
+      const outStream = new MediaStream([pipeline.track, ...raw.getAudioTracks()]);
+      setStream(outStream);
+    },
+    []
+  );
+
+  const handleFilterChange = (nextId: CameraFilterId) => {
+    setCameraFilter(nextId);
+    persistCameraFilter(nextId);
+    applyIntroFilter(nextId);
+  };
 
   // Request camera and microphone stream
   const startCamera = useCallback(async () => {
@@ -68,11 +132,8 @@ export default function IntroVideoRecorderModal({
         audio: true,
       });
 
-      setStream(userMedia);
-      if (videoRef.current) {
-        videoRef.current.srcObject = userMedia;
-        videoRef.current.play().catch(() => {});
-      }
+      rawStreamRef.current = userMedia;
+      applyIntroFilter(cameraFilter, userMedia);
     } catch (err: any) {
       console.warn('Initial camera constraint failed, falling back to standard constraints', err);
       try {
@@ -80,11 +141,8 @@ export default function IntroVideoRecorderModal({
           video: true,
           audio: true,
         });
-        setStream(fallbackStream);
-        if (videoRef.current) {
-          videoRef.current.srcObject = fallbackStream;
-          videoRef.current.play().catch(() => {});
-        }
+        rawStreamRef.current = fallbackStream;
+        applyIntroFilter(cameraFilter, fallbackStream);
       } catch (fallbackErr: any) {
         console.error('Failed to open camera/mic:', fallbackErr);
         setCameraError(
@@ -94,7 +152,7 @@ export default function IntroVideoRecorderModal({
         );
       }
     }
-  }, []);
+  }, [applyIntroFilter, cameraFilter]);
 
   // Initialize or teardown when modal opens/closes
   useEffect(() => {
@@ -129,6 +187,20 @@ export default function IntroVideoRecorderModal({
       videoRef.current.play().catch(() => {});
     }
   }, [stream, phase]);
+
+  // Hand-wave swipe support during Intro preview
+  useEffect(() => {
+    if (!isOpen || phase !== 'preview' || !stream) return;
+    const detector = attachHandSwipeDetector(
+      () => videoRef.current,
+      (dir) => {
+        const nextId = stepCameraFilter(cameraFilterRef.current, dir);
+        handleFilterChange(nextId);
+      },
+      { mirrored: true }
+    );
+    return () => detector.stop();
+  }, [isOpen, phase, stream]);
 
   // Stop recording handler
   const handleStopRecording = useCallback(() => {
@@ -335,8 +407,24 @@ export default function IntroVideoRecorderModal({
                 </button>
               </div>
             ) : (
-              // Live Camera Element
-              <div className="relative w-full h-full">
+              // Live Camera Element (swipe left/right or wave hand to cycle film look)
+              <div
+                className="relative w-full h-full cursor-grab active:cursor-grabbing"
+                onPointerDown={(e) => {
+                  if ((e.target as HTMLElement)?.closest('button')) return;
+                  swipeStartRef.current = { x: e.clientX, y: e.clientY };
+                }}
+                onPointerUp={(e) => {
+                  if (!swipeStartRef.current || phase !== 'preview') return;
+                  const dx = e.clientX - swipeStartRef.current.x;
+                  const dy = e.clientY - swipeStartRef.current.y;
+                  swipeStartRef.current = null;
+                  if (Math.abs(dx) > 40 && Math.abs(dx) > Math.abs(dy) * 1.2) {
+                    const dir: 1 | -1 = dx < 0 ? 1 : -1;
+                    handleFilterChange(stepCameraFilter(cameraFilterRef.current, dir));
+                  }
+                }}
+              >
                 <video
                   ref={videoRef}
                   className="w-full h-full object-cover -scale-x-100" // Mirror camera
@@ -344,6 +432,11 @@ export default function IntroVideoRecorderModal({
                   playsInline
                   muted
                 />
+                {phase === 'preview' && cameraFilter !== 'natural' && (
+                  <div className="absolute top-4 left-4 z-10 px-2.5 py-1 rounded-full bg-black/65 backdrop-blur-md border border-white/15 text-[10px] font-mono uppercase tracking-wider text-white">
+                    {getCameraFilterPreset(cameraFilter).label}
+                  </div>
+                )}
 
                 {/* Recording Progress Indicator */}
                 {phase === 'recording' && (
@@ -369,12 +462,20 @@ export default function IntroVideoRecorderModal({
                 )}
 
                 {phase === 'preview' && (
-                  <div className="absolute top-4 right-4 z-10">
-                    <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-black/60 backdrop-blur-md border border-white/10 text-xs font-medium text-zinc-300">
-                      <Clock className="w-3.5 h-3.5 text-purple-400" />
-                      <span>30s limit</span>
+                  <>
+                    <div className="absolute top-4 right-4 z-10">
+                      <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-black/60 backdrop-blur-md border border-white/10 text-xs font-medium text-zinc-300">
+                        <Clock className="w-3.5 h-3.5 text-purple-400" />
+                        <span>30s limit</span>
+                      </div>
                     </div>
-                  </div>
+                    <div className="absolute bottom-3 inset-x-0 z-10">
+                      <CameraFilterBar
+                        value={cameraFilter}
+                        onChange={handleFilterChange}
+                      />
+                    </div>
+                  </>
                 )}
               </div>
             )}
