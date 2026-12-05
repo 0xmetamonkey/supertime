@@ -16,6 +16,7 @@ import {
   MessageCircle,
   X,
 } from 'lucide-react';
+import LaughsAvatar from '../../components/LaughsAvatar';
 
 declare global {
   interface Window {
@@ -207,11 +208,7 @@ export default function FundraiserClient({
             {/* Creator Info */}
             <div className="flex items-center gap-4">
               <div className="w-14 h-14 border border-border shadow-sm rounded-full overflow-hidden bg-background shrink-0">
-                {profileImage ? (
-                  <img src={profileImage} alt={username} className="w-full h-full object-cover" />
-                ) : (
-                  <img src={`https://api.dicebear.com/7.x/initials/svg?seed=${username}`} alt={username} className="w-full h-full" />
-                )}
+                <LaughsAvatar src={profileImage} seed={username} alt={username} className="w-full h-full object-cover" />
               </div>
               <div>
                 <a href={`/${username}`} className="font-bold text-lg tracking-tight hover:text-neo-pink transition-colors">

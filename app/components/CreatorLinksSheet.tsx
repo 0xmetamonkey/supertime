@@ -18,6 +18,7 @@ import {
   MessageCircle,
   Video
 } from 'lucide-react';
+import LaughsAvatar from './LaughsAvatar';
 
 export interface CreatorLinksSheetProps {
   isOpen: boolean;
@@ -262,15 +263,7 @@ export default function CreatorLinksSheet({
             <div className="px-6 pt-2 pb-4 flex items-center justify-between border-b border-border/50">
               <div className="flex items-center gap-3">
                 <div className="w-10 h-10 rounded-full overflow-hidden bg-surface border border-border/80 shadow-xs shrink-0">
-                  {profileImage ? (
-                    <img src={profileImage} alt={username} className="w-full h-full object-cover" />
-                  ) : (
-                    <img
-                      src={`https://api.dicebear.com/7.x/initials/svg?seed=${username}`}
-                      alt={username}
-                      className="w-full h-full object-cover"
-                    />
-                  )}
+                  <LaughsAvatar src={profileImage} seed={username} alt={username} className="w-full h-full object-cover" />
                 </div>
                 <div>
                   <div className="flex items-center gap-1.5">

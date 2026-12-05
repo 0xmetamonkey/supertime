@@ -172,19 +172,39 @@ export default function ProfileQRModal({
     cx: number,
     cy: number,
     radius: number,
-    name: string
+    _name: string
   ) => {
     ctx.save();
     ctx.beginPath();
     ctx.arc(cx, cy, radius, 0, Math.PI * 2);
-    ctx.fillStyle = '#0F0F11';
+    ctx.fillStyle = '#0A0A0C';
     ctx.fill();
 
+    // Supertime Laughs mark (• × ◡) inside QR center badge
+    const r = radius;
     ctx.fillStyle = '#FFFFFF';
-    ctx.font = `bold ${Math.round(radius * 0.9)}px sans-serif`;
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillText(name.charAt(0).toUpperCase(), cx, cy);
+    ctx.beginPath();
+    ctx.arc(cx - r * 0.28, cy - r * 0.2, r * 0.13, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.strokeStyle = '#10B981';
+    ctx.lineWidth = Math.max(2, r * 0.11);
+    ctx.lineCap = 'round';
+    const xSize = r * 0.15;
+    const xr = cx + r * 0.28;
+    const yr = cy - r * 0.2;
+    ctx.beginPath();
+    ctx.moveTo(xr - xSize, yr - xSize);
+    ctx.lineTo(xr + xSize, yr + xSize);
+    ctx.moveTo(xr + xSize, yr - xSize);
+    ctx.lineTo(xr - xSize, yr + xSize);
+    ctx.stroke();
+
+    ctx.strokeStyle = '#FFFFFF';
+    ctx.lineWidth = Math.max(2, r * 0.12);
+    ctx.beginPath();
+    ctx.arc(cx, cy - r * 0.04, r * 0.44, Math.PI * 0.2, Math.PI * 0.8);
+    ctx.stroke();
     ctx.restore();
   };
 

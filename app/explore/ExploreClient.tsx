@@ -7,6 +7,7 @@ import { ArrowLeft, Search, ArrowRight } from 'lucide-react';
 import { useUser } from "@clerk/nextjs";
 import Header from '../components/Header';
 import Footer from '../components/Footer';
+import LaughsAvatar from '../components/LaughsAvatar';
 
 export default function ExploreClient({ initialCreators = [] }: { initialCreators: any[] }) {
   const router = useRouter();
@@ -14,7 +15,7 @@ export default function ExploreClient({ initialCreators = [] }: { initialCreator
   const [searchQuery, setSearchQuery] = useState('');
   const [activeCategory, setActiveCategory] = useState('All');
 
-  // Hardcoded mock fallback creators to populate if the database is fresh/empty
+  // Hardcoded fallback creators if the database is fresh/empty (Laughs DPs only — no dummy stock photos)
   const mockCreators = [
     {
       name: "Ananya",
@@ -22,7 +23,7 @@ export default function ExploreClient({ initialCreators = [] }: { initialCreator
       desc: "Sunday letters & life conversations",
       time: "30 min",
       price: "₹299",
-      image: "https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&q=80&w=400&h=400",
+      image: "",
       isReal: false
     },
     {
@@ -31,7 +32,7 @@ export default function ExploreClient({ initialCreators = [] }: { initialCreator
       desc: "Music, process and everything in between",
       time: "45 min",
       price: "₹399",
-      image: "https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?auto=format&fit=crop&q=80&w=400&h=400",
+      image: "",
       isReal: false
     },
     {
@@ -40,7 +41,7 @@ export default function ExploreClient({ initialCreators = [] }: { initialCreator
       desc: "Show your work sessions",
       time: "30 min",
       price: "₹299",
-      image: "https://images.unsplash.com/photo-1517841905240-472988babdf9?auto=format&fit=crop&q=80&w=400&h=400",
+      image: "",
       isReal: false
     },
     {
@@ -49,17 +50,9 @@ export default function ExploreClient({ initialCreators = [] }: { initialCreator
       desc: "Script notes & story discussions",
       time: "45 min",
       price: "₹399",
-      image: "https://images.unsplash.com/photo-1500648767791-00dcc994a43e?auto=format&fit=crop&q=80&w=400&h=400",
+      image: "",
       isReal: false
     }
-  ];
-
-  // Pre-configured neutral portraits for creators with missing images
-  const fallbackAvatars = [
-    "https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&q=80&w=400&h=400",
-    "https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?auto=format&fit=crop&q=80&w=400&h=400",
-    "https://images.unsplash.com/photo-1517841905240-472988babdf9?auto=format&fit=crop&q=80&w=400&h=400",
-    "https://images.unsplash.com/photo-1500648767791-00dcc994a43e?auto=format&fit=crop&q=80&w=400&h=400"
   ];
 
   // Categories based on standard creator roles
@@ -167,7 +160,6 @@ export default function ExploreClient({ initialCreators = [] }: { initialCreator
         {filteredCreators.length > 0 ? (
           <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-8 pt-6">
             {filteredCreators.map((creator, i) => {
-              const imageSrc = creator.image || fallbackAvatars[i % fallbackAvatars.length];
               const handle = creator.username || creator.name.toLowerCase();
               return (
                 <div
@@ -179,10 +171,12 @@ export default function ExploreClient({ initialCreators = [] }: { initialCreator
                   }}
                   className={`flex flex-col space-y-4 group ${creator.isReal ? 'cursor-pointer' : ''}`}
                 >
-                  <div className="aspect-[4/5] bg-zinc-100 dark:bg-zinc-800 rounded-xl overflow-hidden relative border border-border shadow-sm transition-all duration-300 group-hover:border-foreground/30">
-                    <img
-                      src={imageSrc}
+                  <div className="aspect-[4/5] bg-zinc-100 dark:bg-zinc-900 rounded-xl overflow-hidden relative border border-border shadow-sm transition-all duration-300 group-hover:border-foreground/30">
+                    <LaughsAvatar
+                      src={creator.image}
+                      seed={handle}
                       alt={creator.name}
+                      variant="card"
                       className="w-full h-full object-cover grayscale contrast-[1.05] group-hover:scale-[1.03] transition-transform duration-500 ease-out"
                     />
                   </div>

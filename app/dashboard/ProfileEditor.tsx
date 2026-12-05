@@ -28,6 +28,7 @@ import {
   Rocket,
 } from 'lucide-react';
 import ProfileView from '../components/ProfileView';
+import LaughsAvatar from '../components/LaughsAvatar';
 import IntroVideoRecorderModal from '../components/IntroVideoRecorderModal';
 import IntroVideoModal from '../components/IntroVideoModal';
 import { useRouter } from 'next/navigation';
@@ -388,11 +389,7 @@ export default function ProfileEditor({ username, initialSettings }: ProfileEdit
           </div>
           <div className="flex items-center gap-6 p-5 bg-gray-50 dark:bg-background border border-gray-100 dark:border-border rounded-xl transition-colors">
             <div className="w-16 h-16 rounded-full bg-white dark:bg-surface border border-gray-200 dark:border-border overflow-hidden shrink-0 flex items-center justify-center shadow-sm">
-              {profileImage ? (
-                <img src={profileImage} className="w-full h-full object-cover" alt="Profile" />
-              ) : (
-                <User className="w-6 h-6 text-gray-300" />
-              )}
+              <LaughsAvatar src={profileImage} seed={displayName || 'artist'} alt="Profile" className="w-full h-full object-cover" />
             </div>
             <div className="space-y-2">
               {isUploading ? (

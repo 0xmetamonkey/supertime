@@ -29,6 +29,7 @@ import ProfileQRModal from './ProfileQRModal';
 import CreatorLinksSheet from './CreatorLinksSheet';
 import STIdentityModal from './protocol/STIdentityModal';
 import SupertimeLogo from './SupertimeLogo';
+import LaughsAvatar from './LaughsAvatar';
 import NetWorthModal from './NetWorthModal';
 import IntroVideoModal from './IntroVideoModal';
 import MoveMeModal from './MoveMeModal';
@@ -194,11 +195,7 @@ export default function ProfileView({
                 title="Watch 30s Intro Video"
               >
                 <div className={`bg-white rounded-full overflow-hidden p-0.5 ${isPreview ? 'w-20 h-20' : 'w-28 h-28 md:w-36 md:h-36'}`}>
-                  {profileImage ? (
-                    <img src={profileImage} alt={username} className="w-full h-full object-cover rounded-full" />
-                  ) : (
-                    <img src={`https://api.dicebear.com/7.x/initials/svg?seed=${username}`} alt={username} className="w-full h-full object-cover rounded-full" />
-                  )}
+                  <LaughsAvatar src={profileImage} seed={username} alt={username} className="w-full h-full object-cover rounded-full" />
                 </div>
                 {/* Story Play Badge Pill */}
                 <div className="absolute -bottom-1 left-1/2 -translate-x-1/2 px-2 py-0.5 rounded-full bg-gradient-to-r from-purple-600 to-pink-600 text-white font-bold text-[9px] tracking-wider uppercase flex items-center gap-1 shadow-md border border-white/40 whitespace-nowrap">
@@ -208,11 +205,7 @@ export default function ProfileView({
               </button>
             ) : (
               <div className={`bg-white border border-[#E8E8E8] rounded-full overflow-hidden ${isPreview ? 'w-20 h-20 shadow-sm' : 'w-28 h-28 md:w-36 md:h-36 shadow-md'}`}>
-                {profileImage ? (
-                  <img src={profileImage} alt={username} className="w-full h-full object-cover" />
-                ) : (
-                  <img src={`https://api.dicebear.com/7.x/initials/svg?seed=${username}`} alt={username} className="w-full h-full object-cover" />
-                )}
+                <LaughsAvatar src={profileImage} seed={username} alt={username} className="w-full h-full object-cover" />
               </div>
             )}
           </div>

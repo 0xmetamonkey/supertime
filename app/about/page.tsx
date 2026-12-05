@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import { Heart, Shield, Globe } from 'lucide-react';
 import Header from '../components/Header';
 import Footer from '../components/Footer';
+import LaughsAvatar from '../components/LaughsAvatar';
 
 export default function AboutPage() {
   const router = useRouter();
@@ -77,10 +78,10 @@ export default function AboutPage() {
           </p>
           <div className="pt-4 flex items-center gap-3">
             <div className="w-10 h-10 rounded-full bg-zinc-200 dark:bg-zinc-800 overflow-hidden">
-              <img 
-                src="https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&q=80&w=100&h=100" 
+              <LaughsAvatar
+                seed="supertime-team"
                 alt="Supertime Team"
-                className="w-full h-full object-cover grayscale"
+                className="w-full h-full object-cover"
               />
             </div>
             <div>

@@ -22,6 +22,7 @@ import {
   INWARD_MOVE_PRESETS,
   OUTWARD_MOVE_PRESETS,
 } from '@/app/lib/moveme';
+import LaughsAvatar from './LaughsAvatar';
 
 interface MoveMeModalProps {
   isOpen: boolean;
@@ -325,19 +326,7 @@ export default function MoveMeModal({
             <div className="flex justify-between items-start mb-5">
               <div className="flex items-center gap-3">
                 <div className="w-12 h-12 rounded-full overflow-hidden border border-border bg-background shrink-0">
-                  {profileImage ? (
-                    <img
-                      src={profileImage}
-                      alt={username}
-                      className="w-full h-full object-cover"
-                    />
-                  ) : (
-                    <img
-                      src={`https://api.dicebear.com/7.x/initials/svg?seed=${username}`}
-                      alt={username}
-                      className="w-full h-full object-cover"
-                    />
-                  )}
+                  <LaughsAvatar src={profileImage} seed={username} alt={username} className="w-full h-full object-cover" />
                 </div>
                 <div>
                   <h3 className="text-base font-semibold text-foreground flex items-center gap-1.5">
