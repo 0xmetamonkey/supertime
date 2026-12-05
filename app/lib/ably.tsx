@@ -145,28 +145,63 @@ export function useCallSignaling(userId: string) {
     channelName: string;
   } | null>(null);
 
+  const pendingAcceptFromRef = useRef<string | null>(null);
+
   // Pick up call from URL params if present (e.g. from background notification)
   useEffect(() => {
     if (typeof window === 'undefined') return;
     const params = new URLSearchParams(window.location.search);
     const callChannel = params.get('call_channel');
     const callType = params.get('call_type') as 'audio' | 'video' | null;
+    const callFrom = params.get('call_from');
+    const callFromName = params.get('call_from_name');
+    const autoAnswer = params.get('auto_answer') === '1';
+
     if (callChannel && callType) {
       console.log('[Signal] 🔗 Found active call in URL:', callChannel);
-      setActiveCall({
-        from: 'System',
-        fromName: 'Remote',
-        type: callType,
-        channelName: callChannel
-      });
+      if (autoAnswer) {
+        setIsAccepted(true);
+        if (callFrom) {
+          pendingAcceptFromRef.current = callFrom;
+        }
+        setActiveCall({
+          from: callFrom || 'System',
+          fromName: callFromName || 'Caller',
+          type: callType,
+          channelName: callChannel,
+        });
+      } else {
+        setIncomingCall({
+          from: callFrom || 'System',
+          fromName: callFromName || 'Caller',
+          type: callType,
+          channelName: callChannel,
+        });
+      }
 
       // Clean up URL to prevent re-triggering on refresh
       const url = new URL(window.location.href);
       url.searchParams.delete('call_channel');
       url.searchParams.delete('call_type');
+      url.searchParams.delete('call_from');
+      url.searchParams.delete('call_from_name');
+      url.searchParams.delete('auto_answer');
       window.history.replaceState({}, '', url.toString());
     }
   }, []);
+
+  // Once Ably connects after waking up from a push notification, notify the caller that we answered
+  useEffect(() => {
+    if (!isConnected || !pendingAcceptFromRef.current || !userId) return;
+    const callerId = pendingAcceptFromRef.current;
+    pendingAcceptFromRef.current = null;
+    publish(`user:${callerId.toLowerCase()}`, 'call:accepted', { from: userId }).catch(() => {});
+    fetch('/api/call/signal', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action: 'answer', from: callerId, to: userId }),
+    }).catch(() => {});
+  }, [isConnected, publish, userId]);
 
   useEffect(() => {
     if (!isConnected || !userId) return;
@@ -320,6 +355,7 @@ export function useCallSignaling(userId: string) {
   return {
     isConnected,
     incomingCall,
+    setIncomingCall,
     activeCall,
     isAccepted,
     hasBeenRejected,

@@ -168,23 +168,24 @@ const messaging = firebase.messaging();
 messaging.onBackgroundMessage((payload) => {
   console.log('[sw.js] Received background message ', payload);
 
-  if (payload.data && payload.data.action === 'cancel-call') {
+  const data = payload.data || {};
+
+  if (data.action === 'cancel-call') {
     console.log('[sw.js] Dismissing active call notification');
-    self.registration.getNotifications({ tag: 'incoming-call' }).then((notifications) => {
+    return self.registration.getNotifications({ tag: 'incoming-call' }).then((notifications) => {
       notifications.forEach((notification) => notification.close());
     });
-    return;
   }
 
-  const type = payload.data?.type || 'incoming-call';
-  const notificationTitle = payload.notification?.title || 'Supertime';
-  const body = payload.notification?.body || 'You have a new notification';
+  const type = data.type || data.action || 'incoming-call';
+  const notificationTitle = data.title || payload.notification?.title || 'Supertime';
+  const body = data.body || payload.notification?.body || 'You have a new notification';
 
-  let notificationOptions = {
+  const notificationOptions = {
     body,
-    icon: '/icon.png',
-    badge: '/icon.png',
-    data: payload.data,
+    icon: '/icon-192.png',
+    badge: '/icon-192.png',
+    data,
     renotify: true,
     requireInteraction: true,
   };
@@ -200,6 +201,7 @@ messaging.onBackgroundMessage((payload) => {
   } else {
     // Incoming Call Default
     notificationOptions.tag = 'incoming-call';
+    notificationOptions.vibrate = [400, 200, 400, 200, 400, 200, 400];
     notificationOptions.actions = [
       {
         action: 'answer',
@@ -207,12 +209,12 @@ messaging.onBackgroundMessage((payload) => {
       },
       {
         action: 'reject',
-        title: 'Reject',
+        title: 'Decline',
       },
     ];
   }
 
-  self.registration.showNotification(notificationTitle, notificationOptions);
+  return self.registration.showNotification(notificationTitle, notificationOptions);
 });
 
 self.addEventListener('notificationclick', (event) => {
@@ -220,20 +222,60 @@ self.addEventListener('notificationclick', (event) => {
   const data = event.notification.data || {};
 
   if (data.type === 'chat-message' || event.action === 'reply') {
-    // Open the chat tab
     const toUser = data.from ? `&to=${encodeURIComponent(data.from)}` : '';
     const urlToOpen = new URL(`/dashboard?tab=inbox${toUser}`, self.location.origin).href;
     event.waitUntil(clients.openWindow(urlToOpen));
     return;
   }
 
-  if (event.action === 'answer' || (!event.action && data.type === 'incoming-call')) {
-    // Redirect to the main studio or creator page
-    const path = (data.action === 'incoming-call' && data.to) ? `/${data.to}` : '/studio';
-    const urlToOpen = new URL(
-      `${path}?call_channel=${data.channelName}&call_type=${data.type}`,
-      self.location.origin
-    ).href;
-    event.waitUntil(clients.openWindow(urlToOpen));
+  if (event.action === 'reject') {
+    event.waitUntil(
+      fetch('/api/call/signal', {
+        method: 'POST',
+        credentials: 'include',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'reject',
+          from: data.from || '',
+          to: data.to || '',
+        }),
+      }).catch(() => {})
+    );
+    return;
+  }
+
+  const isCallNotification =
+    event.action === 'answer' ||
+    data.action === 'incoming-call' ||
+    data.type === 'incoming-call' ||
+    Boolean(data.channelName);
+
+  if (isCallNotification && data.channelName) {
+    const callType = data.callType || (data.type === 'audio' || data.type === 'video' ? data.type : 'video');
+    const params = new URLSearchParams({
+      call_channel: data.channelName,
+      call_type: callType,
+      auto_answer: '1',
+    });
+    if (data.from) params.set('call_from', data.from);
+    if (data.fromName) params.set('call_from_name', data.fromName);
+
+    const urlToOpen = new URL(`/studio?${params.toString()}`, self.location.origin).href;
+
+    event.waitUntil(
+      clients
+        .matchAll({ type: 'window', includeUncontrolled: true })
+        .then((windowClients) => {
+          for (const client of windowClients) {
+            if (client.url.startsWith(self.location.origin) && 'focus' in client) {
+              if ('navigate' in client) {
+                return client.navigate(urlToOpen).then((c) => (c ? c.focus() : undefined));
+              }
+              return client.focus();
+            }
+          }
+          return clients.openWindow(urlToOpen);
+        })
+    );
   }
 });

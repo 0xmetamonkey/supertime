@@ -31,7 +31,10 @@ export { app, messaging };
 export const requestForToken = async () => {
   try {
     if (typeof window !== "undefined" && "Notification" in window) {
-      const permission = await Notification.requestPermission();
+      const permission =
+        Notification.permission === "granted"
+          ? "granted"
+          : await Notification.requestPermission();
       if (permission !== "granted") {
         console.log("Notification permission not granted.");
         return null;
@@ -43,8 +46,19 @@ export const requestForToken = async () => {
       return null;
     }
 
+    let serviceWorkerRegistration: ServiceWorkerRegistration | undefined;
+    if (typeof navigator !== "undefined" && "serviceWorker" in navigator) {
+      try {
+        await navigator.serviceWorker.register("/sw.js", { scope: "/" });
+        serviceWorkerRegistration = await navigator.serviceWorker.ready;
+      } catch (swErr) {
+        console.warn("Service worker registration note:", swErr);
+      }
+    }
+
     const currentToken = await getToken(messaging, {
       vapidKey: process.env.NEXT_PUBLIC_FIREBASE_VAPID_KEY,
+      serviceWorkerRegistration,
     });
 
     if (currentToken) {

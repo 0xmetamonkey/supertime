@@ -550,29 +550,49 @@ export default function CreatorClient({
     });
     let callChannelName: string | null = null;
     try {
+      const isUUID = (str: string) => /^[0-9a-f-]{36}$/i.test(str);
+      const fromName = [
+        clerkUser?.username,
+        clerkUser?.firstName,
+        clerkUser?.emailAddresses?.[0]?.emailAddress?.split('@')[0],
+      ].find(n => n && typeof n === 'string' && n.trim() !== "" && !isUUID(n)) || (isSimulated ? 'Test User' : 'Guest');
+
       // Use Ably for instant signaling if available
       if (_ablySignaling?.isConnected && _ablySignaling?.initiateCall) {
         console.log('[Caller] Using Ably to initiate call to:', username);
-        const isUUID = (str: string) => /^[0-9a-f-]{36}$/i.test(str);
-        const fromName = [
-          clerkUser?.username,
-          clerkUser?.firstName,
-          clerkUser?.emailAddresses?.[0]?.emailAddress?.split('@')[0],
-        ].find(n => n && typeof n === 'string' && n.trim() !== "" && !isUUID(n)) || (isSimulated ? 'Test User' : 'Guest');
-
         callChannelName = await _ablySignaling.initiateCall(username, type, fromName);
         setActiveChannelName(callChannelName);
+
+        // Also send FCM Web Push so a backgrounded/locked PWA phone still rings
+        fetch('/api/call/signal', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            action: 'call',
+            from: uid,
+            fromName,
+            to: username,
+            type,
+            channelName: callChannelName,
+          }),
+        })
+          .then((res) => (res.ok ? res.json() : null))
+          .then((sig) => {
+            if (sig && sig.pushSent === 0) {
+              showError(
+                sig.emailSent
+                  ? `@${username} has push alerts off — emailed them a 1-tap Answer link.`
+                  : `@${username} hasn't enabled call notifications on their phone yet.`
+              );
+            }
+          })
+          .catch((err) => console.warn('[Caller] Background push signal failed:', err));
       } else {
-        // Fallback to old API if Ably not connected
+        // Fallback to signal API if Ably not connected
         console.log('[Caller] Fallback: Using signal API');
-        const isUUID = (str: string) => /^[0-9a-f-]{36}$/i.test(str);
-        const fromName = [
-          clerkUser?.username,
-          clerkUser?.firstName,
-          clerkUser?.emailAddresses?.[0]?.emailAddress?.split('@')[0],
-        ].find(n => n && typeof n === 'string' && n.trim() !== "" && !isUUID(n)) || (isSimulated ? 'Test User' : 'Guest');
         const response = await fetch('/api/call/signal', {
           method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ action: 'call', from: uid, fromName, to: username, type })
         });
         const data = await response.json();
@@ -717,6 +737,7 @@ export default function CreatorClient({
       // 3. Notify backend and peer
       fetch('/api/call/signal', {
         method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ action: 'end', from: uid, to: username })
       });
 
@@ -844,7 +865,7 @@ export default function CreatorClient({
             initial={{ y: -100, opacity: 0 }}
             animate={{ y: 0, opacity: 1 }}
             exit={{ y: -100, opacity: 0 }}
-            className="fixed top-24 left-1/2 -translate-x-1/2 z-[200] px-4 py-2 bg-gray-900 text-white rounded-lg text-sm shadow-sm font-medium"
+            className="fixed top-24 left-1/2 -translate-x-1/2 z-[650] px-4 py-2 bg-gray-900 text-white rounded-lg text-sm shadow-sm font-medium"
           >
             {errorMsg}
           </motion.div>

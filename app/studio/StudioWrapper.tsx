@@ -60,15 +60,64 @@ function StudioWithSignaling({ username, session, initialSettings }: StudioWrapp
     }
   }, [signaling.incomingCall, signaling.isConnected, username, session?.user?.email]);
 
+  const { incomingCall, activeCall, setIncomingCall } = signaling;
+
+  // Sync any pending call from KV when opening or returning to Studio (covers missed Ably messages while sleeping)
+  useEffect(() => {
+    if (!username) return;
+    let cancelled = false;
+
+    const checkPendingSignal = async () => {
+      if (incomingCall || activeCall) return;
+      try {
+        const res = await fetch(`/api/call/signal?username=${encodeURIComponent(username)}`);
+        if (!res.ok) return;
+        const data = await res.json();
+        if (!cancelled && data?.incoming?.channelName) {
+          setIncomingCall?.(data.incoming);
+        }
+      } catch {
+        // Ignore transient network errors
+      }
+    };
+
+    checkPendingSignal();
+    const onVisibility = () => {
+      if (document.visibilityState === 'visible') {
+        checkPendingSignal();
+      }
+    };
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => {
+      cancelled = true;
+      document.removeEventListener('visibilitychange', onVisibility);
+    };
+  }, [username, incomingCall, activeCall, setIncomingCall]);
+
   return (
     <>
       <IncomingCallRing
         incomingCall={signaling.incomingCall}
         onAccept={async () => {
-          signaling.acceptCall();
+          const call = await signaling.acceptCall();
+          if (call && username) {
+            fetch('/api/call/signal', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ action: 'answer', from: call.from, to: username }),
+            }).catch(() => {});
+          }
         }}
         onReject={async () => {
+          const call = signaling.incomingCall;
           await signaling.rejectCall();
+          if (call && username) {
+            fetch('/api/call/signal', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ action: 'reject', from: call.from, to: username }),
+            }).catch(() => {});
+          }
         }}
       />
       <IncomingTalkTimeInvite

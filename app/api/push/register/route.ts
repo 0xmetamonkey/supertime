@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { kv } from '@vercel/kv';
 import { getIdentity, matchesIdentity } from '@/app/lib/identity';
+import { savePushToken } from '@/app/lib/push';
 
 export async function POST(req: NextRequest) {
   try {
@@ -20,8 +20,7 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
     }
 
-    // Save FCM token to KV associated with the username
-    await kv.set(`fcm_token:${username.toLowerCase()}`, token);
+    await savePushToken([username, identity.email, ...identity.usernames], token);
 
     return NextResponse.json({ success: true });
   } catch (error) {

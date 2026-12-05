@@ -3,21 +3,28 @@ import { kv } from '@vercel/kv';
 import { currentUser } from '@clerk/nextjs/server';
 import { sendEmail } from '@/app/lib/email';
 
+import { getPushTokens } from '@/app/lib/push';
+
 async function sendPushToUsername(username: string, title: string, body: string, url: string) {
   try {
-    const token = await kv.get(`fcm_token:${username.toLowerCase()}`);
-    if (!token) return;
+    const { tokens } = await getPushTokens(username);
+    if (tokens.length === 0) return;
 
     const { messaging } = await import('@/app/lib/firebase-admin');
     if (messaging) {
-      await messaging.send({
-        token: token as string,
-        notification: { title, body },
-        webpush: {
-          notification: { icon: '/icon.png', badge: '/icon.png' },
-          fcmOptions: { link: url },
-        },
-      });
+      await Promise.allSettled(
+        tokens.map((token) =>
+          messaging.send({
+            token,
+            notification: { title, body },
+            webpush: {
+              headers: { Urgency: 'high', TTL: '60' },
+              notification: { icon: '/icon.png', badge: '/icon.png' },
+              fcmOptions: { link: url },
+            },
+          })
+        )
+      );
     } else {
       console.warn('[TalkTime Invite] Push skipped: Firebase Admin is not initialized.');
     }

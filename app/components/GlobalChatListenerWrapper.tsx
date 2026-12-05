@@ -1,19 +1,19 @@
 import { auth, currentUser } from "@clerk/nextjs/server";
-import { kv } from "@vercel/kv";
 import { resolveUsername } from "../actions";
 import GlobalChatListener from "./GlobalChatListener";
+import { PushNotificationManager } from "./PushNotificationManager";
 
 export default async function GlobalChatListenerWrapper() {
   let authResult;
   try {
     authResult = await auth();
-  } catch (e) {
+  } catch {
     return null;
   }
   const { userId, sessionClaims } = authResult;
   if (!userId) return null;
 
-  let email = (sessionClaims as any)?.email || '';
+  let email = (sessionClaims as { email?: string } | null)?.email || '';
   if (!email) {
     try {
       const user = await currentUser();
@@ -26,5 +26,10 @@ export default async function GlobalChatListenerWrapper() {
   const resolvedUsername = email ? await resolveUsername(email) : null;
   const username = resolvedUsername || (email ? email.split('@')[0] : '');
 
-  return <GlobalChatListener username={username} />;
+  return (
+    <>
+      <PushNotificationManager userId={username} />
+      <GlobalChatListener username={username} />
+    </>
+  );
 }
