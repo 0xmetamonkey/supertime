@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import Ably from 'ably';
 import { getIdentity, matchesIdentity } from '@/app/lib/identity';
+import { ADMIN_EMAILS } from '@/app/config';
 
 export const dynamic = 'force-dynamic';
 
@@ -17,6 +18,7 @@ export async function GET(req: NextRequest) {
     normalizedClientId.startsWith('guest-') ||
     normalizedClientId.startsWith('talktime-');
 
+  let isAdmin = false;
   if (!isGuestOrRoulette) {
     const identity = await getIdentity();
     if (!identity) {
@@ -27,6 +29,7 @@ export async function GET(req: NextRequest) {
     if (!matchesIdentity(clientId, identity)) {
       return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
     }
+    isAdmin = ADMIN_EMAILS.includes(identity.email);
   }
 
   const apiKey = process.env.ABLY_API_KEY;
@@ -58,6 +61,8 @@ export async function GET(req: NextRequest) {
         ['dm:*']: ['subscribe', 'publish', 'presence'],
         // Roulette video channels
         ['roulette:*']: ['subscribe', 'publish', 'presence'],
+        // Admin real-time telemetry channel (strictly gated to ADMIN_EMAILS)
+        ...(isAdmin ? { ['admin:*']: ['subscribe', 'presence'] } : {}),
       }
     });
 

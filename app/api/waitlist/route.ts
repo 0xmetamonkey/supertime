@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { kv } from '@vercel/kv';
 import { waitlistRatelimit, checkRateLimit } from '@/app/lib/ratelimit';
+import { trackPlatformEvent } from '@/app/lib/analytics';
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[a-z]{2,}$/i;
 const MAX_WAITLIST_ENTRIES = 20000;
@@ -37,6 +38,13 @@ export async function POST(req: NextRequest) {
         await kv.ltrim('waitlist', 0, MAX_WAITLIST_ENTRIES - 1);
       }
     }
+
+    void trackPlatformEvent({
+      type: 'waitlist_join',
+      path: '/',
+      actorEmail: email,
+      label: name || email,
+    });
 
     return NextResponse.json({ success: true, message: 'You\'re on the list!' });
   } catch (error) {

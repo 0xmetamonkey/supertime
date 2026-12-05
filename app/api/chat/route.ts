@@ -3,6 +3,7 @@ import { kv } from '@vercel/kv';
 import { getBotResponse } from '../../lib/bot-logic';
 import { chatRatelimit } from '../../lib/ratelimit';
 import { getIdentity, matchesIdentity } from '@/app/lib/identity';
+import { trackPlatformEvent } from '@/app/lib/analytics';
 
 // Team chat API — persistent messages in KV, realtime via Ably
 const TEAM_CHAT_KEY = 'team:chat:supertime';
@@ -138,6 +139,15 @@ export async function POST(req: NextRequest) {
         }
       })();
     }
+
+    void trackPlatformEvent({
+      type: 'chat_message',
+      path: to ? '/dashboard' : '/chat',
+      actorEmail: fromEmail,
+      actorUsername: from,
+      targetUsername: to ? String(to) : undefined,
+      label: to ? `DM → @${to}` : 'Team Chat',
+    });
 
     return NextResponse.json({ success: true, messageId: newMessage.id });
   } catch (error) {

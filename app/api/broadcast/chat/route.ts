@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { kv } from '@vercel/kv';
 import { broadcastRatelimit, broadcastReadRatelimit, checkRateLimit } from '@/app/lib/ratelimit';
 import { getIdentity } from '@/app/lib/identity';
+import { trackPlatformEvent } from '@/app/lib/analytics';
 
 // Simple API-based chat for broadcast rooms
 // Messages are stored in KV with TTL and polled by clients
@@ -76,6 +77,15 @@ export async function POST(req: NextRequest) {
     } catch (e) {
       console.error('[Chat API] Ably publish failed:', e);
     }
+
+    void trackPlatformEvent({
+      type: isTip ? 'tip_sent' : 'broadcast_chat',
+      path: channelName.startsWith('room-') ? `/${channelName.replace(/^room-/, '')}` : `/live/${channelName}`,
+      actorUsername: displayName,
+      targetUsername: channelName.startsWith('room-') ? channelName.replace(/^room-/, '') : undefined,
+      amount: newMessage.tipAmount > 0 ? newMessage.tipAmount : undefined,
+      label: channelName,
+    });
 
     return NextResponse.json({ success: true, messageId: newMessage.id });
   } catch (error) {

@@ -227,9 +227,11 @@ export function OnboardingFlow({ initialEmail }: OnboardingFlowProps) {
                   <div className="bg-zinc-900/50 border-4 border-white/5 rounded-2xl p-4 flex items-center gap-4">
                     <div className="w-12 h-12 rounded-xl bg-neo-pink flex items-center justify-center shrink-0"><Video className="w-6 h-6 text-white" /></div>
                     <div className="flex-1">
-                      <p className="text-[10px] font-black uppercase text-zinc-500">Video Rate / MIN</p>
+                      <p className="text-[10px] font-black uppercase text-zinc-500">Video Tokens / MIN (10 – 1,000,000)</p>
                       <input
                         type="number"
+                        min={10}
+                        max={1000000}
                         value={videoRate}
                         onChange={e => setVideoRate(Number(e.target.value))}
                         className="w-full bg-transparent border-none outline-none text-2xl font-black"
@@ -239,9 +241,11 @@ export function OnboardingFlow({ initialEmail }: OnboardingFlowProps) {
                   <div className="bg-zinc-900/50 border-4 border-white/5 rounded-2xl p-4 flex items-center gap-4">
                     <div className="w-12 h-12 rounded-xl bg-neo-blue flex items-center justify-center shrink-0"><Mic className="w-6 h-6 text-white" /></div>
                     <div className="flex-1">
-                      <p className="text-[10px] font-black uppercase text-zinc-500">Audio Rate / MIN</p>
+                      <p className="text-[10px] font-black uppercase text-zinc-500">Audio Tokens / MIN (10 – 1,000,000)</p>
                       <input
                         type="number"
+                        min={10}
+                        max={1000000}
                         value={audioRate}
                         onChange={e => setAudioRate(Number(e.target.value))}
                         className="w-full bg-transparent border-none outline-none text-2xl font-black"

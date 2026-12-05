@@ -256,6 +256,19 @@ export async function createBooking({
     // This prevents the slot from unlocking after 15 minutes now that payment is complete
     await kv.set(lockKey, 'confirmed');
 
+    try {
+      const { trackPlatformEvent } = await import('@/app/lib/analytics');
+      void trackPlatformEvent({
+        type: 'booking_created',
+        path: `/${creatorUsername}`,
+        actorEmail: visitorEmail,
+        targetUsername: creatorUsername,
+        amount: grossPrice,
+        label: `${type} · ${duration}m`,
+        metadata: { bookingId, date, time, meetingMethodUsed },
+      });
+    } catch {}
+
     // Send email notifications
     try {
       const studioUrl = `${baseUrl}/studio`;

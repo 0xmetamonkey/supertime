@@ -8,6 +8,7 @@ import {
   assertPositiveAmount
 } from '@/app/lib/economics';
 import { getPlanStatus } from '@/app/lib/quotas';
+import { trackPlatformEvent } from '@/app/lib/analytics';
 
 // Fallback memory store for dev without KV keys
 declare global {
@@ -146,6 +147,13 @@ export async function POST(req: NextRequest) {
 
     try {
       const result = await processSplitPayment(senderEmail, recipientEmail, amount);
+      void trackPlatformEvent({
+        type: 'wallet_split',
+        path: '/wallet',
+        actorEmail: senderEmail,
+        amount,
+        label: `→ ${recipientEmail}`,
+      });
       return NextResponse.json(result);
     } catch (e: any) {
       const status = e.message === 'Invalid amount' ? 400 : 402;
@@ -167,6 +175,13 @@ export async function POST(req: NextRequest) {
 
     try {
       const request = await recordWithdrawalRequest(senderEmail, withdrawAmount, upiId);
+      void trackPlatformEvent({
+        type: 'withdrawal_requested',
+        path: '/wallet',
+        actorEmail: senderEmail,
+        amount: withdrawAmount,
+        label: upiId,
+      });
       return NextResponse.json({ success: true, request });
     } catch (e: any) {
       return NextResponse.json({ error: e.message }, { status: 400 });

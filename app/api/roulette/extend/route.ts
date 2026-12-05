@@ -3,6 +3,7 @@ import { auth, currentUser } from '@clerk/nextjs/server';
 import { processSplitPayment, deductPlatformCredits } from '@/app/lib/economics';
 import { extendRatelimit, checkRateLimit } from '@/app/lib/ratelimit';
 import { kv } from '@vercel/kv';
+import { trackPlatformEvent } from '@/app/lib/analytics';
 
 export async function POST(req: NextRequest) {
   try {
@@ -49,6 +50,15 @@ export async function POST(req: NextRequest) {
         global.mockWalletStore.set(targetEmail.toLowerCase(), targetBal + Math.floor(creditAmount * 0.8));
       }
 
+      void trackPlatformEvent({
+        type: 'roulette_extend',
+        path: '/supertalks',
+        actorEmail: normalizedCaller,
+        targetUsername: creatorUsername ? String(creatorUsername).toLowerCase() : undefined,
+        amount: creditAmount,
+        label: '+time extension',
+      });
+
       return NextResponse.json({
         success: true,
         amountDeducted: creditAmount,
@@ -62,6 +72,15 @@ export async function POST(req: NextRequest) {
     const result = targetEmail
       ? await processSplitPayment(normalizedCaller, targetEmail, creditAmount)
       : await deductPlatformCredits(normalizedCaller, creditAmount);
+
+    void trackPlatformEvent({
+      type: 'roulette_extend',
+      path: '/supertalks',
+      actorEmail: normalizedCaller,
+      targetUsername: creatorUsername ? String(creatorUsername).toLowerCase() : undefined,
+      amount: creditAmount,
+      label: '+time extension',
+    });
 
     return NextResponse.json({
       success: true,

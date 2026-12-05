@@ -1,6 +1,6 @@
 'use client';
 
-import React, { Suspense } from 'react';
+import React, { Suspense, useEffect } from 'react';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { motion } from 'framer-motion';
 import { Home, MessageSquare, LayoutDashboard } from 'lucide-react';
@@ -12,11 +12,18 @@ function BottomNavContent() {
   const searchParams = useSearchParams();
   const { isSignedIn } = useUser();
 
+  useEffect(() => {
+    router.prefetch('/');
+    router.prefetch('/dashboard');
+    router.prefetch('/dashboard?tab=inbox');
+  }, [router]);
+
   const currentTab = searchParams?.get('tab');
   const chatTo = searchParams?.get('to');
 
   // Hide bottom nav on immersive fullscreen video / call screens OR active mobile chat view
   const isImmersiveMode =
+    pathname?.startsWith('/admin') ||
     pathname?.startsWith('/roulette') ||
     pathname?.startsWith('/hourglass') ||
     pathname?.startsWith('/supertalks') ||

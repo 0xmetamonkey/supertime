@@ -114,6 +114,18 @@ export async function completeOnboarding(usernameRaw: string, role: 'creator' | 
   revalidateTag('featured-creators', "max");
   revalidateTag('all-creators', "max");
 
+  try {
+    const { trackPlatformEvent } = await import('@/app/lib/analytics');
+    void trackPlatformEvent({
+      type: 'user_onboarded',
+      path: '/setup',
+      actorEmail: email,
+      actorUsername: username,
+      label: role,
+      metadata: { role },
+    });
+  } catch {}
+
   return { success: true, username, role };
 }
 

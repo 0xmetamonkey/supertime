@@ -86,11 +86,11 @@ export default function OverviewTab({ username, withdrawable, balance, initialSe
           <div className="space-y-4">
             <div className="flex justify-between items-center py-2 border-b border-border">
               <span className="text-muted">Video Rate</span>
-              <span className="font-semibold text-foreground">₹{initialSettings?.videoRate ?? 100} / 30m</span>
+              <span className="font-semibold text-foreground">{(initialSettings?.videoRate ?? 100).toLocaleString()} tokens/min</span>
             </div>
             <div className="flex justify-between items-center py-2 border-b border-border">
               <span className="text-muted">Audio Rate</span>
-              <span className="font-semibold text-foreground">₹{initialSettings?.audioRate ?? 50} / 30m</span>
+              <span className="font-semibold text-foreground">{(initialSettings?.audioRate ?? 50).toLocaleString()} tokens/min</span>
             </div>
             <div className="flex justify-between items-center py-2">
               <span className="text-muted">Believer Monthly Pass</span>

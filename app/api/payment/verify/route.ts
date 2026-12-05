@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { kv } from '@vercel/kv';
 import { currentUser, auth } from "@clerk/nextjs/server";
 import { verifyRazorpayPayment } from '@/app/lib/razorpay';
+import { trackPlatformEvent } from '@/app/lib/analytics';
 // Fallback memory store
 declare global {
   var mockWalletStore: Map<string, number>;
@@ -55,6 +56,14 @@ export async function POST(req: NextRequest) {
       const current = global.mockWalletStore.get(normalizedEmail) ?? 0;
       global.mockWalletStore.set(normalizedEmail, current + creditsToAdd);
     }
+
+    void trackPlatformEvent({
+      type: 'payment_wallet_topup',
+      path: '/wallet',
+      actorEmail: normalizedEmail,
+      amount: amountInRupees,
+      label: `Wallet +${creditsToAdd} TKN`,
+    });
 
     return NextResponse.json({ success: true, newBalance: creditsToAdd });
   } catch (error) {

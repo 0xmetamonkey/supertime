@@ -3,6 +3,7 @@ import { kv } from '@vercel/kv';
 import { getIdentity, matchesIdentity } from '@/app/lib/identity';
 import { publishAblyRest, sendDataPush } from '@/app/lib/push';
 import { sendEmail } from '@/app/lib/email';
+import { trackPlatformEvent } from '@/app/lib/analytics';
 
 // Fallback for local dev without Vercel KV keys
 declare global {
@@ -130,6 +131,15 @@ export async function POST(req: NextRequest) {
           console.warn('[Signal API] Email fallback error:', emailErr);
         }
       }
+
+      void trackPlatformEvent({
+        type: 'call_signal',
+        path: `/${normalizedTo}`,
+        actorEmail: identity.email,
+        actorUsername: typeof from === 'string' ? from : undefined,
+        targetUsername: normalizedTo,
+        label: callType,
+      });
 
       return NextResponse.json({
         success: true,

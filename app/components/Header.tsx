@@ -9,7 +9,6 @@ import {
   Moon,
   Compass,
   LayoutDashboard,
-  ArrowRight,
   Maximize,
   Minimize2,
   ShieldCheck,
@@ -60,6 +59,14 @@ export default function Header() {
   const profileMenuRef = useRef<HTMLDivElement | null>(null);
   const upgradeMenuRef = useRef<HTMLDivElement | null>(null);
   const chatsMenuRef = useRef<HTMLDivElement | null>(null);
+
+  // Prefetch common routes once so header navigation reacts instantly
+  useEffect(() => {
+    router.prefetch('/explore');
+    router.prefetch('/dashboard');
+    router.prefetch('/studio');
+    router.prefetch('/supertalks');
+  }, [router]);
 
   // Fetch recent chats when chats dropdown opens
   useEffect(() => {
@@ -207,7 +214,7 @@ export default function Header() {
 
   return (
     <>
-      <header className="border-b border-border/50 py-3 bg-background/80 backdrop-blur-xl sticky top-0 z-40 transition-colors duration-300">
+      <header className="border-b border-border/50 py-3 bg-background/95 backdrop-blur-md sticky top-0 z-40">
         <div className="w-full max-w-7xl mx-auto px-4 sm:px-6 md:px-8 flex justify-between items-center">
           {/* Brand Logo */}
           <div className="flex items-center gap-3">
@@ -258,7 +265,6 @@ export default function Header() {
                     className="bg-foreground text-background hover:opacity-90 px-3.5 py-1.5 rounded-full text-xs font-bold transition-all cursor-pointer shadow-xs whitespace-nowrap flex items-center gap-1 active:scale-95"
                   >
                     <span>Join</span>
-                    <ArrowRight className="w-3 h-3" />
                   </button>
                 </div>
 
@@ -347,11 +353,19 @@ export default function Header() {
 
                       <button
                         type="button"
-                        onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')}
+                        onClick={() => setTheme(theme === 'dark' ? 'parchment' : theme === 'parchment' ? 'light' : 'dark')}
                         className="w-full flex items-center justify-between px-3 py-2 rounded-xl text-xs font-medium text-foreground hover:bg-background transition-colors cursor-pointer text-left"
                       >
                         <span className="flex items-center gap-2.5">
-                          {theme === 'dark' ? <Sun className="w-4 h-4 text-amber-400" /> : <Moon className="w-4 h-4 text-slate-700" />}
+                          {theme === 'dark' ? (
+                            <Sun className="w-4 h-4 text-amber-400" />
+                          ) : theme === 'parchment' ? (
+                            <span className="w-4 h-4 rounded-full border border-[#DBD5C7] bg-[#F1EBDD] flex items-center justify-center">
+                              <span className="w-1.5 h-1.5 rounded-full bg-[#9D3C23]" />
+                            </span>
+                          ) : (
+                            <Moon className="w-4 h-4 text-slate-700" />
+                          )}
                           <span>Theme</span>
                         </span>
                         <span className="text-[10px] text-muted capitalize">{theme}</span>
@@ -827,11 +841,19 @@ export default function Header() {
 
                     <button
                       type="button"
-                      onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')}
+                      onClick={() => setTheme(theme === 'dark' ? 'parchment' : theme === 'parchment' ? 'light' : 'dark')}
                       className="w-full flex items-center justify-between px-3 py-2 rounded-xl text-xs font-medium text-foreground hover:bg-background transition-colors cursor-pointer text-left"
                     >
                       <span className="flex items-center gap-2.5">
-                        {theme === 'dark' ? <Sun className="w-4 h-4 text-amber-400" /> : <Moon className="w-4 h-4 text-slate-700" />}
+                        {theme === 'dark' ? (
+                          <Sun className="w-4 h-4 text-amber-400" />
+                        ) : theme === 'parchment' ? (
+                          <span className="w-4 h-4 rounded-full border border-[#DBD5C7] bg-[#F1EBDD] flex items-center justify-center">
+                            <span className="w-1.5 h-1.5 rounded-full bg-[#9D3C23]" />
+                          </span>
+                        ) : (
+                          <Moon className="w-4 h-4 text-slate-700" />
+                        )}
                         <span>Theme</span>
                       </span>
                       <span className="text-[10px] text-muted capitalize">{theme}</span>

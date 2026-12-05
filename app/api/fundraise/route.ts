@@ -3,6 +3,7 @@ import { kv } from '@vercel/kv';
 import { currentUser } from '@clerk/nextjs/server';
 import Razorpay from 'razorpay';
 import { getPublicKeyId, verifyRazorpayPayment } from '@/app/lib/razorpay';
+import { trackPlatformEvent } from '@/app/lib/analytics';
 
 // GET — fetch fundraiser
 export async function GET(req: NextRequest) {
@@ -153,6 +154,14 @@ export async function POST(req: NextRequest) {
     // Keep last 100 supporters
     if (supporters.length > 100) supporters.length = 100;
     await kv.set(supportersKey, supporters);
+
+    void trackPlatformEvent({
+      type: 'fundraise_donated',
+      path: `/fundraise/${username.toLowerCase()}`,
+      targetUsername: username.toLowerCase(),
+      amount,
+      label: donorName || 'Anonymous',
+    });
 
     return NextResponse.json({ success: true, fundraiser });
   }

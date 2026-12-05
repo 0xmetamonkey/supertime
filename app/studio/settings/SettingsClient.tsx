@@ -59,29 +59,53 @@ export default function SettingsClient({ initialSettings }: SettingsClientProps)
   const [saveSuccess, setSaveSuccess] = useState(false);
 
   const saveSettings = async () => {
+    const videoTokens = Math.round(Number(pendingVideoRate));
+    const audioTokens = Math.round(Number(pendingAudioRate));
+    if (
+      !Number.isFinite(videoTokens) ||
+      videoTokens < 10 ||
+      videoTokens > 1000000 ||
+      !Number.isFinite(audioTokens) ||
+      audioTokens < 10 ||
+      audioTokens > 1000000
+    ) {
+      customAlert({
+        title: 'Invalid Per-Minute Rate',
+        message: 'Video and Audio rates must be between 10 and 1,000,000 tokens per minute.',
+        variant: 'warning',
+      });
+      return;
+    }
+
     setIsSaving(true);
     setSaveSuccess(false);
     try {
-      await fetch('/api/studio/update', {
+      const res = await fetch('/api/studio/update', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
         },
         body: JSON.stringify({
-          videoRate: pendingVideoRate,
-          audioRate: pendingAudioRate,
+          videoRate: videoTokens,
+          audioRate: audioTokens,
           isAcceptingCalls,
           subscriptionPrice: pendingSubPrice,
           upiId: pendingUpiId.trim(),
           videoProvider,
         })
       });
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        throw new Error(err.error || 'Failed to save settings.');
+      }
+      setPendingVideoRate(videoTokens);
+      setPendingAudioRate(audioTokens);
       setSaveSuccess(true);
       setTimeout(() => setSaveSuccess(false), 3000);
     } catch (e) {
       customAlert({
         title: 'Save Failed',
-        message: 'Failed to save settings. Please try again.',
+        message: e instanceof Error ? e.message : 'Failed to save settings. Please try again.',
         variant: 'error',
       });
     } finally {
@@ -157,42 +181,52 @@ export default function SettingsClient({ initialSettings }: SettingsClientProps)
           <div className="bg-white dark:bg-surface border border-gray-100 dark:border-border p-6 rounded-2xl shadow-sm transition-colors">
             <SectionHeader id="rates" title="1:1 Session Pricing" icon={<PhoneCall className="w-5 h-5 text-gray-400" />} />
             
-            <div className="grid grid-cols-2 gap-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
                 <label className="text-xs font-semibold text-gray-700 dark:text-gray-300 block mb-2 flex items-center gap-1.5">
-                  <Video className="w-3.5 h-3.5 text-neo-pink" /> Video Session (30 min)
+                  <Video className="w-3.5 h-3.5 text-neo-pink" /> Video Call (per min)
                 </label>
                 <div className="relative">
-                  <span className="absolute left-3 top-1/2 -translate-y-1/2 text-muted font-medium text-sm">₹</span>
                   <input
                     type="number"
-                    min="0"
+                    min={10}
+                    max={1000000}
+                    step={1}
                     value={pendingVideoRate}
                     onChange={(e) => setPendingVideoRate(Number(e.target.value))}
-                    className="w-full bg-gray-50 dark:bg-background border border-gray-200 dark:border-border rounded-xl pl-8 pr-3 py-2.5 text-sm font-semibold text-gray-900 dark:text-foreground outline-none focus:ring-1 focus:ring-blue-500 transition-all"
-                    placeholder="500"
+                    className="w-full bg-gray-50 dark:bg-background border border-gray-200 dark:border-border rounded-xl pl-3.5 pr-20 py-2.5 text-sm font-semibold text-gray-900 dark:text-foreground outline-none focus:ring-1 focus:ring-blue-500 transition-all"
+                    placeholder="100"
                   />
+                  <span className="absolute right-3 top-1/2 -translate-y-1/2 text-muted font-medium text-[11px] pointer-events-none">
+                    TKN / min
+                  </span>
                 </div>
               </div>
 
               <div>
                 <label className="text-xs font-semibold text-gray-700 dark:text-gray-300 block mb-2 flex items-center gap-1.5">
-                  <Mic className="w-3.5 h-3.5 text-blue-500" /> Audio Session (30 min)
+                  <Mic className="w-3.5 h-3.5 text-blue-500" /> Audio Call (per min)
                 </label>
                 <div className="relative">
-                  <span className="absolute left-3 top-1/2 -translate-y-1/2 text-muted font-medium text-sm">₹</span>
                   <input
                     type="number"
-                    min="0"
+                    min={10}
+                    max={1000000}
+                    step={1}
                     value={pendingAudioRate}
                     onChange={(e) => setPendingAudioRate(Number(e.target.value))}
-                    className="w-full bg-gray-50 dark:bg-background border border-gray-200 dark:border-border rounded-xl pl-8 pr-3 py-2.5 text-sm font-semibold text-gray-900 dark:text-foreground outline-none focus:ring-1 focus:ring-blue-500 transition-all"
-                    placeholder="250"
+                    className="w-full bg-gray-50 dark:bg-background border border-gray-200 dark:border-border rounded-xl pl-3.5 pr-20 py-2.5 text-sm font-semibold text-gray-900 dark:text-foreground outline-none focus:ring-1 focus:ring-blue-500 transition-all"
+                    placeholder="50"
                   />
+                  <span className="absolute right-3 top-1/2 -translate-y-1/2 text-muted font-medium text-[11px] pointer-events-none">
+                    TKN / min
+                  </span>
                 </div>
               </div>
             </div>
-            <p className="text-[11px] text-muted mt-3">Fans pay this fee upfront via UPI/Cards when booking or calling.</p>
+            <p className="text-[11px] text-muted mt-3">
+              Set your rate from <strong>10</strong> up to <strong>1,000,000 tokens per minute</strong>. Fans are billed per minute in tokens during 1:1 calls.
+            </p>
           </div>
 
           {/* BELIEVER MONTHLY PASS (SUBSCRIPTION) */}
@@ -312,7 +346,7 @@ export default function SettingsClient({ initialSettings }: SettingsClientProps)
           {/* THEME PREFERENCE */}
           <div className="bg-white dark:bg-surface border border-gray-100 dark:border-border p-6 rounded-2xl shadow-sm transition-colors">
             <SectionHeader id="appearance" title="Interface Appearance" icon={<Sun className="w-5 h-5 text-gray-400" />} />
-            <div className="grid grid-cols-3 gap-3">
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
               <button
                 onClick={() => setTheme('light')}
                 className={`p-3 rounded-xl border flex flex-col items-center gap-2 transition-all ${
@@ -323,6 +357,19 @@ export default function SettingsClient({ initialSettings }: SettingsClientProps)
               >
                 <Sun className="w-5 h-5" />
                 <span className="text-xs">Light</span>
+              </button>
+              <button
+                onClick={() => setTheme('parchment')}
+                className={`p-3 rounded-xl border flex flex-col items-center gap-2 transition-all ${
+                  theme === 'parchment'
+                    ? 'border-[#9D3C23] bg-[#F1EBDD] text-[#1D160B] font-semibold'
+                    : 'border-gray-200 dark:border-border text-gray-600 dark:text-gray-400 hover:border-gray-300'
+                }`}
+              >
+                <span className="w-5 h-5 rounded-full border border-[#DBD5C7] bg-[#F1EBDD] flex items-center justify-center">
+                  <span className="w-2 h-2 rounded-full bg-[#9D3C23]" />
+                </span>
+                <span className="text-xs">Parchment</span>
               </button>
               <button
                 onClick={() => setTheme('dark')}

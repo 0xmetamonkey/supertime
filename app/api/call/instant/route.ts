@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { kv } from '@vercel/kv';
 import { currentUser } from "@clerk/nextjs/server";
+import { trackPlatformEvent } from '@/app/lib/analytics';
 
 export async function POST(req: NextRequest) {
   const user = await currentUser();
@@ -18,6 +19,13 @@ export async function POST(req: NextRequest) {
       type: 'instant',
       creator: email,
       createdAt: Date.now()
+    });
+
+    void trackPlatformEvent({
+      type: 'call_instant',
+      path: `/live/${roomId}`,
+      actorEmail: email.toLowerCase(),
+      label: roomId,
     });
 
     return NextResponse.json({ 

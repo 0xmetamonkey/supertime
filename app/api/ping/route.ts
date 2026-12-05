@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { kv } from '@vercel/kv';
 import { getIdentity, matchesIdentity } from '@/app/lib/identity';
+import { trackPlatformEvent } from '@/app/lib/analytics';
 
 export async function POST(req: NextRequest) {
   try {
@@ -65,6 +66,15 @@ export async function POST(req: NextRequest) {
     } catch (fcmErr) {
       console.error('[Ping API] FCM push error:', fcmErr);
     }
+
+    void trackPlatformEvent({
+      type: 'ping_sent',
+      path: `/${toNormalized}`,
+      actorEmail: identity.email,
+      actorUsername: from,
+      targetUsername: toNormalized,
+      label: `${type} · ${duration}m`,
+    });
 
     return NextResponse.json({ success: true, ping: pingPayload });
   } catch (error: any) {

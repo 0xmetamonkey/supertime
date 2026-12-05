@@ -33,6 +33,40 @@
   --accent: #ffffff;
 }
 
+.parchment {
+  --background: #F1EBDD;
+  --foreground: #1D160B;
+  --muted: #6D6558;
+  --border: #DBD5C7;
+  --surface: #E6DECB;
+  --accent: #9D3C23;
+  color-scheme: light;
+}
+
+.parchment body {
+  background-color: #F1EBDD;
+  color: #1D160B;
+}
+
+.parchment .bg-white,
+.parchment .bg-gray-50 {
+  background-color: #E6DECB !important;
+}
+
+.parchment .border-gray-100,
+.parchment .border-gray-200 {
+  border-color: #DBD5C7 !important;
+}
+
+.parchment .text-gray-900 {
+  color: #1D160B !important;
+}
+
+.parchment .text-gray-500,
+.parchment .text-gray-600 {
+  color: #6D6558 !important;
+}
+
 /* ── Base Reset ── */
 html {
   overflow-x: clip;

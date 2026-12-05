@@ -3,9 +3,22 @@
 import { useEffect, useRef, useState } from 'react';
 import Ably from 'ably';
 import { useRouter, usePathname } from 'next/navigation';
-import { MessageSquare, X, Zap } from 'lucide-react';
+import { MessageSquare, Zap } from 'lucide-react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { IncomingCallRing } from './IncomingCallRing';
+
+interface NotificationPopup {
+  id: string;
+  from: string;
+  text?: string;
+  message?: string;
+  type?: string;
+  pingType?: string;
+  duration?: number;
+  isPing?: boolean;
+}
+
+type AudioContextWindow = Window & { webkitAudioContext?: typeof AudioContext };
 
 interface GlobalIncomingCall {
   from: string;
@@ -19,31 +32,31 @@ export default function GlobalChatListener({ username }: { username: string }) {
   const router = useRouter();
   const pathname = usePathname();
   const ablyRef = useRef<Ably.Realtime | null>(null);
-  const [popups, setPopups] = useState<any[]>([]);
+  const [popups, setPopups] = useState<NotificationPopup[]>([]);
   const [incomingCall, setIncomingCall] = useState<GlobalIncomingCall | null>(null);
 
   const hasLocalCallUI =
     pathname === '/studio' ||
     pathname?.toLowerCase() === `/${username.toLowerCase()}`;
 
-  // 1. Explicit Service Worker Registration for Phone/Background Notifications
-  //    The single Supertime worker is /sw.js (PWA install + offline + push).
-  //    It is also registered at the app root by ServiceWorkerRegistrar; this
-  //    call is idempotent and makes sure push works even if the root
-  //    registrar has not run yet.
+  const pathnameRef = useRef(pathname);
+  const hasLocalCallUIRef = useRef(hasLocalCallUI);
   useEffect(() => {
-    if (typeof window !== 'undefined' && 'serviceWorker' in navigator) {
+    pathnameRef.current = pathname;
+    hasLocalCallUIRef.current = hasLocalCallUI;
+  }, [pathname, hasLocalCallUI]);
+
+  // 1. Service Worker registration (only if not already registered)
+  useEffect(() => {
+    if (typeof window !== 'undefined' && 'serviceWorker' in navigator && !navigator.serviceWorker.controller) {
       navigator.serviceWorker.register('/sw.js', { scope: '/' })
-        .then((reg) => {
-          console.log('[Service Worker] Scope:', reg.scope);
-        })
         .catch((err) => {
           console.error('[Service Worker] Registration failed:', err);
         });
     }
   }, []);
 
-  // 2. Ably Real-time Message Listener & Native Notifications
+  // 2. Ably Real-time Message Listener & Native Notifications (stays connected across route changes!)
   useEffect(() => {
     if (!username) return;
 
@@ -55,7 +68,7 @@ export default function GlobalChatListener({ username }: { username: string }) {
     const channel = client.channels.get(`user:${username.toLowerCase()}`);
 
     channel.subscribe('call:incoming', (message) => {
-      if (hasLocalCallUI) return;
+      if (hasLocalCallUIRef.current) return;
       const data = message.data || {};
       if (!data.channelName) return;
       setIncomingCall({
@@ -77,12 +90,13 @@ export default function GlobalChatListener({ username }: { username: string }) {
 
     channel.subscribe('notification', (message) => {
       const data = message.data;
-      
+      const currentPath = pathnameRef.current;
+
       // If we are already on the chat page with this person, don't show toast
       const searchParams = new URLSearchParams(window.location.search);
       const to = searchParams.get('to');
       const tab = searchParams.get('tab');
-      const isViewingChat = (pathname === '/chat') || (pathname === '/dashboard' && tab === 'inbox');
+      const isViewingChat = (currentPath === '/chat') || (currentPath === '/dashboard' && tab === 'inbox');
       if (isViewingChat && to?.toLowerCase() === data.from.toLowerCase()) {
         return;
       }
@@ -113,7 +127,9 @@ export default function GlobalChatListener({ username }: { username: string }) {
 
         // Ping sound (higher pitch double-ping)
         try {
-          const ctx = new (window.AudioContext || (window as any).webkitAudioContext)();
+          const AudioCtx = window.AudioContext || (window as AudioContextWindow).webkitAudioContext;
+          if (!AudioCtx) return;
+          const ctx = new AudioCtx();
           const osc = ctx.createOscillator();
           const gain = ctx.createGain();
           osc.connect(gain);
@@ -167,7 +183,9 @@ export default function GlobalChatListener({ username }: { username: string }) {
         
         // Play sound
         try {
-          const ctx = new (window.AudioContext || (window as any).webkitAudioContext)();
+          const AudioCtx = window.AudioContext || (window as AudioContextWindow).webkitAudioContext;
+          if (!AudioCtx) return;
+          const ctx = new AudioCtx();
           const osc = ctx.createOscillator();
           const fontGain = ctx.createGain();
           osc.connect(fontGain);
@@ -189,7 +207,7 @@ export default function GlobalChatListener({ username }: { username: string }) {
       channel.unsubscribe();
       client.close();
     };
-  }, [username, pathname, router, hasLocalCallUI]);
+  }, [username, router]);
 
   // Fallback check for pending calls when user opens or returns to any non-Studio page
   useEffect(() => {

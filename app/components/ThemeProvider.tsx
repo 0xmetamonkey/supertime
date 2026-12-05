@@ -2,7 +2,7 @@
 
 import React, { createContext, useContext, useEffect, useState } from 'react';
 
-type Theme = 'light' | 'dark' | 'system';
+type Theme = 'light' | 'dark' | 'parchment' | 'system';
 
 interface ThemeProviderProps {
   children: React.ReactNode;
@@ -35,17 +35,19 @@ export function ThemeProvider({ children }: ThemeProviderProps) {
   };
 
   const applyTheme = (currentTheme: Theme) => {
+    const root = document.documentElement;
+    root.classList.remove('dark', 'light', 'parchment');
+
+    if (currentTheme === 'parchment') {
+      root.classList.add('parchment');
+      return;
+    }
+
     const isDark =
       currentTheme === 'dark' ||
       (currentTheme === 'system' && window.matchMedia('(prefers-color-scheme: dark)').matches);
 
-    if (isDark) {
-      document.documentElement.classList.add('dark');
-      document.documentElement.classList.remove('light');
-    } else {
-      document.documentElement.classList.remove('dark');
-      document.documentElement.classList.add('light');
-    }
+    root.classList.add(isDark ? 'dark' : 'light');
   };
 
   useEffect(() => {

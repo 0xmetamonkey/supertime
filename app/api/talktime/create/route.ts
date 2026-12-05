@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { kv } from '@vercel/kv';
 import { currentUser } from '@clerk/nextjs/server';
+import { trackPlatformEvent } from '@/app/lib/analytics';
 
 export async function POST(req: NextRequest) {
   const user = await currentUser();
@@ -33,6 +34,14 @@ export async function POST(req: NextRequest) {
 
     // Persist with 24h TTL
     await kv.set(`meeting:${roomId}`, sessionData, { ex: 86400 });
+
+    void trackPlatformEvent({
+      type: 'talktime_created',
+      path: `/talktime/${roomId}`,
+      actorEmail: email.toLowerCase(),
+      actorUsername: creatorUsername,
+      label: title,
+    });
 
     const hostHeader = req.headers.get('x-forwarded-host') || req.headers.get('host') || 'supertime.wtf';
     const protocol = req.headers.get('x-forwarded-proto') || 'https';

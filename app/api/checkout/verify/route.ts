@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { kv } from '@vercel/kv';
 import { verifyRazorpayPayment } from '@/app/lib/razorpay';
 import { escapeHtml } from '@/app/lib/sanitize';
+import { trackPlatformEvent } from '@/app/lib/analytics';
 
 export async function POST(req: NextRequest) {
   try {
@@ -100,6 +101,15 @@ export async function POST(req: NextRequest) {
               console.error("Failed to send email", e);
            }
         }
+
+        void trackPlatformEvent({
+          type: isTip ? 'tip_sent' : 'payment_product',
+          path: `/${creatorUsername.toLowerCase()}`,
+          actorEmail: buyerEmail ? String(buyerEmail).toLowerCase() : undefined,
+          targetUsername: creatorUsername.toLowerCase(),
+          amount,
+          label: productName,
+        });
 
         return NextResponse.json({
           success: true,

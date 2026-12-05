@@ -3,6 +3,7 @@ import { kv } from '@vercel/kv';
 import { currentUser } from "@clerk/nextjs/server";
 import { revalidateTag, revalidatePath } from 'next/cache';
 import { MoveMeConfig, sanitizeMoveMeInput } from '@/app/lib/moveme';
+import { trackPlatformEvent } from '@/app/lib/analytics';
 
 export async function POST(req: NextRequest) {
   const user = await currentUser();
@@ -22,8 +23,20 @@ export async function POST(req: NextRequest) {
       if (displayName !== undefined) await kv.set(`user:${email}:displayName`, displayName);
       if (mode !== undefined) await kv.set(`user:${email}:mode`, mode);
       if (socials) await kv.set(`user:${email}:socials`, socials);
-      if (videoRate !== undefined) await kv.set(`user:${email}:rate:video`, videoRate);
-      if (audioRate !== undefined) await kv.set(`user:${email}:rate:audio`, audioRate);
+      if (videoRate !== undefined) {
+        const parsedVideo = Math.round(Number(videoRate));
+        if (!Number.isFinite(parsedVideo) || parsedVideo < 10 || parsedVideo > 1000000) {
+          return NextResponse.json({ error: 'Video rate must be between 10 and 1,000,000 tokens/min' }, { status: 400 });
+        }
+        await kv.set(`user:${email}:rate:video`, parsedVideo);
+      }
+      if (audioRate !== undefined) {
+        const parsedAudio = Math.round(Number(audioRate));
+        if (!Number.isFinite(parsedAudio) || parsedAudio < 10 || parsedAudio > 1000000) {
+          return NextResponse.json({ error: 'Audio rate must be between 10 and 1,000,000 tokens/min' }, { status: 400 });
+        }
+        await kv.set(`user:${email}:rate:audio`, parsedAudio);
+      }
       if (requestData.profileImage !== undefined) {
         if (requestData.profileImage) {
           await kv.set(`user:${email}:profileImage`, requestData.profileImage);
@@ -96,6 +109,16 @@ export async function POST(req: NextRequest) {
         revalidatePath(`/${creatorUsername}`);
       }
       revalidatePath('/dashboard');
+
+      const eventType = isLive === true ? 'go_live' : isLive === false ? 'go_offline' : 'studio_updated';
+      void trackPlatformEvent({
+        type: eventType,
+        path: '/studio',
+        actorEmail: email,
+        actorUsername: typeof creatorUsername === 'string' ? creatorUsername : undefined,
+        label: roomType || mode || undefined,
+        metadata: { isLive, isAcceptingCalls },
+      });
     }
 
     return NextResponse.json({

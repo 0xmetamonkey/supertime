@@ -5,7 +5,9 @@ let audioCtx: AudioContext | null = null;
 function getAudioContext(): AudioContext | null {
   if (typeof window === 'undefined') return null;
   try {
-    const AudioCtx = window.AudioContext || (window as any).webkitAudioContext;
+    const AudioCtx =
+      window.AudioContext ||
+      (window as Window & { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
     if (!AudioCtx) return null;
     if (!audioCtx || audioCtx.state === 'closed') {
       audioCtx = new AudioCtx();
@@ -107,5 +109,75 @@ export function playRouteSwitchSound() {
     osc.stop(now + 0.08);
   } catch (err) {
     console.warn('[Sound] playRouteSwitchSound error:', err);
+  }
+}
+
+export function unlockSoundEffects(): boolean {
+  const ctx = getAudioContext();
+  return Boolean(ctx);
+}
+
+export function playMoneyCameSound() {
+  try {
+    const ctx = getAudioContext();
+    if (!ctx) return;
+
+    const now = ctx.currentTime;
+
+    const bufferSize = Math.floor(ctx.sampleRate * 0.045);
+    const noiseBuffer = ctx.createBuffer(1, bufferSize, ctx.sampleRate);
+    const data = noiseBuffer.getChannelData(0);
+    for (let i = 0; i < bufferSize; i++) {
+      data[i] = (Math.random() * 2 - 1) * Math.exp(-i / (bufferSize * 0.35));
+    }
+    const noise = ctx.createBufferSource();
+    noise.buffer = noiseBuffer;
+
+    const bandpass = ctx.createBiquadFilter();
+    bandpass.type = 'bandpass';
+    bandpass.frequency.setValueAtTime(3200, now);
+    bandpass.Q.setValueAtTime(1.8, now);
+
+    const noiseGain = ctx.createGain();
+    noiseGain.gain.setValueAtTime(0.28, now);
+    noiseGain.gain.exponentialRampToValueAtTime(0.001, now + 0.045);
+
+    noise.connect(bandpass);
+    bandpass.connect(noiseGain);
+    noiseGain.connect(ctx.destination);
+    noise.start(now);
+
+    const strike = ctx.createOscillator();
+    const strikeGain = ctx.createGain();
+    strike.type = 'triangle';
+    strike.frequency.setValueAtTime(987.77, now + 0.02);
+    strikeGain.gain.setValueAtTime(0.22, now + 0.02);
+    strikeGain.gain.exponentialRampToValueAtTime(0.001, now + 0.16);
+    strike.connect(strikeGain);
+    strikeGain.connect(ctx.destination);
+    strike.start(now + 0.02);
+    strike.stop(now + 0.16);
+
+    const ringNotes = [
+      { freq: 1318.51, start: 0.11, duration: 0.65, vol: 0.28 },
+      { freq: 1975.53, start: 0.125, duration: 0.72, vol: 0.2 },
+      { freq: 2637.02, start: 0.14, duration: 0.8, vol: 0.14 },
+    ];
+
+    ringNotes.forEach(({ freq, start, duration, vol }) => {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(freq, now + start);
+      gain.gain.setValueAtTime(0.001, now + start);
+      gain.gain.linearRampToValueAtTime(vol, now + start + 0.01);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + start + duration);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(now + start);
+      osc.stop(now + start + duration);
+    });
+  } catch (err) {
+    console.warn('[Sound] playMoneyCameSound error:', err);
   }
 }

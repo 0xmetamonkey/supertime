@@ -57,10 +57,21 @@ export function PushNotificationManager({ userId }: PushNotificationManagerProps
       const currentPerm = Notification.permission;
       setPermission(currentPerm);
 
-      // Proactive refresh: ensure this device's FCM token is stored in the multi-device list
-      if (currentPerm === 'granted') {
+      // Proactive refresh: sync this device's FCM token once per browser session
+      const syncKey = `supertime_fcm_synced:${userId || 'anon'}`;
+      let alreadySynced = false;
+      try {
+        alreadySynced = sessionStorage.getItem(syncKey) === '1';
+      } catch {}
+
+      if (currentPerm === 'granted' && !alreadySynced) {
         requestForToken().then((token) => {
-          if (token) saveTokenToServer(token);
+          if (token) {
+            saveTokenToServer(token);
+            try {
+              sessionStorage.setItem(syncKey, '1');
+            } catch {}
+          }
         });
       }
     } else {
