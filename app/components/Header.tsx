@@ -88,7 +88,7 @@ export default function Header() {
   const handleUpgradeSubmit = async () => {
     if (!isSignedIn) {
       setIsUpgradeOpen(false);
-      openSignIn({ afterSignInUrl: pathname || '/', afterSignUpUrl: pathname || '/' });
+      openSignIn({ fallbackRedirectUrl: pathname || '/', signUpFallbackRedirectUrl: pathname || '/' });
       return;
     }
 
@@ -440,7 +440,7 @@ export default function Header() {
                             Upgrade Plan
                           </h3>
                           <p className="text-[11px] text-muted mt-0.5">
-                            Lower platform fees, priority queues & direct DMs
+                            Priority queues, longer calls & direct DMs
                           </p>
                         </div>
 
@@ -499,10 +499,6 @@ export default function Header() {
                             <div className="space-y-1.5 text-[10px] text-muted mt-2.5 pt-2 border-t border-border/40">
                               <div className="flex items-center gap-1.5">
                                 <Check className="w-2.5 h-2.5 text-foreground shrink-0" />
-                                <span>15% fee (keep 85% vs 80%)</span>
-                              </div>
-                              <div className="flex items-center gap-1.5">
-                                <Check className="w-2.5 h-2.5 text-foreground shrink-0" />
                                 <span>Priority matching queue</span>
                               </div>
                               <div className="flex items-center gap-1.5">
@@ -553,10 +549,6 @@ export default function Header() {
                             </div>
 
                             <div className="space-y-1.5 text-[10px] text-muted mt-2.5 pt-2 border-t border-border/40">
-                              <div className="flex items-center gap-1.5">
-                                <Check className="w-2.5 h-2.5 text-foreground shrink-0" />
-                                <span>10% fee (keep 90% earnings)</span>
-                              </div>
                               <div className="flex items-center gap-1.5">
                                 <Check className="w-2.5 h-2.5 text-foreground shrink-0" />
                                 <span>Top Queue Priority (Instant)</span>

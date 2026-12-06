@@ -253,7 +253,7 @@ export default function DashboardClient({ session, username: initialUsername, ro
               </div>
 
               <div className="mt-8 text-center">
-                <UserButton afterSignOutUrl="/" />
+                <UserButton />
               </div>
             </>
           ) : (
@@ -495,7 +495,7 @@ export default function DashboardClient({ session, username: initialUsername, ro
                       <span className="hidden sm:inline">QR & Share</span>
                     </button>
                     <div className="flex items-center">
-                      <UserButton afterSignOutUrl="/" />
+                      <UserButton />
                     </div>
                   </>
                 )}

@@ -518,7 +518,7 @@ export default function AdminClient() {
             </button>
 
             <div className="ml-1 flex items-center">
-              <UserButton afterSignOutUrl="/" />
+              <UserButton />
             </div>
           </div>
         </header>

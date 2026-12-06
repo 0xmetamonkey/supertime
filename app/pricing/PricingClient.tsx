@@ -24,7 +24,6 @@ export default function PricingClient({ countryCode }: { countryCode: string }) 
       period: billingCycle === 'weekly' ? '/ week' : '/ month',
       subtext: billingCycle === 'weekly' ? 'Flexible weekly pass' : 'Billed monthly · Cancel anytime',
       features: [
-        '15% platform fee (keep 85% vs 80% on Free)',
         'Priority matching queue in Supertalks',
         'Direct DMs with any creator',
         '500 call minutes / month',
@@ -36,9 +35,8 @@ export default function PricingClient({ countryCode }: { countryCode: string }) 
       name: 'Pro Plus',
       price: billingCycle === 'weekly' ? '₹349' : '₹899',
       period: billingCycle === 'weekly' ? '/ week' : '/ month',
-      subtext: billingCycle === 'weekly' ? 'Full VIP pass' : 'Best value · Maximum earnings retention',
+      subtext: billingCycle === 'weekly' ? 'Full VIP pass' : 'Best value · Every VIP feature unlocked',
       features: [
-        '10% platform fee (keep 90% of all earnings)',
         'Top of Queue Priority (Instant line-jumper)',
         'Direct DMs + Voice notes + Priority inbox ranking',
         '1,500 call minutes / month',
@@ -51,7 +49,7 @@ export default function PricingClient({ countryCode }: { countryCode: string }) 
 
   const handleUpgrade = async () => {
     if (!isSignedIn) {
-      openSignIn({ afterSignInUrl: '/pricing', afterSignUpUrl: '/pricing' });
+      openSignIn({ fallbackRedirectUrl: '/pricing', signUpFallbackRedirectUrl: '/pricing' });
       return;
     }
 
@@ -113,7 +111,7 @@ export default function PricingClient({ countryCode }: { countryCode: string }) 
             Upgrade Plan
           </h1>
           <p className="text-xs sm:text-sm text-muted max-w-md mx-auto">
-            Choose your plan. Lower platform fees, priority line-jumping & direct creator reach.
+            Choose your plan. Priority line-jumping, direct creator reach and longer calls.
           </p>
 
           {/* Billing Cycle Switcher */}
@@ -248,12 +246,6 @@ export default function PricingClient({ countryCode }: { countryCode: string }) 
               </thead>
               <tbody className="divide-y divide-border/50 text-muted">
                 <tr>
-                  <td className="p-3 font-medium text-foreground">Platform Fee (Take Rate)</td>
-                  <td className="p-3 text-center">20% (Keep 80%)</td>
-                  <td className="p-3 text-center">15% (Keep 85%)</td>
-                  <td className="p-3 text-center text-foreground font-semibold">10% (Keep 90%)</td>
-                </tr>
-                <tr>
                   <td className="p-3 font-medium text-foreground">Weekly Pass</td>
                   <td className="p-3 text-center">₹0</td>
                   <td className="p-3 text-center">₹199 / wk</td>
@@ -310,6 +302,13 @@ export default function PricingClient({ countryCode }: { countryCode: string }) 
               </tbody>
             </table>
           </div>
+
+          {/* The take rate really is flat today, so say so instead of implying a
+              discount that the payment routes never apply. */}
+          <p className="mt-3 text-[11px] text-muted">
+            Platform fee is a flat 20% on every plan — you keep 80%. Upgrades buy queue
+            priority, direct creator reach and higher limits, not a lower take rate.
+          </p>
         </div>
       </main>
 
