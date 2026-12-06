@@ -2,7 +2,6 @@ import Link from "next/link";
 import { currentUser } from "@clerk/nextjs/server";
 import { redirect } from "next/navigation";
 import { ADMIN_EMAILS } from "../config";
-import DevMusicPlayer from "../components/DevMusicPlayer";
 
 export default async function AdminLayout({
   children,
@@ -53,7 +52,6 @@ export default async function AdminLayout({
 
   return (
     <>
-      <DevMusicPlayer />
       {children}
     </>
   );
