@@ -7,7 +7,6 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import {
   Wallet,
   Settings,
-  LogOut,
   LayoutDashboard,
   Calendar,
   Share,
@@ -22,7 +21,7 @@ import {
   QrCode,
   PanelLeftClose,
 } from 'lucide-react';
-import { useClerk, UserButton } from "@clerk/nextjs";
+import { UserButton } from "@clerk/nextjs";
 
 import OverviewTab from './OverviewTab';
 import WalletTab from './WalletTab';
@@ -50,7 +49,6 @@ type Tab = 'overview' | 'bookings' | 'wallet' | 'settings' | 'inbox';
 export default function DashboardClient({ session, username: initialUsername, role: initialRole, initialBalance, initialWithdrawable, initialSettings }: UIProps) {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const { signOut } = useClerk();
   const { theme, setTheme } = useTheme();
 
   // Platform Identity State
@@ -391,14 +389,14 @@ export default function DashboardClient({ session, username: initialUsername, ro
 
         <div className={`${isSidebarCollapsed ? 'p-2' : 'p-4'} space-y-2`}>
           <button
-            onClick={() => router.push('/roulette')}
+            onClick={() => router.push('/supertalks')}
             className={`sidebar-nav-item relative w-full flex items-center gap-2 text-sm font-bold bg-amber-500/10 text-amber-500 hover:bg-amber-500 hover:text-black rounded-md transition-all ${
               isSidebarCollapsed ? 'justify-center px-0 py-3' : 'justify-center px-4 py-2.5'
             }`}
           >
             <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse shrink-0" />
-            {!isSidebarCollapsed && <span>Live Roulette</span>}
-            {isSidebarCollapsed && <span className="sidebar-tooltip">Roulette</span>}
+            {!isSidebarCollapsed && <span>Supertalks</span>}
+            {isSidebarCollapsed && <span className="sidebar-tooltip">Supertalks</span>}
           </button>
           <button
             onClick={() => window.location.href = "/pricing"}
@@ -409,15 +407,6 @@ export default function DashboardClient({ session, username: initialUsername, ro
             <Zap className="w-4 h-4 shrink-0" />
             {!isSidebarCollapsed && <span>Upgrade to Pro</span>}
             {isSidebarCollapsed && <span className="sidebar-tooltip">Upgrade</span>}
-          </button>
-          <button
-            onClick={() => signOut(() => { window.location.href = "/"; })}
-            className={`sidebar-nav-item relative w-full flex items-center gap-3 text-sm font-medium text-muted hover:bg-background hover:text-foreground rounded-md transition-all ${isSidebarCollapsed ? 'justify-center px-0 py-3' : 'px-4 py-2.5'
-              }`}
-          >
-            <LogOut className="w-4 h-4 shrink-0" />
-            {!isSidebarCollapsed && <span className="sidebar-label">Logout</span>}
-            {isSidebarCollapsed && <span className="sidebar-tooltip">Logout</span>}
           </button>
         </div>
       </aside>

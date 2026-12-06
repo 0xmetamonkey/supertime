@@ -559,16 +559,52 @@ nextjs-portal {
 .cl-alert,
 .cl-alertText,
 .cl-userButtonPopoverCard,
+.cl-userButtonPopoverMain,
+.cl-userButtonPopoverActions,
+.cl-modalContent,
+.cl-profilePage,
+.cl-scrollBox,
+.cl-pageScrollBox,
+.cl-navbar,
+.cl-menuList {
+  background-color: var(--surface) !important;
+  color: var(--foreground) !important;
+  border-color: var(--border) !important;
+}
+
+.cl-userButtonPopoverCard {
+  border: 1px solid var(--border) !important;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.24) !important;
+  overflow: hidden !important;
+}
+
 .cl-userButtonPopoverActionButton,
 .cl-userButtonPopoverActionButtonText,
 .cl-userButtonPopoverActionButtonIcon,
-.cl-userPreviewMainIdentifier {
+.cl-userPreviewMainIdentifier,
+.cl-navbarButton,
+.cl-navbarButtonIcon,
+.cl-profileSectionTitleText,
+.cl-profileSectionPrimaryButton,
+.cl-menuButton,
+.cl-menuItem {
   color: var(--foreground) !important;
+}
+
+.cl-userButtonPopoverActionButton:hover,
+.cl-navbarButton:hover,
+.cl-menuItem:hover {
+  background-color: var(--background) !important;
+}
+
+.cl-userButtonPopoverFooter {
+  display: none !important;
 }
 
 .cl-formHeaderSubtitle,
 .cl-footerActionText,
 .cl-userPreviewSecondaryIdentifier,
+.cl-profileSectionSubtitle,
 .cl-footerPagesLink {
   color: var(--muted) !important;
 }
