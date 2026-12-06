@@ -76,6 +76,20 @@ export default function RootLayout({
       afterSignOutUrl="/"
       signInFallbackRedirectUrl="/dashboard"
       signUpFallbackRedirectUrl="/dashboard"
+      localization={{
+        signIn: {
+          start: {
+            title: "Sign in to Supertime",
+            subtitle: "Welcome back! Please sign in to continue.",
+          },
+        },
+        signUp: {
+          start: {
+            title: "Create your Supertime account",
+            subtitle: "Welcome! Please fill in the details to get started.",
+          },
+        },
+      }}
       appearance={{
         layout: {
           socialButtonsVariant: "blockButton",
