@@ -148,38 +148,37 @@ self.addEventListener('fetch', (event) => {
 });
 
 /* ------------------------------------------------------------------ */
-/* Firebase Cloud Messaging (unchanged behaviour)                      */
+/* Push notifications (native Push API)                               */
 /* ------------------------------------------------------------------ */
+/*
+ * Handles FCM/data pushes directly via the Push API instead of relying
+ * solely on Firebase's onBackgroundMessage. The previous approach hardcoded
+ * a Firebase config in this worker that could differ from the client's
+ * Firebase project (set via NEXT_PUBLIC_FIREBASE_* env vars). When they
+ * mismatched, onBackgroundMessage never fired and no notification showed.
+ * The native push listener below works regardless of Firebase config alignment.
+ */
 
-importScripts('https://www.gstatic.com/firebasejs/10.0.0/firebase-app-compat.js');
-importScripts('https://www.gstatic.com/firebasejs/10.0.0/firebase-messaging-compat.js');
+self.addEventListener('push', (event) => {
+  let data = {};
+  try {
+    if (event.data) {
+      data = event.data.json() || {};
+    }
+  } catch {}
 
-firebase.initializeApp({
-  apiKey: 'AIzaSyArNzoCmOfKHZIPhy-Jx-CTq5RVm0578QY',
-  authDomain: 'supertime-b9ac2.firebaseapp.com',
-  projectId: 'supertime-b9ac2',
-  storageBucket: 'supertime-b9ac2.firebasestorage.app',
-  messagingSenderId: '502678672221',
-  appId: '1:502678672221:web:1cdf1eff1a351933004eb4',
-});
-
-const messaging = firebase.messaging();
-
-messaging.onBackgroundMessage((payload) => {
-  console.log('[sw.js] Received background message ', payload);
-
-  const data = payload.data || {};
-
+  // Dismiss any active incoming-call notification on cancel-call
   if (data.action === 'cancel-call') {
-    console.log('[sw.js] Dismissing active call notification');
-    return self.registration.getNotifications({ tag: 'incoming-call' }).then((notifications) => {
-      notifications.forEach((notification) => notification.close());
-    });
+    event.waitUntil(
+      self.registration.getNotifications({ tag: 'incoming-call' }).then((notifications) => {
+        notifications.forEach((notification) => notification.close());
+      })
+    );
+    return;
   }
 
-  const type = data.type || data.action || 'incoming-call';
-  const notificationTitle = data.title || payload.notification?.title || 'Supertime';
-  const body = data.body || payload.notification?.body || 'You have a new notification';
+  const title = data.title || 'Supertime';
+  const body = data.body || 'You have a new notification';
 
   const notificationOptions = {
     body,
@@ -190,31 +189,21 @@ messaging.onBackgroundMessage((payload) => {
     requireInteraction: true,
   };
 
-  if (type === 'chat-message') {
-    notificationOptions.tag = 'chat-message';
-    notificationOptions.actions = [
-      {
-        action: 'reply',
-        title: 'Reply',
-      },
-    ];
-  } else {
-    // Incoming Call Default
+  if (data.action === 'incoming-call' || data.type === 'incoming-call' || Boolean(data.channelName)) {
     notificationOptions.tag = 'incoming-call';
     notificationOptions.vibrate = [400, 200, 400, 200, 400, 200, 400];
     notificationOptions.actions = [
-      {
-        action: 'answer',
-        title: 'Answer',
-      },
-      {
-        action: 'reject',
-        title: 'Decline',
-      },
+      { action: 'answer', title: 'Answer' },
+      { action: 'reject', title: 'Decline' },
+    ];
+  } else if (data.type === 'chat-message') {
+    notificationOptions.tag = 'chat-message';
+    notificationOptions.actions = [
+      { action: 'reply', title: 'Reply' },
     ];
   }
 
-  return self.registration.showNotification(notificationTitle, notificationOptions);
+  event.waitUntil(self.registration.showNotification(title, notificationOptions));
 });
 
 self.addEventListener('notificationclick', (event) => {
