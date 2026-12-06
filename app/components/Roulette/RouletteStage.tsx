@@ -1749,7 +1749,7 @@ export default function RouletteStage({
 
         {/* Local Video (Self Preview — Drag/Swipe/Wave to switch camera film looks) */}
         <div
-          className="flex-1 relative flex items-center justify-center bg-black overflow-hidden touch-pan-y select-none cursor-grab active:cursor-grabbing"
+          className="flex-1 relative flex items-center justify-center bg-black overflow-hidden touch-pan-y overscroll-x-none select-none cursor-grab active:cursor-grabbing"
           {...swipeFilmHandlers}
         >
           <video
@@ -1907,6 +1907,7 @@ export default function RouletteStage({
             <AnimatePresence>
               {showActivityMenu && (
                 <motion.div
+                  data-no-swipe="true"
                   initial={{ opacity: 0, y: 8, scale: 0.96 }}
                   animate={{ opacity: 1, y: 0, scale: 1 }}
                   exit={{ opacity: 0, y: 8, scale: 0.96 }}

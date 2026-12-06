@@ -27,6 +27,7 @@ import {
   stepCameraFilter,
 } from '@/app/utils/cameraFilters';
 import { CameraFilterBar } from './CameraFilterStrip';
+import { useSwipeFilmGesture } from '@/app/hooks/useSwipeFilmGesture';
 
 interface IntroVideoRecorderModalProps {
   isOpen: boolean;
@@ -59,7 +60,6 @@ export default function IntroVideoRecorderModal({
   const timerIntervalRef = useRef<NodeJS.Timeout | null>(null);
   const rawStreamRef = useRef<MediaStream | null>(null);
   const filterPipelineRef = useRef<FilteredVideoPipeline | null>(null);
-  const swipeStartRef = useRef<{ x: number; y: number } | null>(null);
   const cameraFilterRef = useRef<CameraFilterId>(cameraFilter);
   cameraFilterRef.current = cameraFilter;
 
@@ -187,6 +187,13 @@ export default function IntroVideoRecorderModal({
       videoRef.current.play().catch(() => {});
     }
   }, [stream, phase]);
+
+  const swipeFilmHandlers = useSwipeFilmGesture({
+    enabled: isOpen && phase === 'preview',
+    onStep: (dir) => {
+      handleFilterChange(stepCameraFilter(cameraFilterRef.current, dir));
+    },
+  });
 
   // Hand-wave swipe support during Intro preview
   useEffect(() => {
@@ -409,21 +416,8 @@ export default function IntroVideoRecorderModal({
             ) : (
               // Live Camera Element (swipe left/right or wave hand to cycle film look)
               <div
-                className="relative w-full h-full cursor-grab active:cursor-grabbing"
-                onPointerDown={(e) => {
-                  if ((e.target as HTMLElement)?.closest('button')) return;
-                  swipeStartRef.current = { x: e.clientX, y: e.clientY };
-                }}
-                onPointerUp={(e) => {
-                  if (!swipeStartRef.current || phase !== 'preview') return;
-                  const dx = e.clientX - swipeStartRef.current.x;
-                  const dy = e.clientY - swipeStartRef.current.y;
-                  swipeStartRef.current = null;
-                  if (Math.abs(dx) > 40 && Math.abs(dx) > Math.abs(dy) * 1.2) {
-                    const dir: 1 | -1 = dx < 0 ? 1 : -1;
-                    handleFilterChange(stepCameraFilter(cameraFilterRef.current, dir));
-                  }
-                }}
+                className="relative w-full h-full touch-pan-y overscroll-x-none select-none cursor-grab active:cursor-grabbing"
+                {...swipeFilmHandlers}
               >
                 <video
                   ref={videoRef}

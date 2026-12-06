@@ -281,7 +281,7 @@ export default function LandingPageClient({
   if (isLoggedIn) {
     return (
       <div
-        className="h-[100dvh] bg-neutral-950 text-white font-sans select-none antialiased flex flex-col relative overflow-hidden cursor-grab active:cursor-grabbing"
+        className="h-[100dvh] bg-neutral-950 text-white font-sans select-none touch-pan-y overscroll-x-none antialiased flex flex-col relative overflow-hidden cursor-grab active:cursor-grabbing"
         {...swipeGestureHandlers}
       >
         {/* Always-Visible Top Navigation Bar */}

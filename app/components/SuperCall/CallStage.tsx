@@ -14,7 +14,8 @@ import { useAlertDialog } from '../AlertDialog';
 import AcousticPresenceFace from './AcousticPresenceFace';
 import { SupertimeMark } from '../SupertimeLogo';
 import { useAgoraCameraFilter } from '@/app/hooks/useAgoraCameraFilter';
-import { getCameraFilterPreset } from '@/app/utils/cameraFilters';
+import { useSwipeFilmGesture } from '@/app/hooks/useSwipeFilmGesture';
+import { getCameraFilterPreset, stepCameraFilter } from '@/app/utils/cameraFilters';
 import { CameraFilterPopover } from '../CameraFilterStrip';
 
 interface CallStageProps {
@@ -545,6 +546,20 @@ export default function CallStage({
     isBlocked: isScreenSharing,
   });
 
+  const cameraFilterRef = useRef(cameraFilter);
+  useEffect(() => {
+    cameraFilterRef.current = cameraFilter;
+  }, [cameraFilter]);
+
+  const swipeFilmHandlers = useSwipeFilmGesture({
+    enabled: isVideo && !isScreenSharing,
+    onStep: (dir) => {
+      const nextId = stepCameraFilter(cameraFilterRef.current, dir);
+      cameraFilterRef.current = nextId;
+      selectCameraFilter(nextId);
+    },
+  });
+
   const toggleScreenShare = async () => {
     if (!client) return;
     
@@ -746,7 +761,10 @@ export default function CallStage({
       )}
 
       {/* IMMERSIVE FULL-SCREEN STAGE (REMOTE PEER) */}
-      <div className="absolute inset-0 z-0 bg-[#060606] flex items-center justify-center">
+      <div
+        className="absolute inset-0 z-0 bg-[#060606] flex items-center justify-center touch-pan-y overscroll-x-none select-none"
+        {...swipeFilmHandlers}
+      >
         {remotePeer ? (
           remotePeer.videoTrack ? (
             <div className="relative w-full h-full">

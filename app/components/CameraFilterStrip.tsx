@@ -24,7 +24,10 @@ export function CameraFilterPopover({
   onToggleHandWave,
 }: CameraFilterMenuProps) {
   return (
-    <div className="w-64 max-h-[380px] overflow-y-auto rounded-2xl bg-neutral-950/95 backdrop-blur-2xl border border-white/15 shadow-2xl p-2 z-50">
+    <div
+      data-no-swipe="true"
+      className="w-64 max-h-[380px] overflow-y-auto rounded-2xl bg-neutral-950/95 backdrop-blur-2xl border border-white/15 shadow-2xl p-2 z-50"
+    >
       <div className="px-2.5 py-1.5 flex items-center justify-between border-b border-white/10 mb-1">
         <span className="text-[10px] font-mono uppercase tracking-[0.14em] text-neutral-400">
           Film &amp; Cinema
@@ -97,7 +100,10 @@ export function CameraFilterBar({
   disabled?: boolean;
 }) {
   return (
-    <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar px-3 py-2">
+    <div
+      data-no-swipe="true"
+      className="flex items-center gap-1.5 overflow-x-auto no-scrollbar px-3 py-2"
+    >
       {CAMERA_FILTERS.map((f) => {
         const isSelected = value === f.id;
         return (

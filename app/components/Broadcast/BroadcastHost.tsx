@@ -6,7 +6,8 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { Mic, MicOff, Video, VideoOff, Phone, MessageCircle, DollarSign, Users, X, Send, Volume2, VolumeX, SlidersHorizontal } from 'lucide-react';
 import { useBroadcastChat } from '@/app/lib/ably';
 import { useAgoraCameraFilter } from '@/app/hooks/useAgoraCameraFilter';
-import { getCameraFilterPreset } from '@/app/utils/cameraFilters';
+import { useSwipeFilmGesture } from '@/app/hooks/useSwipeFilmGesture';
+import { getCameraFilterPreset, stepCameraFilter } from '@/app/utils/cameraFilters';
 import { CameraFilterPopover } from '../CameraFilterStrip';
 
 interface BroadcastHostProps {
@@ -86,6 +87,20 @@ export default function BroadcastHost({ channelName, uid, username, onEnd, onCal
     localTracks: localTracks as any,
     setLocalTracks: setLocalTracks as any,
     isConnected,
+  });
+
+  const cameraFilterRef = useRef(cameraFilter);
+  useEffect(() => {
+    cameraFilterRef.current = cameraFilter;
+  }, [cameraFilter]);
+
+  const swipeFilmHandlers = useSwipeFilmGesture({
+    enabled: !isVideoOff,
+    onStep: (dir) => {
+      const nextId = stepCameraFilter(cameraFilterRef.current, dir);
+      cameraFilterRef.current = nextId;
+      selectCameraFilter(nextId);
+    },
   });
 
   useEffect(() => {
@@ -392,7 +407,10 @@ export default function BroadcastHost({ channelName, uid, username, onEnd, onCal
   return (
     <div className="fixed inset-0 z-[500] bg-black flex flex-col md:flex-row overflow-hidden h-[100dvh]">
       {/* Video Area */}
-      <div className="h-[40%] md:h-full md:flex-1 relative border-b-4 md:border-b-0 md:border-r-4 border-black overflow-hidden bg-zinc-950 shrink-0">
+      <div
+        className="h-[40%] md:h-full md:flex-1 relative border-b-4 md:border-b-0 md:border-r-4 border-black overflow-hidden bg-zinc-950 shrink-0 touch-pan-y overscroll-x-none select-none cursor-grab active:cursor-grabbing"
+        {...swipeFilmHandlers}
+      >
         <div ref={videoRef} className="w-full h-full" style={{ transform: 'scaleX(-1)' }} />
 
         {/* TOP HUD: STATUS & STATS */}
