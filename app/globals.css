@@ -557,25 +557,36 @@ nextjs-portal {
 .cl-alternativeMethodsBlockButtonText,
 .cl-otpCodeFieldInput,
 .cl-alert,
-.cl-alertText,
+.cl-alertText {
+  color: var(--foreground) !important;
+}
+
 .cl-userButtonPopoverCard,
 .cl-userButtonPopoverMain,
 .cl-userButtonPopoverActions,
 .cl-modalContent,
+.cl-modalContent .cl-cardBox,
+.cl-modalContent .cl-navbar,
+.cl-modalContent .cl-navbarMobileMenuRow,
 .cl-profilePage,
 .cl-scrollBox,
 .cl-pageScrollBox,
-.cl-navbar,
 .cl-menuList {
   background-color: var(--surface) !important;
+  background-image: none !important;
   color: var(--foreground) !important;
   border-color: var(--border) !important;
 }
 
-.cl-userButtonPopoverCard {
+.cl-userButtonPopoverCard,
+.cl-modalContent {
   border: 1px solid var(--border) !important;
   box-shadow: 0 12px 32px rgba(0, 0, 0, 0.24) !important;
   overflow: hidden !important;
+}
+
+.cl-modalContent .cl-navbar > div:first-child:not(:has(h1)) {
+  display: none !important;
 }
 
 .cl-userButtonPopoverActionButton,
@@ -583,21 +594,52 @@ nextjs-portal {
 .cl-userButtonPopoverActionButtonIcon,
 .cl-userPreviewMainIdentifier,
 .cl-navbarButton,
+.cl-navbarButtonText,
 .cl-navbarButtonIcon,
+.cl-navbarMobileMenuButton,
+.cl-modalCloseButton,
 .cl-profileSectionTitleText,
 .cl-profileSectionPrimaryButton,
+.cl-accordionTriggerButton,
+.cl-modalContent .cl-navbar h1,
+.cl-modalContent .cl-profileSectionItem,
+.cl-modalContent .cl-profileSectionItem p,
+.cl-modalContent .cl-profileSectionItem span:not(.cl-badge):not([class*="cl-internal-"]),
+.cl-modalContent .cl-profileSectionItem a,
 .cl-menuButton,
 .cl-menuItem {
   color: var(--foreground) !important;
 }
 
+.cl-modalContent .cl-navbar p,
+.cl-modalContent .cl-profileSectionItem span[class*="cl-internal-"]:not(.cl-badge) {
+  color: var(--muted) !important;
+}
+
+.cl-modalContent button,
+.cl-modalContent button span,
+.cl-modalContent .cl-profileSectionPrimaryButton span {
+  color: var(--foreground) !important;
+}
+
+.cl-modalContent .cl-badge {
+  position: static !important;
+  background-color: var(--background) !important;
+  color: var(--foreground) !important;
+  border: 1px solid var(--border) !important;
+}
+
 .cl-userButtonPopoverActionButton:hover,
 .cl-navbarButton:hover,
+.cl-navbarButton.cl-active,
+.cl-accordionTriggerButton:hover,
 .cl-menuItem:hover {
   background-color: var(--background) !important;
 }
 
-.cl-userButtonPopoverFooter {
+.cl-userButtonPopoverFooter,
+.cl-userProfile-root .cl-footer,
+.cl-modalContent .cl-navbar > div:not(:has(.cl-navbarButtons)):last-child {
   display: none !important;
 }
 
