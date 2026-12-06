@@ -1,25 +1,77 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
+import { usePathname } from 'next/navigation';
+import { AnimatePresence, motion } from 'framer-motion';
+import { Bell, BellOff, CheckCircle2, Loader2, Share, X } from 'lucide-react';
 import { requestForToken, onMessageListener } from '@/app/lib/firebase';
 
 interface PushNotificationManagerProps {
   userId?: string | null;
 }
 
-const DISMISS_STORAGE_KEY = 'supertime_push_banner_dismissed';
+const DISMISS_STORAGE_KEY = 'supertime_push_prompt_dismissed_v1';
+const SNOOZE_DURATION_MS = 7 * 24 * 60 * 60 * 1000; // 7 days
+const ENTRANCE_DELAY_MS = 1400;
+
+const IMMERSIVE_ROUTE_PREFIXES = [
+  '/setup',
+  '/admin',
+  '/roulette',
+  '/hourglass',
+  '/supertalks',
+  '/talktime',
+  '/studio/room',
+  '/local-rtc',
+];
+
+type DismissRecord =
+  | { state: 'snoozed'; until: number }
+  | { state: 'denied_dismissed' };
+
+function readDismissState(currentPermission: string): boolean {
+  try {
+    const raw = localStorage.getItem(DISMISS_STORAGE_KEY);
+    if (!raw) return false;
+    const parsed = JSON.parse(raw) as DismissRecord;
+    if (parsed.state === 'denied_dismissed') {
+      return currentPermission === 'denied';
+    }
+    if (parsed.state === 'snoozed') {
+      return Date.now() < parsed.until;
+    }
+  } catch {
+    // Ignore malformed storage or restricted storage environments
+  }
+  return false;
+}
+
+function writeDismissState(currentPermission: string) {
+  try {
+    const record: DismissRecord =
+      currentPermission === 'denied'
+        ? { state: 'denied_dismissed' }
+        : { state: 'snoozed', until: Date.now() + SNOOZE_DURATION_MS };
+    localStorage.setItem(DISMISS_STORAGE_KEY, JSON.stringify(record));
+  } catch {}
+}
 
 export function PushNotificationManager({ userId }: PushNotificationManagerProps) {
+  const pathname = usePathname();
   const [permission, setPermission] = useState<string>('default');
   const [supportsNotifications, setSupportsNotifications] = useState<boolean>(true);
   const [needsIOSInstall, setNeedsIOSInstall] = useState<boolean>(false);
   const [mounted, setMounted] = useState(false);
+  const [readyToShow, setReadyToShow] = useState(false);
   const [isDismissed, setIsDismissed] = useState(false);
+  const [isRequesting, setIsRequesting] = useState(false);
+  const [justEnabled, setJustEnabled] = useState(false);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [isTesting, setIsTesting] = useState(false);
   const [testResult, setTestResult] = useState<string | null>(null);
   const [isDebugMode, setIsDebugMode] = useState(false);
 
-  const saveTokenToServer = async (token: string) => {
+  const saveTokenToServer = useCallback(async (token: string) => {
     try {
       const response = await fetch('/api/user/push-token', {
         method: 'POST',
@@ -32,7 +84,25 @@ export function PushNotificationManager({ userId }: PushNotificationManagerProps
     } catch (err) {
       console.error('[Push] Error saving token:', err);
     }
-  };
+  }, []);
+
+  const syncTokenOncePerSession = useCallback(async () => {
+    const syncKey = `supertime_fcm_synced:${userId || 'anon'}`;
+    let alreadySynced = false;
+    try {
+      alreadySynced = sessionStorage.getItem(syncKey) === '1';
+    } catch {}
+
+    if (alreadySynced) return;
+
+    const token = await requestForToken();
+    if (token) {
+      await saveTokenToServer(token);
+      try {
+        sessionStorage.setItem(syncKey, '1');
+      } catch {}
+    }
+  }, [saveTokenToServer, userId]);
 
   useEffect(() => {
     setMounted(true);
@@ -40,39 +110,20 @@ export function PushNotificationManager({ userId }: PushNotificationManagerProps
 
     setIsDebugMode(window.location.search.includes('debug_push=true'));
 
-    try {
-      if (sessionStorage.getItem(DISMISS_STORAGE_KEY) === '1') {
-        setIsDismissed(true);
-      }
-    } catch {}
-
     const ua = window.navigator.userAgent || '';
     const isIOS = /iPhone|iPad|iPod/i.test(ua);
     const isStandalone =
       window.matchMedia('(display-mode: standalone)').matches ||
       (window.navigator as Navigator & { standalone?: boolean }).standalone === true;
 
+    let initialPerm = 'default';
     if ('Notification' in window) {
       setSupportsNotifications(true);
-      const currentPerm = Notification.permission;
-      setPermission(currentPerm);
+      initialPerm = Notification.permission;
+      setPermission(initialPerm);
 
-      // Proactive refresh: sync this device's FCM token once per browser session
-      const syncKey = `supertime_fcm_synced:${userId || 'anon'}`;
-      let alreadySynced = false;
-      try {
-        alreadySynced = sessionStorage.getItem(syncKey) === '1';
-      } catch {}
-
-      if (currentPerm === 'granted' && !alreadySynced) {
-        requestForToken().then((token) => {
-          if (token) {
-            saveTokenToServer(token);
-            try {
-              sessionStorage.setItem(syncKey, '1');
-            } catch {}
-          }
-        });
+      if (initialPerm === 'granted') {
+        syncTokenOncePerSession();
       }
     } else {
       setSupportsNotifications(false);
@@ -80,23 +131,72 @@ export function PushNotificationManager({ userId }: PushNotificationManagerProps
         setNeedsIOSInstall(true);
       }
     }
-  }, [userId]);
+
+    setIsDismissed(readDismissState(initialPerm));
+
+    const delayTimer = window.setTimeout(() => {
+      setReadyToShow(true);
+    }, ENTRANCE_DELAY_MS);
+
+    let permissionStatus: PermissionStatus | null = null;
+    const handlePermissionChange = () => {
+      if (!('Notification' in window)) return;
+      const nextPerm = Notification.permission;
+      setPermission(nextPerm);
+      setIsDismissed(readDismissState(nextPerm));
+      if (nextPerm === 'granted') {
+        syncTokenOncePerSession();
+      }
+    };
+
+    if ('permissions' in navigator && typeof navigator.permissions.query === 'function') {
+      navigator.permissions
+        .query({ name: 'notifications' as PermissionName })
+        .then((status) => {
+          permissionStatus = status;
+          status.addEventListener('change', handlePermissionChange);
+        })
+        .catch(() => {});
+    }
+
+    return () => {
+      window.clearTimeout(delayTimer);
+      if (permissionStatus) {
+        permissionStatus.removeEventListener('change', handlePermissionChange);
+      }
+    };
+  }, [syncTokenOncePerSession]);
 
   const requestPermission = async () => {
-    if (!('Notification' in window)) return;
+    if (!('Notification' in window) || isRequesting) return;
+
+    setIsRequesting(true);
+    setErrorMessage(null);
 
     try {
       const result = await Notification.requestPermission();
       setPermission(result);
 
-      if (result === 'granted' && userId) {
-        const token = await requestForToken();
-        if (token) {
-          await saveTokenToServer(token);
+      if (result === 'granted') {
+        setJustEnabled(true);
+        if (userId) {
+          const token = await requestForToken();
+          if (token) {
+            await saveTokenToServer(token);
+            try {
+              sessionStorage.setItem(`supertime_fcm_synced:${userId}`, '1');
+            } catch {}
+          }
         }
+        window.setTimeout(() => {
+          setJustEnabled(false);
+        }, 2200);
       }
     } catch (err) {
       console.error('[Push] Exception in requestPermission flow:', err);
+      setErrorMessage('Could not enable alerts. Please check browser settings.');
+    } finally {
+      setIsRequesting(false);
     }
   };
 
@@ -108,9 +208,8 @@ export function PushNotificationManager({ userId }: PushNotificationManagerProps
 
   const dismissBanner = () => {
     setIsDismissed(true);
-    try {
-      sessionStorage.setItem(DISMISS_STORAGE_KEY, '1');
-    } catch {}
+    setJustEnabled(false);
+    writeDismissState(permission);
   };
 
   const sendTestPush = async () => {
@@ -138,76 +237,117 @@ export function PushNotificationManager({ userId }: PushNotificationManagerProps
 
   if (!mounted) return null;
 
-  const showDebugPill = isDebugMode && permission === 'granted';
-  const showBanner =
-    !isDismissed &&
-    ((supportsNotifications && permission !== 'granted') || needsIOSInstall);
+  const isImmersiveRoute = IMMERSIVE_ROUTE_PREFIXES.some((prefix) =>
+    pathname?.startsWith(prefix)
+  );
 
-  if (!showBanner && !showDebugPill) return null;
+  const showDebugPill = isDebugMode && permission === 'granted';
+  const needsActionBanner =
+    (supportsNotifications && permission !== 'granted') || needsIOSInstall;
+  const showBanner =
+    readyToShow &&
+    !isImmersiveRoute &&
+    !isDismissed &&
+    (needsActionBanner || justEnabled);
 
   return (
     <>
-      {showBanner && (
-        <div className="fixed top-0 left-0 right-0 z-[9999] animate-in slide-in-from-top duration-500 pointer-events-auto">
-          <div className="bg-neo-yellow border-b-4 border-black px-4 py-3 md:py-4 shadow-[0_4px_0_0_rgba(0,0,0,1)]">
-            <div className="max-w-7xl mx-auto flex flex-row items-center justify-between gap-4">
-              <div className="flex items-center gap-3 min-w-0 flex-1">
-                <div className="w-8 h-8 md:w-10 md:h-10 bg-white border-2 border-black flex items-center justify-center shadow-[2px_2px_0px_0px_rgba(0,0,0,1)] flex-shrink-0">
-                  <svg
-                    className="w-5 h-5 md:w-6 md:h-6 text-black"
-                    fill="none"
-                    viewBox="0 0 24 24"
-                    stroke="currentColor"
-                  >
-                    <path
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                      strokeWidth={2}
-                      d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9"
-                    />
-                  </svg>
-                </div>
-                <div className="min-w-0 pr-2">
-                  <h3 className="text-[10px] md:text-sm font-black uppercase italic tracking-tighter leading-none mb-1 text-black">
-                    {needsIOSInstall
-                      ? 'Install App for Call Alerts'
+      <AnimatePresence>
+        {showBanner && (
+          <motion.aside
+            key="push-permission-prompt"
+            role="region"
+            aria-label="Notification alerts"
+            initial={{ opacity: 0, y: 16, scale: 0.97 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={{ opacity: 0, y: 12, scale: 0.97 }}
+            transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
+            className="fixed bottom-[calc(4.75rem+env(safe-area-inset-bottom,0px))] left-3 right-3 mx-auto max-w-md md:bottom-6 md:right-6 md:left-auto md:mx-0 md:w-[360px] z-50 pointer-events-auto"
+          >
+            <div className="bg-surface/95 backdrop-blur-xl text-foreground border border-border rounded-2xl shadow-2xl p-4">
+              <div className="flex items-start gap-3">
+                <div
+                  className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 border ${
+                    justEnabled
+                      ? 'bg-emerald-500/10 border-emerald-500/25 text-emerald-500'
                       : permission === 'denied'
-                        ? 'Notifications Blocked'
-                        : 'Enable Call Ringer'}
-                  </h3>
-                  <p className="text-[8px] md:text-[10px] font-bold text-black/70 uppercase tracking-wide leading-tight">
-                    {needsIOSInstall
-                      ? 'On iPhone, tap Share → Add to Home Screen, then open Supertime from your Home Screen.'
-                      : permission === 'denied'
-                        ? 'Reset site notification permissions in browser settings to receive calls.'
-                        : 'Allow notifications on this phone so incoming calls ring even when minimized.'}
-                  </p>
+                        ? 'bg-amber-500/10 border-amber-500/25 text-amber-500'
+                        : 'bg-foreground/5 border-border text-foreground'
+                  }`}
+                >
+                  {justEnabled ? (
+                    <CheckCircle2 className="w-4 h-4" />
+                  ) : needsIOSInstall ? (
+                    <Share className="w-4 h-4" />
+                  ) : permission === 'denied' ? (
+                    <BellOff className="w-4 h-4" />
+                  ) : (
+                    <Bell className="w-4 h-4" />
+                  )}
                 </div>
-              </div>
 
-              <div className="flex items-center gap-2 flex-shrink-0">
-                {!needsIOSInstall && permission !== 'denied' && (
+                <div className="min-w-0 flex-1 pr-6">
+                  <h3 className="text-[13px] font-semibold text-foreground leading-snug">
+                    {justEnabled
+                      ? 'Call alerts enabled'
+                      : needsIOSInstall
+                        ? 'Install Supertime for call alerts'
+                        : permission === 'denied'
+                          ? 'Notifications are blocked'
+                          : 'Turn on call alerts'}
+                  </h3>
+                  <p className="text-xs text-muted leading-relaxed mt-0.5">
+                    {justEnabled
+                      ? "You're all set — incoming calls will ring on this device."
+                      : needsIOSInstall
+                        ? 'Tap Share, then "Add to Home Screen", and open Supertime from your Home Screen.'
+                        : permission === 'denied'
+                          ? 'Allow notifications from your browser’s site settings icon in the address bar so calls can ring.'
+                          : 'Get notified right away when someone calls or messages you, even in the background.'}
+                  </p>
+                  {errorMessage && (
+                    <p className="text-xs text-red-500 mt-1.5">{errorMessage}</p>
+                  )}
+                </div>
+
+                {!justEnabled && (
                   <button
-                    onClick={requestPermission}
-                    className="px-3 py-1.5 md:px-4 md:py-2 bg-black text-white text-[9px] md:text-[10px] font-black uppercase tracking-widest border-2 border-black shadow-[2px_2px_0px_0px_rgba(255,255,255,0.3)] hover:translate-x-[1px] hover:translate-y-[1px] hover:shadow-none transition-all active:scale-95 cursor-pointer"
+                    type="button"
+                    onClick={dismissBanner}
+                    className="absolute top-3 right-3 p-1.5 rounded-lg text-muted hover:text-foreground hover:bg-background/70 transition-colors cursor-pointer"
+                    aria-label="Dismiss notification prompt"
                   >
-                    Enable
+                    <X className="w-4 h-4" />
                   </button>
                 )}
-                <button
-                  onClick={dismissBanner}
-                  className="p-1 md:p-2 text-black hover:bg-black/5 rounded-full transition-colors cursor-pointer"
-                  aria-label="Dismiss"
-                >
-                  <svg className="w-4 h-4 md:w-5 md:h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
-                  </svg>
-                </button>
               </div>
+
+              {!justEnabled && (
+                <div className="mt-3 pl-12 flex items-center gap-2">
+                  {!needsIOSInstall && permission !== 'denied' && (
+                    <button
+                      type="button"
+                      onClick={requestPermission}
+                      disabled={isRequesting}
+                      className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl bg-foreground text-background text-xs font-semibold hover:opacity-90 active:scale-[0.98] transition-all disabled:opacity-60 cursor-pointer"
+                    >
+                      {isRequesting && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                      {isRequesting ? 'Enabling...' : 'Enable alerts'}
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={dismissBanner}
+                    className="px-3 py-2 rounded-xl text-xs font-medium text-muted hover:text-foreground hover:bg-background/70 transition-colors cursor-pointer"
+                  >
+                    {needsIOSInstall || permission === 'denied' ? 'Got it' : 'Not now'}
+                  </button>
+                </div>
+              )}
             </div>
-          </div>
-        </div>
-      )}
+          </motion.aside>
+        )}
+      </AnimatePresence>
 
       {showDebugPill && (
         <div className="fixed bottom-24 right-4 z-[9999] flex flex-col items-end gap-1.5">
@@ -217,6 +357,7 @@ export function PushNotificationManager({ userId }: PushNotificationManagerProps
             </div>
           )}
           <button
+            type="button"
             onClick={sendTestPush}
             disabled={isTesting}
             className="px-3.5 py-2 rounded-full bg-black text-white text-xs font-bold border border-white/20 shadow-xl hover:opacity-90 disabled:opacity-50 cursor-pointer"
