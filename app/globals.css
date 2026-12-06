@@ -430,3 +430,189 @@ nextjs-portal {
     display: none;
   }
 }
+
+/* ── Clerk Auth Theme-Aware & Full-Screen Overrides ── */
+.cl-cardBox,
+.cl-card,
+.cl-main,
+.cl-socialButtons,
+.cl-socialButtonsBlockButton,
+.cl-form,
+.cl-formFieldRow {
+  overflow: visible !important;
+}
+
+.cl-socialButtons {
+  display: flex !important;
+  flex-direction: column !important;
+  gap: 12px !important;
+  padding-top: 10px !important;
+}
+
+.cl-socialButtonsBlockButton {
+  position: relative !important;
+  min-height: 48px !important;
+  height: auto !important;
+  padding: 11px 16px !important;
+  background-color: var(--surface) !important;
+  color: var(--foreground) !important;
+  border: 1px solid var(--border) !important;
+  border-radius: 12px !important;
+  box-shadow: none !important;
+}
+
+.cl-socialButtonsBlockButton:hover {
+  opacity: 0.9;
+}
+
+.cl-socialButtonsBlockButtonText {
+  color: var(--foreground) !important;
+  font-weight: 500 !important;
+}
+
+.cl-badge,
+.cl-lastAuthenticationStrategyBadge {
+  overflow: visible !important;
+  top: -10px !important;
+  right: 12px !important;
+  z-index: 20 !important;
+  background-color: var(--foreground) !important;
+  color: var(--background) !important;
+  border: 1px solid var(--border) !important;
+  border-radius: 9999px !important;
+  padding: 2px 9px !important;
+  font-size: 11px !important;
+  font-weight: 600 !important;
+  line-height: 1.35 !important;
+  box-shadow: none !important;
+}
+
+.cl-buttonArrowIcon {
+  display: none !important;
+}
+
+.cl-formButtonPrimary {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  text-align: center !important;
+  min-height: 46px !important;
+  background-color: var(--foreground) !important;
+  color: var(--background) !important;
+  border: none !important;
+  border-radius: 12px !important;
+  box-shadow: none !important;
+}
+
+.cl-formButtonPrimary > span {
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  gap: 0 !important;
+}
+
+.cl-headerTitle {
+  color: var(--foreground) !important;
+}
+
+.cl-headerSubtitle,
+.cl-dividerText {
+  color: var(--muted) !important;
+}
+
+.cl-dividerLine {
+  background-color: var(--border) !important;
+}
+
+.cl-formFieldLabel {
+  color: var(--foreground) !important;
+  font-weight: 500 !important;
+}
+
+.cl-formFieldInput {
+  background-color: var(--surface) !important;
+  color: var(--foreground) !important;
+  border: 1px solid var(--border) !important;
+  border-radius: 12px !important;
+  box-shadow: none !important;
+}
+
+.cl-formFieldInput::placeholder {
+  color: var(--muted) !important;
+  opacity: 0.85 !important;
+}
+
+.cl-cardBox,
+.cl-card,
+.cl-main,
+.cl-formHeaderTitle,
+.cl-identityPreview,
+.cl-identityPreviewText,
+.cl-identityPreviewEditButton,
+.cl-identityPreviewEditButtonIcon,
+.cl-formFieldAction,
+.cl-formResendCodeLink,
+.cl-backLink,
+.cl-alternativeMethodsBlockButton,
+.cl-alternativeMethodsBlockButtonText,
+.cl-otpCodeFieldInput,
+.cl-alert,
+.cl-alertText,
+.cl-userButtonPopoverCard,
+.cl-userButtonPopoverActionButton,
+.cl-userButtonPopoverActionButtonText,
+.cl-userButtonPopoverActionButtonIcon,
+.cl-userPreviewMainIdentifier {
+  color: var(--foreground) !important;
+}
+
+.cl-formHeaderSubtitle,
+.cl-footerActionText,
+.cl-userPreviewSecondaryIdentifier,
+.cl-footerPagesLink {
+  color: var(--muted) !important;
+}
+
+.cl-footer,
+.cl-footer * {
+  color: var(--muted) !important;
+}
+
+.cl-footerActionLink,
+.cl-footer .cl-footerActionLink {
+  color: var(--foreground) !important;
+  font-weight: 600 !important;
+}
+
+.cl-identityPreview,
+.cl-alternativeMethodsBlockButton,
+.cl-otpCodeFieldInput {
+  background-color: var(--surface) !important;
+  border-color: var(--border) !important;
+}
+
+.cl-formResendCodeLink,
+.cl-formFieldAction,
+.cl-backLink {
+  color: var(--foreground) !important;
+  opacity: 0.9 !important;
+}
+
+.cl-formResendCodeLink:hover,
+.cl-formFieldAction:hover,
+.cl-backLink:hover {
+  opacity: 1 !important;
+}
+
+.supertime-fullscreen-auth .cl-cardBox,
+.supertime-fullscreen-auth .cl-card,
+.supertime-fullscreen-auth .cl-footer {
+  width: 100% !important;
+  max-width: none !important;
+  background: transparent !important;
+  border: none !important;
+  border-radius: 0 !important;
+  box-shadow: none !important;
+  padding-left: 0 !important;
+  padding-right: 0 !important;
+}

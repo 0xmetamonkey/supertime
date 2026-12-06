@@ -3,7 +3,7 @@ import SupertimeLogo from "@/app/components/SupertimeLogo";
 
 export default function Page() {
   return (
-    <div className="fixed inset-0 z-50 min-h-[100dvh] w-full overflow-y-auto bg-background text-foreground flex flex-col items-center justify-center px-5 py-10 transition-colors">
+    <div className="supertime-fullscreen-auth fixed inset-0 z-50 min-h-[100dvh] w-full overflow-y-auto bg-background text-foreground flex flex-col items-center justify-center px-5 py-10 transition-colors">
       <div className="w-full max-w-md flex flex-col items-center">
         <div className="mb-4 flex flex-col items-center gap-2.5">
           <SupertimeLogo size={54} variant="mark" href="/" />
