@@ -62,19 +62,24 @@ function StudioWithSignaling({ username, session, initialSettings }: StudioWrapp
 
   const { incomingCall, activeCall, setIncomingCall } = signaling;
 
-  // Sync any pending call from KV when opening or returning to Studio (covers missed Ably messages while sleeping)
+  // Sync pending call state from KV (both when returning to Studio and while ringing, to catch missed cancel signals)
   useEffect(() => {
     if (!username) return;
     let cancelled = false;
 
     const checkPendingSignal = async () => {
-      if (incomingCall || activeCall) return;
+      if (activeCall) return;
       try {
         const res = await fetch(`/api/call/signal?username=${encodeURIComponent(username)}`);
-        if (!res.ok) return;
+        if (!res.ok || cancelled) return;
         const data = await res.json();
-        if (!cancelled && data?.incoming?.channelName) {
-          setIncomingCall?.(data.incoming);
+        if (cancelled) return;
+        if (data?.incoming?.channelName) {
+          if (incomingCall?.channelName !== data.incoming.channelName) {
+            setIncomingCall?.(data.incoming);
+          }
+        } else if (incomingCall && data?.active === false) {
+          setIncomingCall?.(null);
         }
       } catch {
         // Ignore transient network errors
@@ -82,15 +87,49 @@ function StudioWithSignaling({ username, session, initialSettings }: StudioWrapp
     };
 
     checkPendingSignal();
+    const pollInterval = incomingCall ? setInterval(checkPendingSignal, 2000) : null;
+
     const onVisibility = () => {
       if (document.visibilityState === 'visible') {
         checkPendingSignal();
       }
     };
+    const onCancelEvent = (event: Event) => {
+      const cancelChannel = (event as CustomEvent<{ channelName?: string }>).detail?.channelName;
+      if (!incomingCall) return;
+      if (cancelChannel && incomingCall.channelName && incomingCall.channelName !== cancelChannel) {
+        return;
+      }
+      setIncomingCall?.(null);
+    };
+    const onIncomingEvent = (event: Event) => {
+      const detail = (event as CustomEvent).detail;
+      if (!detail?.channelName || activeCall) return;
+      if (incomingCall?.channelName !== detail.channelName) {
+        setIncomingCall?.(detail);
+      }
+    };
+    const onSwMessage = (event: MessageEvent) => {
+      if (event.data?.type !== 'SUPERTIME_CANCEL_CALL' || !incomingCall) return;
+      const cancelChannel = event.data?.channelName;
+      if (cancelChannel && incomingCall.channelName && incomingCall.channelName !== cancelChannel) {
+        return;
+      }
+      setIncomingCall?.(null);
+    };
+
     document.addEventListener('visibilitychange', onVisibility);
+    window.addEventListener('supertime:cancel-call', onCancelEvent);
+    window.addEventListener('supertime:incoming-call', onIncomingEvent);
+    navigator.serviceWorker?.addEventListener('message', onSwMessage);
+
     return () => {
       cancelled = true;
+      if (pollInterval) clearInterval(pollInterval);
       document.removeEventListener('visibilitychange', onVisibility);
+      window.removeEventListener('supertime:cancel-call', onCancelEvent);
+      window.removeEventListener('supertime:incoming-call', onIncomingEvent);
+      navigator.serviceWorker?.removeEventListener('message', onSwMessage);
     };
   }, [username, incomingCall, activeCall, setIncomingCall]);
 

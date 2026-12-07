@@ -71,17 +71,27 @@ export default function GlobalChatListener({ username }: { username: string }) {
       if (hasLocalCallUIRef.current) return;
       const data = message.data || {};
       if (!data.channelName) return;
-      setIncomingCall({
-        from: data.from || 'Caller',
-        fromName: data.fromName,
-        fromAvatar: data.fromAvatar,
-        type: data.type === 'audio' ? 'audio' : 'video',
-        channelName: data.channelName,
+      setIncomingCall((prev) => {
+        if (prev?.channelName === data.channelName) return prev;
+        return {
+          from: data.from || 'Caller',
+          fromName: data.fromName,
+          fromAvatar: data.fromAvatar,
+          type: data.type === 'audio' ? 'audio' : 'video',
+          channelName: data.channelName,
+        };
       });
     });
 
-    channel.subscribe('call:cancelled', () => {
-      setIncomingCall(null);
+    channel.subscribe('call:cancelled', (message) => {
+      const cancelChannel = message?.data?.channelName;
+      setIncomingCall((prev) => {
+        if (!prev) return null;
+        if (cancelChannel && prev.channelName && prev.channelName !== cancelChannel) {
+          return prev;
+        }
+        return null;
+      });
     });
 
     channel.subscribe('call:rejected', () => {
@@ -218,30 +228,81 @@ export default function GlobalChatListener({ username }: { username: string }) {
     const checkPending = async () => {
       try {
         const res = await fetch(`/api/call/signal?username=${encodeURIComponent(username)}`);
-        if (!res.ok) return;
+        if (!res.ok || cancelled) return;
         const data = await res.json();
-        if (!cancelled && data?.incoming?.channelName) {
-          setIncomingCall({
-            from: data.incoming.from || 'Caller',
-            fromName: data.incoming.fromName,
-            fromAvatar: data.incoming.fromAvatar,
-            type: data.incoming.type === 'audio' ? 'audio' : 'video',
-            channelName: data.incoming.channelName,
+        if (cancelled) return;
+
+        if (data?.incoming?.channelName) {
+          setIncomingCall((prev) => {
+            if (prev?.channelName === data.incoming.channelName) return prev;
+            return {
+              from: data.incoming.from || 'Caller',
+              fromName: data.incoming.fromName,
+              fromAvatar: data.incoming.fromAvatar,
+              type: data.incoming.type === 'audio' ? 'audio' : 'video',
+              channelName: data.incoming.channelName,
+            };
           });
+        } else if (data?.active === false) {
+          setIncomingCall(null);
         }
       } catch {}
     };
 
     checkPending();
+    const pollInterval = incomingCall ? setInterval(checkPending, 2000) : null;
+    const expireTimer = incomingCall
+      ? setTimeout(() => {
+          setIncomingCall(null);
+        }, 45000)
+      : null;
+
     const onVisibility = () => {
       if (document.visibilityState === 'visible') checkPending();
     };
+    const onCancelEvent = (event: Event) => {
+      const cancelChannel = (event as CustomEvent<{ channelName?: string }>).detail?.channelName;
+      setIncomingCall((prev) => {
+        if (!prev) return null;
+        if (cancelChannel && prev.channelName && prev.channelName !== cancelChannel) {
+          return prev;
+        }
+        return null;
+      });
+    };
+    const onIncomingEvent = (event: Event) => {
+      if (hasLocalCallUIRef.current) return;
+      const detail = (event as CustomEvent<GlobalIncomingCall>).detail;
+      if (!detail?.channelName) return;
+      setIncomingCall((prev) => (prev?.channelName === detail.channelName ? prev : detail));
+    };
+    const onSwMessage = (event: MessageEvent) => {
+      if (event.data?.type !== 'SUPERTIME_CANCEL_CALL') return;
+      const cancelChannel = event.data?.channelName;
+      setIncomingCall((prev) => {
+        if (!prev) return null;
+        if (cancelChannel && prev.channelName && prev.channelName !== cancelChannel) {
+          return prev;
+        }
+        return null;
+      });
+    };
+
     document.addEventListener('visibilitychange', onVisibility);
+    window.addEventListener('supertime:cancel-call', onCancelEvent);
+    window.addEventListener('supertime:incoming-call', onIncomingEvent);
+    navigator.serviceWorker?.addEventListener('message', onSwMessage);
+
     return () => {
       cancelled = true;
+      if (pollInterval) clearInterval(pollInterval);
+      if (expireTimer) clearTimeout(expireTimer);
       document.removeEventListener('visibilitychange', onVisibility);
+      window.removeEventListener('supertime:cancel-call', onCancelEvent);
+      window.removeEventListener('supertime:incoming-call', onIncomingEvent);
+      navigator.serviceWorker?.removeEventListener('message', onSwMessage);
     };
-  }, [username, hasLocalCallUI]);
+  }, [username, hasLocalCallUI, incomingCall]);
 
   const handleAcceptGlobalCall = async () => {
     if (!incomingCall) return;

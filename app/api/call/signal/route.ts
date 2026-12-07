@@ -89,6 +89,9 @@ export async function POST(req: NextRequest) {
         { ttlSeconds: 45 }
       );
 
+      // Also deliver incoming call over Ably REST for callers that only hit /api/call/signal (e.g. Inbox Chat)
+      await publishAblyRest(`user:${normalizedTo}`, 'call:incoming', signalData).catch(() => {});
+
       console.log(`[Signal API] Push result for ${normalizedTo}:`, pushResult);
 
       let emailSent = false;
@@ -186,6 +189,7 @@ export async function POST(req: NextRequest) {
 
     if (action === 'answer' || action === 'end') {
       const targetUser = normalizedFrom || normalizedTo;
+      const channelName = typeof providedChannel === 'string' ? providedChannel.trim() : '';
 
       if (hasKV) {
         if (targetUser) await kv.del(`call_signal:${targetUser}`);
@@ -195,12 +199,22 @@ export async function POST(req: NextRequest) {
         if (normalizedTo) global.mockSignalStore.delete(`call_signal:${normalizedTo}`);
       }
 
-      // Signal background SW to hide notification on receiver's devices
+      // If caller ended/cancelled, immediately notify receiver's open foreground sessions over Ably REST
+      if (action === 'end' && normalizedTo) {
+        await publishAblyRest(`user:${normalizedTo}`, 'call:cancelled', {
+          from: normalizedFrom || identity.usernames[0] || '',
+          channelName,
+        }).catch(() => {});
+      }
+
+      // Signal background SW and foreground push listeners to dismiss ringtone/notification on receiver's devices
       const cancelTarget = normalizedTo || normalizedFrom;
       if (cancelTarget) {
-        await sendDataPush(cancelTarget, { action: 'cancel-call' }, { ttlSeconds: 15 }).catch(
-          () => {}
-        );
+        await sendDataPush(
+          cancelTarget,
+          { action: 'cancel-call', channelName },
+          { ttlSeconds: 15 }
+        ).catch(() => {});
       }
 
       return NextResponse.json({ success: true });

@@ -172,9 +172,21 @@ messaging.onBackgroundMessage((payload) => {
 
   if (data.action === 'cancel-call') {
     console.log('[sw.js] Dismissing active call notification');
-    return self.registration.getNotifications({ tag: 'incoming-call' }).then((notifications) => {
-      notifications.forEach((notification) => notification.close());
-    });
+    return Promise.all([
+      self.registration.getNotifications({ tag: 'incoming-call' }).then((notifications) => {
+        notifications.forEach((notification) => notification.close());
+      }),
+      self.clients
+        .matchAll({ type: 'window', includeUncontrolled: true })
+        .then((clientsList) => {
+          clientsList.forEach((client) => {
+            client.postMessage({
+              type: 'SUPERTIME_CANCEL_CALL',
+              channelName: data.channelName || '',
+            });
+          });
+        }),
+    ]);
   }
 
   const type = data.type || data.action || 'incoming-call';

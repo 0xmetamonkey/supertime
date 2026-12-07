@@ -181,3 +181,162 @@ export function playMoneyCameSound() {
     console.warn('[Sound] playMoneyCameSound error:', err);
   }
 }
+
+export interface CallToneController {
+  stop: () => void;
+  unlock: () => Promise<boolean>;
+}
+
+function createLoopingTonePlayer(
+  intervalMs: number,
+  playBurst: (ctx: AudioContext, registerStoppable: (stopFn: () => void) => void) => void,
+  onBurst?: () => void
+): CallToneController {
+  let stopped = false;
+  let timer: ReturnType<typeof setInterval> | null = null;
+  const activeStoppables = new Set<() => void>();
+
+  const registerStoppable = (stopFn: () => void) => {
+    if (stopped) {
+      try {
+        stopFn();
+      } catch {}
+      return;
+    }
+    activeStoppables.add(stopFn);
+  };
+
+  const triggerOnce = () => {
+    if (stopped) return;
+    onBurst?.();
+    const ctx = getAudioContext();
+    if (!ctx || ctx.state !== 'running') return;
+    try {
+      playBurst(ctx, registerStoppable);
+    } catch {
+      // Ignore Web Audio scheduling errors
+    }
+  };
+
+  const unlock = async (): Promise<boolean> => {
+    if (stopped) return false;
+    const ctx = getAudioContext();
+    if (!ctx) return false;
+    if (ctx.state === 'suspended') {
+      try {
+        await ctx.resume();
+      } catch {
+        return false;
+      }
+    }
+    if (ctx.state === 'running' && !stopped) {
+      triggerOnce();
+      return true;
+    }
+    return false;
+  };
+
+  triggerOnce();
+  timer = setInterval(triggerOnce, intervalMs);
+
+  return {
+    unlock,
+    stop: () => {
+      if (stopped) return;
+      stopped = true;
+      if (timer) {
+        clearInterval(timer);
+        timer = null;
+      }
+      activeStoppables.forEach((fn) => {
+        try {
+          fn();
+        } catch {}
+      });
+      activeStoppables.clear();
+    },
+  };
+}
+
+function scheduleTonePulse(
+  ctx: AudioContext,
+  frequencies: number[],
+  startOffset: number,
+  duration: number,
+  volume: number,
+  registerStoppable: (stopFn: () => void) => void,
+  wave: OscillatorType = 'sine'
+) {
+  const start = ctx.currentTime + startOffset;
+  const end = start + duration;
+  const master = ctx.createGain();
+  master.gain.setValueAtTime(0.0001, start);
+  master.gain.linearRampToValueAtTime(volume, start + 0.025);
+  master.gain.setValueAtTime(volume, Math.max(start + 0.025, end - 0.04));
+  master.gain.exponentialRampToValueAtTime(0.0001, end);
+  master.connect(ctx.destination);
+
+  const oscs = frequencies.map((freq) => {
+    const osc = ctx.createOscillator();
+    osc.type = wave;
+    osc.frequency.setValueAtTime(freq, start);
+    osc.connect(master);
+    osc.start(start);
+    osc.stop(end + 0.02);
+    return osc;
+  });
+
+  registerStoppable(() => {
+    master.disconnect();
+    oscs.forEach((osc) => {
+      try {
+        osc.stop();
+        osc.disconnect();
+      } catch {}
+    });
+  });
+}
+
+/**
+ * Caller-side ringback tone (classic dual-tone 440Hz + 480Hz: ~0.9s on / 2.3s off).
+ */
+export function startRingbackTone(): CallToneController {
+  return createLoopingTonePlayer(3200, (ctx, registerStoppable) => {
+    scheduleTonePulse(ctx, [440, 480], 0, 0.9, 0.08, registerStoppable, 'sine');
+  });
+}
+
+/**
+ * Receiver-side incoming call chime + mobile vibration loop (~0.7s burst every 2.5s).
+ */
+export function startIncomingRingtone(): CallToneController {
+  const vibrateOnce = () => {
+    if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
+      try {
+        navigator.vibrate([350, 200, 350]);
+      } catch {}
+    }
+  };
+
+  const controller = createLoopingTonePlayer(
+    2500,
+    (ctx, registerStoppable) => {
+      // Warm two-pulse marimba-like telephone ring
+      scheduleTonePulse(ctx, [587.33, 880], 0, 0.28, 0.14, registerStoppable, 'triangle');
+      scheduleTonePulse(ctx, [659.25, 987.77], 0.34, 0.36, 0.14, registerStoppable, 'triangle');
+    },
+    vibrateOnce
+  );
+
+  return {
+    unlock: controller.unlock,
+    stop: () => {
+      controller.stop();
+      if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
+        try {
+          navigator.vibrate(0);
+        } catch {}
+      }
+    },
+  };
+}

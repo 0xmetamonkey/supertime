@@ -4,7 +4,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { usePathname } from 'next/navigation';
 import { AnimatePresence, motion } from 'framer-motion';
 import { Bell, BellOff, CheckCircle2, Loader2, Share, X } from 'lucide-react';
-import { requestForToken, onMessageListener } from '@/app/lib/firebase';
+import { requestForToken, subscribeForegroundMessages } from '@/app/lib/firebase';
 
 interface PushNotificationManagerProps {
   userId?: string | null;
@@ -201,9 +201,39 @@ export function PushNotificationManager({ userId }: PushNotificationManagerProps
   };
 
   useEffect(() => {
-    if (permission === 'granted') {
-      onMessageListener().catch(() => {});
-    }
+    if (permission !== 'granted') return;
+
+    const unsubscribe = subscribeForegroundMessages((payload) => {
+      const data = payload?.data;
+      if (!data) return;
+
+      if (data.action === 'cancel-call') {
+        window.dispatchEvent(
+          new CustomEvent('supertime:cancel-call', {
+            detail: { channelName: data.channelName || '' },
+          })
+        );
+        return;
+      }
+
+      if (data.action === 'incoming-call' && data.channelName) {
+        window.dispatchEvent(
+          new CustomEvent('supertime:incoming-call', {
+            detail: {
+              from: data.from || 'Caller',
+              fromName: data.fromName || '',
+              fromAvatar: data.fromAvatar || '',
+              type: data.callType === 'audio' ? 'audio' : 'video',
+              channelName: data.channelName,
+            },
+          })
+        );
+      }
+    });
+
+    return () => {
+      unsubscribe();
+    };
   }, [permission]);
 
   const dismissBanner = () => {

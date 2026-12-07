@@ -141,6 +141,7 @@ export function useCallSignaling(userId: string) {
   const [isAccepted, setIsAccepted] = useState(false);
   const [activeCall, setActiveCall] = useState<{
     from: string;
+    to?: string;
     fromName?: string;
     fromAvatar?: string;
     type: 'audio' | 'video';
@@ -217,20 +218,39 @@ export function useCallSignaling(userId: string) {
       console.log('[Signal] Received:', message.name, message.data);
 
       if (message.name === 'call:incoming') {
+        const nextChannel = message.data?.channelName;
         setHasBeenRejected(false);
         setIsAccepted(false);
-        setIncomingCall({
-          from: message.data.from,
-          fromName: message.data.fromName,
-          fromAvatar: message.data.fromAvatar,
-          type: message.data.type,
-          channelName: message.data.channelName,
+        setIncomingCall((prev) => {
+          if (prev?.channelName && nextChannel && prev.channelName === nextChannel) {
+            return prev;
+          }
+          return {
+            from: message.data.from,
+            fromName: message.data.fromName,
+            fromAvatar: message.data.fromAvatar,
+            type: message.data.type,
+            channelName: nextChannel,
+          };
         });
       }
 
       if (message.name === 'call:cancelled') {
-        setIncomingCall(null);
-        setActiveCall(null);
+        const cancelChannel = message.data?.channelName;
+        setIncomingCall((prev) => {
+          if (!prev) return null;
+          if (cancelChannel && prev.channelName && prev.channelName !== cancelChannel) {
+            return prev;
+          }
+          return null;
+        });
+        setActiveCall((prev) => {
+          if (!prev) return null;
+          if (cancelChannel && prev.channelName && prev.channelName !== cancelChannel) {
+            return prev;
+          }
+          return null;
+        });
       }
 
       if (message.name === 'call:rejected') {
@@ -275,6 +295,7 @@ export function useCallSignaling(userId: string) {
     // Set as active call for caller too if we want unified management
     setActiveCall({
       from: userId,
+      to: targetUserId,
       fromName: fromName,
       fromAvatar: fromAvatar || undefined,
       type,
@@ -284,9 +305,12 @@ export function useCallSignaling(userId: string) {
     return channelName;
   }, [publish, userId]);
 
-  const cancelCall = useCallback(async (targetUserId: string) => {
+  const cancelCall = useCallback(async (targetUserId: string, channelName?: string) => {
     const normalizedTargetId = targetUserId.toLowerCase();
-    await publish(`user:${normalizedTargetId}`, 'call:cancelled', { from: userId });
+    await publish(`user:${normalizedTargetId}`, 'call:cancelled', {
+      from: userId,
+      channelName: channelName || '',
+    });
     setActiveCall(null);
   }, [publish, userId]);
 
@@ -339,7 +363,20 @@ export function useCallSignaling(userId: string) {
           console.log('[Signal] ⏳ Session expired at 45s marker.');
           if (isInitiator) {
             console.log('[Signal] 📡 Caller auto-cancelling due to timeout');
-            cancelCall(activeCall.channelName.split('-')[1]);
+            const targetId = activeCall.to || activeCall.channelName.split('-')[1];
+            if (targetId) {
+              cancelCall(targetId, activeCall.channelName);
+              fetch('/api/call/signal', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                  action: 'end',
+                  from: userId,
+                  to: targetId,
+                  channelName: activeCall.channelName,
+                }),
+              }).catch(() => {});
+            }
           } else {
             console.log('[Signal] 📡 Receiver auto-hanging up due to safety timeout');
           }
@@ -360,6 +397,16 @@ export function useCallSignaling(userId: string) {
       }
     };
   }, [activeCall, isAccepted, userId, cancelCall, endActiveCall]);
+
+  // Safety net: never leave incomingCall ringing forever if a cancellation event is missed
+  useEffect(() => {
+    if (!incomingCall) return;
+    const timer = setTimeout(() => {
+      console.log('[Signal] ⏳ Incoming call expired locally at 45s marker');
+      setIncomingCall(null);
+    }, 45000);
+    return () => clearTimeout(timer);
+  }, [incomingCall]);
 
   return {
     isConnected,

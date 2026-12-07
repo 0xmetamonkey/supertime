@@ -51,6 +51,7 @@ import NetWorthModal from '../components/NetWorthModal';
 import IntroVideoModal from '../components/IntroVideoModal';
 import MoveMeModal from '../components/MoveMeModal';
 import { MoveMeConfig, MoveMeSupporter } from '../lib/moveme';
+import { startRingbackTone, unlockSoundEffects, type CallToneController } from '../utils/soundEffects';
 
 interface CreatorClientProps {
   username: string,
@@ -541,6 +542,9 @@ export default function CreatorClient({
       return;
     }
 
+    // Unlock Web Audio synchronously within the tap/click user gesture
+    unlockSoundEffects();
+
     console.log('[Caller] Starting call...', {
       type,
       isSimulated,
@@ -677,31 +681,71 @@ export default function CreatorClient({
     }
   }, [_ablySignaling?.hasBeenRejected, isCalling, username, _ablySignaling]);
 
-  // Caller Ringer Logic
-  const callerRingerRef = useRef<HTMLAudioElement | null>(null); // Ringer Logic (Caller Side)
+  // Caller Ringer Logic (instant Web Audio telephone ringback tone)
+  const callerRingbackRef = useRef<CallToneController | null>(null);
+  const ringingCancelRef = useRef<{
+    shouldCancelOnExit: boolean;
+    uid: string;
+    username: string;
+    channelName: string | null;
+  }>({ shouldCancelOnExit: false, uid, username, channelName: null });
+
   useEffect(() => {
-    // Stop ringer if peer connected OR if signaling says call was accepted
     const shouldRing = isCalling && !isPeerConnected && !_ablySignaling?.isAccepted;
+    ringingCancelRef.current = {
+      shouldCancelOnExit: shouldRing,
+      uid,
+      username,
+      channelName: activeChannelName,
+    };
 
     if (shouldRing) {
-      if (!callerRingerRef.current) {
-        callerRingerRef.current = new Audio('/Aura_Call_2026-06-04T070202.wav');
-        callerRingerRef.current.loop = true;
+      if (!callerRingbackRef.current) {
+        callerRingbackRef.current = startRingbackTone();
+      } else {
+        callerRingbackRef.current.unlock();
       }
-      callerRingerRef.current.play().catch(e => console.log('[Caller] Ringer blocked:', e));
-    } else {
-      if (callerRingerRef.current) {
-        callerRingerRef.current.pause();
-        callerRingerRef.current.currentTime = 0;
-      }
+    } else if (callerRingbackRef.current) {
+      callerRingbackRef.current.stop();
+      callerRingbackRef.current = null;
     }
 
     return () => {
-      if (callerRingerRef.current) {
-        callerRingerRef.current.pause();
+      if (callerRingbackRef.current) {
+        callerRingbackRef.current.stop();
+        callerRingbackRef.current = null;
       }
     };
-  }, [isCalling, isPeerConnected, _ablySignaling?.isAccepted]);
+  }, [isCalling, isPeerConnected, _ablySignaling?.isAccepted, uid, username, activeChannelName]);
+
+  // If the caller closes/navigates away while the phone is still ringing, cancel the remote ring
+  useEffect(() => {
+    const cancelIfStillRinging = () => {
+      const state = ringingCancelRef.current;
+      if (!state.shouldCancelOnExit) return;
+      state.shouldCancelOnExit = false;
+
+      fetch('/api/call/signal', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        keepalive: true,
+        body: JSON.stringify({
+          action: 'end',
+          from: state.uid,
+          to: state.username,
+          channelName: state.channelName || '',
+        }),
+      }).catch(() => {});
+
+      _ablySignaling?.cancelCall?.(state.username, state.channelName || undefined).catch?.(() => {});
+    };
+
+    window.addEventListener('pagehide', cancelIfStillRinging);
+    return () => {
+      window.removeEventListener('pagehide', cancelIfStillRinging);
+      cancelIfStillRinging();
+    };
+  }, [_ablySignaling]);
 
 
   const handleAcceptCall = (type: 'audio' | 'video') => {
@@ -723,6 +767,8 @@ export default function CreatorClient({
 
   const handleEndCall = async () => {
     console.log('[Caller] 👋 Ending Call Session');
+    const endedChannelName = activeChannelName;
+    ringingCancelRef.current.shouldCancelOnExit = false;
 
     // 1. Immediately clear local UI state
     setIsCalling(false);
@@ -737,14 +783,20 @@ export default function CreatorClient({
 
     try {
       // 3. Notify backend and peer
-      fetch('/api/call/signal', {
+      await fetch('/api/call/signal', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ action: 'end', from: uid, to: username })
+        keepalive: true,
+        body: JSON.stringify({
+          action: 'end',
+          from: uid,
+          to: username,
+          channelName: endedChannelName || '',
+        }),
       });
 
       if (_ablySignaling?.cancelCall) {
-        await _ablySignaling.cancelCall(username);
+        await _ablySignaling.cancelCall(username, endedChannelName || undefined);
       }
     } catch (e) {
       console.error('[Caller] Error during end call cleanup:', e);

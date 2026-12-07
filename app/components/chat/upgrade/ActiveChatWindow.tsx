@@ -8,6 +8,7 @@ import MessageBubble from './MessageBubble';
 import ChatInput from './ChatInput';
 import { useChatConnection, type ChatUser } from './useChatConnection';
 import { getProfileImage } from '../../../actions';
+import { startRingbackTone, unlockSoundEffects, type CallToneController } from '../../../utils/soundEffects';
 
 interface ActiveChatWindowProps {
   user: ChatUser;
@@ -32,6 +33,13 @@ export default function ActiveChatWindow({ user, recipient, balance = 0, onBack,
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
   const SuperCallRef = useRef<any>(null);
+  const callerRingbackRef = useRef<CallToneController | null>(null);
+  const ringingCancelRef = useRef<{
+    shouldCancelOnExit: boolean;
+    from: string;
+    to: string;
+    channelName: string | null;
+  }>({ shouldCancelOnExit: false, from: user.username, to: recipient, channelName: null });
 
   const [recipientImage, setRecipientImage] = useState<string | undefined>(undefined);
 
@@ -90,6 +98,7 @@ export default function ActiveChatWindow({ user, recipient, balance = 0, onBack,
 
   const handleStartCall = useCallback(async (type: 'audio' | 'video') => {
     if (isCalling) return;
+    unlockSoundEffects();
 
     try {
       // 1. Fetch recipient's rates
@@ -137,6 +146,9 @@ export default function ActiveChatWindow({ user, recipient, balance = 0, onBack,
   }, [isCalling, user.username, recipient, balance]);
 
   const handleEndCall = useCallback(async () => {
+    const endedChannelName = activeChannelName;
+    ringingCancelRef.current.shouldCancelOnExit = false;
+
     setIsCalling(false);
     setActiveChannelName(null);
     setIsPeerConnected(false);
@@ -147,16 +159,101 @@ export default function ActiveChatWindow({ user, recipient, balance = 0, onBack,
       await fetch('/api/call/signal', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
+        keepalive: true,
         body: JSON.stringify({
           action: 'end',
           from: user.username,
           to: recipient,
+          channelName: endedChannelName || '',
         }),
       });
     } catch (e) {
       console.error('[Chat Call] Error ending call:', e);
     }
-  }, [user.username, recipient]);
+  }, [user.username, recipient, activeChannelName]);
+
+  // Caller ringback tone + rejection polling + 45s safety timeout + pagehide cancel
+  useEffect(() => {
+    const shouldRing = isCalling && !isPeerConnected;
+    ringingCancelRef.current = {
+      shouldCancelOnExit: shouldRing,
+      from: user.username,
+      to: recipient,
+      channelName: activeChannelName,
+    };
+
+    if (shouldRing) {
+      if (!callerRingbackRef.current) {
+        callerRingbackRef.current = startRingbackTone();
+      } else {
+        callerRingbackRef.current.unlock();
+      }
+    } else if (callerRingbackRef.current) {
+      callerRingbackRef.current.stop();
+      callerRingbackRef.current = null;
+    }
+
+    if (!shouldRing) return;
+
+    let cancelled = false;
+    const pollRejection = async () => {
+      try {
+        const res = await fetch(`/api/call/signal?username=${encodeURIComponent(user.username)}`);
+        if (!res.ok || cancelled) return;
+        const data = await res.json();
+        if (!cancelled && data?.rejected) {
+          handleEndCall();
+          showCallError(`${recipient} declined the call.`);
+        }
+      } catch {
+        // Ignore transient poll errors
+      }
+    };
+
+    const pollInterval = setInterval(pollRejection, 2000);
+    const timeoutTimer = setTimeout(() => {
+      if (!cancelled) {
+        handleEndCall();
+        showCallError(`No answer from ${recipient}.`);
+      }
+    }, 45000);
+
+    return () => {
+      cancelled = true;
+      clearInterval(pollInterval);
+      clearTimeout(timeoutTimer);
+      if (callerRingbackRef.current) {
+        callerRingbackRef.current.stop();
+        callerRingbackRef.current = null;
+      }
+    };
+  }, [isCalling, isPeerConnected, user.username, recipient, activeChannelName, handleEndCall]);
+
+  useEffect(() => {
+    const cancelIfStillRinging = () => {
+      const state = ringingCancelRef.current;
+      if (!state.shouldCancelOnExit) return;
+      state.shouldCancelOnExit = false;
+
+      fetch('/api/call/signal', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        keepalive: true,
+        body: JSON.stringify({
+          action: 'end',
+          from: state.from,
+          to: state.to,
+          channelName: state.channelName || '',
+        }),
+      }).catch(() => {});
+    };
+
+    window.addEventListener('pagehide', cancelIfStillRinging);
+    return () => {
+      window.removeEventListener('pagehide', cancelIfStillRinging);
+      cancelIfStillRinging();
+    };
+  }, []);
 
   const handleDeleteChat = useCallback(async () => {
     setIsDeleting(true);

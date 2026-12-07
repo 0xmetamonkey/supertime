@@ -4,6 +4,7 @@ import { useEffect, useState, useRef } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Phone, PhoneOff, Video, Volume2 } from 'lucide-react';
 import { SupertimeMark } from './SupertimeLogo';
+import { startIncomingRingtone, type CallToneController } from '../utils/soundEffects';
 
 export interface IncomingCallPayload {
   from: string;
@@ -31,26 +32,79 @@ function IncomingCallRingStage({
   const [autoplayBlocked, setAutoplayBlocked] = useState(false);
   const [imgError, setImgError] = useState(false);
   const audioRef = useRef<HTMLAudioElement | null>(null);
+  const toneRef = useRef<CallToneController | null>(null);
 
   useEffect(() => {
+    let wavStarted = false;
+    const tone = startIncomingRingtone();
+    toneRef.current = tone;
+
     const audio = new Audio('/Aura_Call_2026-06-04T070202.wav');
     audio.loop = true;
     audioRef.current = audio;
 
-    const playPromise = audio.play();
-    if (playPromise !== undefined) {
-      playPromise
-        .then(() => setAutoplayBlocked(false))
-        .catch(() => setAutoplayBlocked(true));
-    }
+    const onWavPlaying = () => {
+      wavStarted = true;
+      setAutoplayBlocked(false);
+      // Hand off smoothly to Aura_Call once buffered & playing
+      tone.stop();
+    };
+    audio.addEventListener('playing', onWavPlaying);
+
+    const tryStartAudio = () => {
+      if (!wavStarted) {
+        tone.unlock().then((unlocked) => {
+          if (unlocked) setAutoplayBlocked(false);
+        });
+      }
+      const playPromise = audio.play();
+      if (playPromise !== undefined) {
+        playPromise
+          .then(() => setAutoplayBlocked(false))
+          .catch(() => {
+            if (!wavStarted) {
+              tone.unlock().then((unlocked) => {
+                setAutoplayBlocked(!unlocked);
+              });
+            }
+          });
+      }
+    };
+
+    tryStartAudio();
+
+    const onInteractOrFocus = () => tryStartAudio();
+    window.addEventListener('pointerdown', onInteractOrFocus);
+    window.addEventListener('touchstart', onInteractOrFocus);
+    window.addEventListener('keydown', onInteractOrFocus);
+    window.addEventListener('focus', onInteractOrFocus);
 
     return () => {
+      window.removeEventListener('pointerdown', onInteractOrFocus);
+      window.removeEventListener('touchstart', onInteractOrFocus);
+      window.removeEventListener('keydown', onInteractOrFocus);
+      window.removeEventListener('focus', onInteractOrFocus);
+      audio.removeEventListener('playing', onWavPlaying);
+      tone.stop();
+      toneRef.current = null;
       audio.pause();
       audio.currentTime = 0;
+
+      // Clear any OS/PWA incoming-call notification when ring UI dismisses
+      if (typeof navigator !== 'undefined' && 'serviceWorker' in navigator) {
+        navigator.serviceWorker
+          .getRegistration()
+          .then((reg) => reg?.getNotifications({ tag: 'incoming-call' }))
+          .then((notifications) => notifications?.forEach((n) => n.close()))
+          .catch(() => {});
+      }
     };
   }, []);
 
   const handleEnableSound = () => {
+    toneRef.current?.unlock().then((unlocked) => {
+      if (unlocked) setAutoplayBlocked(false);
+    });
     if (!audioRef.current) return;
     audioRef.current
       .play()
