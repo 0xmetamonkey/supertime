@@ -889,30 +889,40 @@ export default function RouletteStage({
       }
 
       if (audio) {
+        const liveAudioTracks = remoteStream
+          .getAudioTracks()
+          .filter((t) => t.readyState === 'live');
         const currentAudioSrc = audio.srcObject as MediaStream | null;
         const currentAudioTracks = currentAudioSrc ? currentAudioSrc.getAudioTracks() : [];
-        const newAudioTracks = remoteStream.getAudioTracks();
         const isSameAudioTracks =
-          currentAudioTracks.length === newAudioTracks.length &&
-          currentAudioTracks.every((t) => newAudioTracks.some((nt) => nt.id === t.id));
+          currentAudioTracks.length === liveAudioTracks.length &&
+          currentAudioTracks.every((t) => liveAudioTracks.some((nt) => nt.id === t.id));
 
-        if (!currentAudioSrc || !isSameAudioTracks) {
-          audio.srcObject = remoteStream;
+        // Bind <audio> strictly to an audio-only MediaStream so video/screen-share swaps never reset audio
+        let reassignedAudio = false;
+        if (liveAudioTracks.length > 0 && (!currentAudioSrc || !isSameAudioTracks)) {
+          audio.srcObject = new MediaStream(liveAudioTracks);
+          reassignedAudio = true;
+        } else if (liveAudioTracks.length === 0 && currentAudioSrc) {
+          audio.srcObject = null;
         }
-        audio.muted = false; // Audio element plays remote sound
+
+        audio.muted = false;
         audio.volume = audioOutputRoute === 'earpiece' ? 0.45 : 1.0;
         audio.setAttribute('playsinline', 'true');
         audio.setAttribute('webkit-playsinline', 'true');
-        const audioPromise = audio.play();
-        if (audioPromise !== undefined) {
-          audioPromise
-            .then(() => {
-              setIsAudioLocked(false);
-            })
-            .catch((err) => {
-              console.warn('[WebRTC] Remote audio autoplay blocked (tap to unmute needed):', err);
-              setIsAudioLocked(true);
-            });
+        if (liveAudioTracks.length > 0 && (reassignedAudio || audio.paused)) {
+          const audioPromise = audio.play();
+          if (audioPromise !== undefined) {
+            audioPromise
+              .then(() => {
+                setIsAudioLocked(false);
+              })
+              .catch((err) => {
+                console.warn('[WebRTC] Remote audio autoplay blocked (tap to unmute needed):', err);
+                setIsAudioLocked(true);
+              });
+          }
         }
       }
 
@@ -923,14 +933,15 @@ export default function RouletteStage({
       if (video) video.srcObject = null;
       if (audio) audio.srcObject = null;
     }
-  }, [remoteStream]);
+  }, [remoteStream, audioOutputRoute]);
 
-  // Global document interaction listener to unlock audio seamlessly on any user tap/click
+  // Global document interaction listener to unlock or resume remote audio seamlessly on any tap/click
   useEffect(() => {
     const handleDocumentInteraction = () => {
-      if (remoteAudioRef.current && isAudioLocked) {
-        remoteAudioRef.current.muted = false;
-        remoteAudioRef.current.play().then(() => {
+      const audioEl = remoteAudioRef.current;
+      if (audioEl && audioEl.srcObject && (isAudioLocked || audioEl.paused)) {
+        audioEl.muted = false;
+        audioEl.play().then(() => {
           setIsAudioLocked(false);
         }).catch(() => {});
       }

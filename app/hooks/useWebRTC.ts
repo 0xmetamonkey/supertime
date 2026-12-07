@@ -198,6 +198,15 @@ function createSyntheticMediaStream(label = 'Local Peer (Cam Busy)'): MediaStrea
   return stream;
 }
 
+/** Finds an RTCRtpSender for `kind` even when `sender.track` is temporarily null. */
+function findSenderByKind(pc: RTCPeerConnection, kind: 'audio' | 'video'): RTCRtpSender | undefined {
+  const transceiver = pc
+    .getTransceivers()
+    .find((t) => t.sender?.track?.kind === kind || t.receiver?.track?.kind === kind);
+  if (transceiver?.sender) return transceiver.sender;
+  return pc.getSenders().find((s) => s.track?.kind === kind);
+}
+
 export function useWebRTC(options?: UseWebRTCOptions) {
   const [localStream, setLocalStream] = useState<MediaStream | null>(() => {
     if (options?.initialStream && options.initialStream.active) {
@@ -239,6 +248,8 @@ export function useWebRTC(options?: UseWebRTCOptions) {
   const rawVideoTrackRef = useRef<MediaStreamTrack | null>(options?.initialStream?.getVideoTracks()[0] || null);
   const screenStreamRef = useRef<MediaStream | null>(null);
   const cameraTrackBeforeShareRef = useRef<MediaStreamTrack | null>(null);
+  const micTrackBeforeShareRef = useRef<MediaStreamTrack | null>(null);
+  const mixedAudioCtxRef = useRef<AudioContext | null>(null);
   const videoMutedBeforeShareRef = useRef<boolean>(false);
   const isScreenSharingRef = useRef<boolean>(false);
   const filterPipelineRef = useRef<FilteredVideoPipeline | null>(null);
@@ -292,7 +303,7 @@ export function useWebRTC(options?: UseWebRTCOptions) {
     }
     const pc = pcRef.current;
     if (pc && pc.signalingState !== 'closed') {
-      const videoSender = pc.getSenders().find((s) => s.track?.kind === 'video');
+      const videoSender = findSenderByKind(pc, 'video');
       if (videoSender) {
         try {
           await videoSender.replaceTrack(nextTrack);
@@ -398,27 +409,37 @@ export function useWebRTC(options?: UseWebRTCOptions) {
   }, [localStream, refreshDevices]);
 
   // Initialize or fetch local user media (camera + mic OR audio-only)
-  const initLocalStream = useCallback(async (desiredFacingMode = facingMode, overrideAudioOnly?: boolean, ignorePreferredDevice = false) => {
+  const initLocalStream = useCallback(async (
+    desiredFacingMode = facingMode,
+    overrideAudioOnly?: boolean,
+    ignorePreferredDevice = false,
+    preserveExistingAudio = false
+  ) => {
     try {
       if (typeof window === 'undefined') return null;
 
       const isAudioOnly = overrideAudioOnly ?? (optionsRef.current?.mode === 'audio');
+      const curStream = localStreamRef.current;
+      const curLiveAudio = curStream?.getAudioTracks().find((t) => t.readyState === 'live') || null;
+      const curLiveVideo = curStream?.getVideoTracks().find((t) => t.readyState === 'live') || null;
 
-      // Fast-path: if stream was already provided and active, reuse it
+      // Fast-path: reuse active stream only when required live tracks exist (never reuse a video-only stream without mic)
       if (
-        localStreamRef.current &&
-        localStreamRef.current.active &&
-        (isAudioOnly ? localStreamRef.current.getAudioTracks().length > 0 : localStreamRef.current.getVideoTracks().length > 0)
+        curStream &&
+        curStream.active &&
+        (isAudioOnly ? Boolean(curLiveAudio) : Boolean(curLiveVideo && curLiveAudio))
       ) {
         setHasCameraPermission(true);
-        setLocalStream(localStreamRef.current);
-        return localStreamRef.current;
+        setLocalStream(curStream);
+        return curStream;
       }
 
       const mediaDevices = navigator.mediaDevices || (navigator as any).webkitGetUserMedia;
       if (!mediaDevices || !navigator.mediaDevices?.getUserMedia) {
         throw new Error('Media access is not supported by this browser. Please open in Chrome or Safari.');
       }
+
+      const preservedAudioTrack = preserveExistingAudio && curLiveAudio ? curLiveAudio : null;
 
       // Stop existing tracks & filter pipeline if switching media mode or camera
       if (filterPipelineRef.current) {
@@ -429,8 +450,11 @@ export function useWebRTC(options?: UseWebRTCOptions) {
         try { rawVideoTrackRef.current.stop(); } catch {}
         rawVideoTrackRef.current = null;
       }
-      if (localStreamRef.current) {
-        localStreamRef.current.getTracks().forEach((track) => track.stop());
+      if (curStream) {
+        curStream.getTracks().forEach((track) => {
+          if (preservedAudioTrack && track === preservedAudioTrack) return;
+          try { track.stop(); } catch {}
+        });
       }
 
       let stream: MediaStream | null = null;
@@ -568,8 +592,8 @@ export function useWebRTC(options?: UseWebRTCOptions) {
         throw new Error(isAudioOnly ? 'Unable to capture microphone.' : 'Unable to capture camera stream.');
       }
 
-      // If video-only fallback succeeded, attempt to attach audio non-blockingly
-      if (stream.getAudioTracks().length === 0) {
+      // If video-only fallback succeeded (or audio was excluded), attempt to attach audio unless already preserved
+      if (!preservedAudioTrack && stream.getAudioTracks().length === 0) {
         try {
           const audioStream = await navigator.mediaDevices.getUserMedia({ audio: true });
           const audioTrack = audioStream.getAudioTracks()[0];
@@ -578,6 +602,18 @@ export function useWebRTC(options?: UseWebRTCOptions) {
           }
         } catch (audioErr) {
           console.warn('[WebRTC] Optional audio track attachment failed:', audioErr);
+        }
+      }
+
+      if (preservedAudioTrack) {
+        stream.getAudioTracks().forEach((t) => {
+          if (t !== preservedAudioTrack) {
+            stream.removeTrack(t);
+            try { t.stop(); } catch {}
+          }
+        });
+        if (!stream.getAudioTracks().includes(preservedAudioTrack)) {
+          stream.addTrack(preservedAudioTrack);
         }
       }
 
@@ -590,6 +626,26 @@ export function useWebRTC(options?: UseWebRTCOptions) {
       ) {
         await applyFilterToStream(cameraFilterRef.current, faceMaskRef.current, stream);
       }
+
+      // Push newly acquired tracks onto an existing PeerConnection so the remote peer stays in sync
+      const activePc = pcRef.current;
+      if (activePc && activePc.signalingState !== 'closed') {
+        const outVideo = stream.getVideoTracks()[0];
+        if (outVideo && !isScreenSharingRef.current) {
+          const vs = findSenderByKind(activePc, 'video');
+          if (vs) {
+            await vs.replaceTrack(outVideo).catch(() => {});
+          }
+        }
+        const outAudio = stream.getAudioTracks()[0];
+        if (outAudio) {
+          const as = findSenderByKind(activePc, 'audio');
+          if (as && as.track !== outAudio) {
+            await as.replaceTrack(outAudio).catch(() => {});
+          }
+        }
+      }
+
       setLocalStream(stream);
       setHasCameraPermission(true);
       setError(null);
@@ -669,7 +725,7 @@ export function useWebRTC(options?: UseWebRTCOptions) {
           } else {
             const pc = pcRef.current;
             if (pc && pc.signalingState !== 'closed') {
-              const sender = pc.getSenders().find((s) => s.track?.kind === 'video');
+              const sender = findSenderByKind(pc, 'video');
               if (sender) await sender.replaceTrack(newTrack);
               else pc.addTrack(newTrack, stream);
             }
@@ -686,7 +742,7 @@ export function useWebRTC(options?: UseWebRTCOptions) {
         } else {
           const pc = pcRef.current;
           if (pc && pc.signalingState !== 'closed') {
-            const sender = pc.getSenders().find((s) => s.track?.kind === 'audio');
+            const sender = findSenderByKind(pc, 'audio');
             if (sender) {
               await sender.replaceTrack(newTrack);
             } else {
@@ -755,13 +811,18 @@ export function useWebRTC(options?: UseWebRTCOptions) {
     setConnectionState('closed');
   }, []);
 
-  // Attach any local tracks that are not on the peer connection yet
+  // Attach or update local tracks on the peer connection without adding duplicate transceivers
   const syncLocalTracks = useCallback((pc: RTCPeerConnection) => {
     const stream = localStreamRef.current;
-    if (!stream) return;
-    const senders = pc.getSenders();
+    if (!stream || pc.signalingState === 'closed') return;
     stream.getTracks().forEach((track) => {
-      if (!senders.some((s) => s.track === track)) {
+      if (track.readyState !== 'live') return;
+      const existingSender = findSenderByKind(pc, track.kind === 'audio' ? 'audio' : 'video');
+      if (existingSender) {
+        if (existingSender.track !== track) {
+          existingSender.replaceTrack(track).catch(() => {});
+        }
+      } else {
         pc.addTrack(track, stream);
       }
     });
@@ -837,22 +898,37 @@ export function useWebRTC(options?: UseWebRTCOptions) {
         }
         const container = remoteStreamRef.current;
 
-        if (!container.getTracks().some((t) => t.id === event.track.id)) {
-          container.addTrack(event.track);
-        }
+        // Prune ended tracks before adding fresh ones so dead audio/video tracks never linger
+        container.getTracks().forEach((t) => {
+          if (t.readyState === 'ended') {
+            container.removeTrack(t);
+          }
+        });
+
+        const addTrackSafely = (track: MediaStreamTrack) => {
+          if (track.readyState === 'ended') return;
+          if (!container.getTracks().some((t) => t.id === track.id)) {
+            container.addTrack(track);
+          }
+          track.onended = () => {
+            if (remoteStreamRef.current) {
+              remoteStreamRef.current.removeTrack(track);
+              setRemoteStream(new MediaStream(remoteStreamRef.current.getTracks()));
+            }
+          };
+          track.onunmute = () => {
+            console.log('[WebRTC] Remote track unmuted and active:', track.kind);
+            if (remoteStreamRef.current) {
+              setRemoteStream(new MediaStream(remoteStreamRef.current.getTracks()));
+            }
+          };
+        };
+
+        addTrackSafely(event.track);
 
         if (event.streams && event.streams[0]) {
-          event.streams[0].getTracks().forEach((streamTrack) => {
-            if (!container.getTracks().some((t) => t.id === streamTrack.id)) {
-              container.addTrack(streamTrack);
-            }
-          });
+          event.streams[0].getTracks().forEach(addTrackSafely);
         }
-
-        event.track.onunmute = () => {
-          console.log('[WebRTC] Remote track unmuted and active:', event.track.kind);
-          setRemoteStream(new MediaStream(container.getTracks()));
-        };
 
         setRemoteStream(new MediaStream(container.getTracks()));
         setConnectionState('connected');
@@ -1050,13 +1126,19 @@ export function useWebRTC(options?: UseWebRTCOptions) {
     }
   }, []);
 
-  // Controls: Toggle Audio
+  // Controls: Toggle Audio (keeps underlying saved mic muted/unmuted even when tab audio is mixed)
   const toggleAudio = useCallback(() => {
     if (localStreamRef.current) {
       const audioTrack = localStreamRef.current.getAudioTracks()[0];
+      const nextEnabled = audioTrack ? !audioTrack.enabled : false;
       if (audioTrack) {
-        audioTrack.enabled = !audioTrack.enabled;
-        setIsAudioMuted(!audioTrack.enabled);
+        audioTrack.enabled = nextEnabled;
+      }
+      if (micTrackBeforeShareRef.current && micTrackBeforeShareRef.current !== audioTrack) {
+        micTrackBeforeShareRef.current.enabled = nextEnabled;
+      }
+      if (audioTrack || micTrackBeforeShareRef.current) {
+        setIsAudioMuted(!nextEnabled);
       }
     }
   }, []);
@@ -1088,8 +1170,7 @@ export function useWebRTC(options?: UseWebRTCOptions) {
     // Replace video track on active peer connection if connected
     if (newStream && pcRef.current) {
       const newVideoTrack = newStream.getVideoTracks()[0];
-      const senders = pcRef.current.getSenders();
-      const videoSender = senders.find((s) => s.track?.kind === 'video');
+      const videoSender = findSenderByKind(pcRef.current, 'video');
       if (videoSender && newVideoTrack) {
         await videoSender.replaceTrack(newVideoTrack);
       }
@@ -1097,7 +1178,43 @@ export function useWebRTC(options?: UseWebRTCOptions) {
     await refreshDevices();
   }, [facingMode, initLocalStream, refreshDevices]);
 
-  // Controls: Stop Screen Share and restore prior camera feed cleanly
+  const teardownMixedAudio = useCallback(async (restoreLiveMic: boolean) => {
+    if (mixedAudioCtxRef.current) {
+      try {
+        await mixedAudioCtxRef.current.close();
+      } catch {}
+      mixedAudioCtxRef.current = null;
+    }
+
+    const savedMic = micTrackBeforeShareRef.current;
+    if (!restoreLiveMic) {
+      micTrackBeforeShareRef.current = null;
+      return;
+    }
+    micTrackBeforeShareRef.current = null;
+
+    const stream = localStreamRef.current;
+    if (stream && savedMic && savedMic.readyState === 'live') {
+      stream.getAudioTracks().forEach((t) => {
+        if (t !== savedMic) {
+          stream.removeTrack(t);
+          try { t.stop(); } catch {}
+        }
+      });
+      if (!stream.getAudioTracks().includes(savedMic)) {
+        stream.addTrack(savedMic);
+      }
+      const pc = pcRef.current;
+      if (pc && pc.signalingState !== 'closed') {
+        const audioSender = findSenderByKind(pc, 'audio');
+        if (audioSender) {
+          await audioSender.replaceTrack(savedMic).catch(() => {});
+        }
+      }
+    }
+  }, []);
+
+  // Controls: Stop Screen Share and restore prior camera feed & mic cleanly
   const stopScreenShare = useCallback(async () => {
     if (!isScreenSharingRef.current && !screenStreamRef.current) return;
 
@@ -1113,6 +1230,8 @@ export function useWebRTC(options?: UseWebRTCOptions) {
     isScreenSharingRef.current = false;
     setIsScreenSharing(false);
     setScreenShareError(null);
+
+    await teardownMixedAudio(true);
 
     const stream = localStreamRef.current;
     const savedCam = cameraTrackBeforeShareRef.current;
@@ -1130,13 +1249,13 @@ export function useWebRTC(options?: UseWebRTCOptions) {
       }
       setLocalStream(new MediaStream(stream.getTracks()));
     } else if (optionsRef.current?.mode !== 'audio') {
-      // Camera track ended while sharing — re-acquire live camera cleanly
+      // Camera track ended while sharing — re-acquire camera WITHOUT killing live microphone
       if (stream) {
         stream.getVideoTracks().forEach((t) => stream.removeTrack(t));
       }
-      await initLocalStream(facingMode, false, false);
+      await initLocalStream(facingMode, false, false, true);
     }
-  }, [applyFilterToStream, facingMode, initLocalStream, syncOutgoingVideoTrack]);
+  }, [applyFilterToStream, facingMode, initLocalStream, syncOutgoingVideoTrack, teardownMixedAudio]);
 
   // Controls: Start (or switch) Screen Share using getDisplayMedia + zero-renegotiation replaceTrack
   const startScreenShare = useCallback(async (): Promise<boolean> => {
@@ -1149,7 +1268,7 @@ export function useWebRTC(options?: UseWebRTCOptions) {
     try {
       const displayStream = await navigator.mediaDevices.getDisplayMedia({
         video: { frameRate: { ideal: 30, max: 60 } },
-        audio: false,
+        audio: true,
       });
 
       const screenTrack = displayStream.getVideoTracks()[0];
@@ -1175,6 +1294,9 @@ export function useWebRTC(options?: UseWebRTCOptions) {
         videoMutedBeforeShareRef.current = isVideoMuted;
       }
 
+      // Clean up any previous mixed audio context before swapping
+      await teardownMixedAudio(true);
+
       // Stop previous display stream if switching shared windows
       if (screenStreamRef.current) {
         screenStreamRef.current.getTracks().forEach((t) => {
@@ -1188,6 +1310,53 @@ export function useWebRTC(options?: UseWebRTCOptions) {
       if (!stream) {
         stream = new MediaStream();
         localStreamRef.current = stream;
+      }
+
+      // If user checked "Share tab/system audio", mix it with live mic so the remote peer hears both
+      const displayAudioTrack = displayStream.getAudioTracks()[0];
+      const liveMic = stream.getAudioTracks().find((t) => t.readyState === 'live') || null;
+      if (displayAudioTrack) {
+        try {
+          const AudioCtx = window.AudioContext || (window as any).webkitAudioContext;
+          if (AudioCtx) {
+            const ctx = new AudioCtx();
+            if (ctx.state === 'suspended') {
+              await ctx.resume().catch(() => {});
+            }
+            const dest = ctx.createMediaStreamDestination();
+            if (liveMic) {
+              micTrackBeforeShareRef.current = liveMic;
+              const micSource = ctx.createMediaStreamSource(new MediaStream([liveMic]));
+              micSource.connect(dest);
+            }
+            const sysSource = ctx.createMediaStreamSource(new MediaStream([displayAudioTrack]));
+            sysSource.connect(dest);
+
+            const mixedTrack = dest.stream.getAudioTracks()[0];
+            if (mixedTrack) {
+              mixedAudioCtxRef.current = ctx;
+              displayAudioTrack.onended = () => {
+                if (isScreenSharingRef.current) {
+                  teardownMixedAudio(true).catch(() => {});
+                }
+              };
+              stream.getAudioTracks().forEach((t) => stream.removeTrack(t));
+              stream.addTrack(mixedTrack);
+              const pc = pcRef.current;
+              if (pc && pc.signalingState !== 'closed') {
+                const audioSender = findSenderByKind(pc, 'audio');
+                if (audioSender) {
+                  await audioSender.replaceTrack(mixedTrack).catch(() => {});
+                }
+              }
+            } else {
+              await ctx.close().catch(() => {});
+            }
+          }
+        } catch (mixErr) {
+          console.warn('[WebRTC] Could not mix shared tab audio with mic, keeping mic only:', mixErr);
+          await teardownMixedAudio(true);
+        }
       }
 
       screenTrack.onended = () => {
@@ -1215,7 +1384,7 @@ export function useWebRTC(options?: UseWebRTCOptions) {
       }
       return false;
     }
-  }, [isVideoMuted, stopScreenShare, syncOutgoingVideoTrack]);
+  }, [isVideoMuted, stopScreenShare, syncOutgoingVideoTrack, teardownMixedAudio]);
 
   const toggleScreenShare = useCallback(async () => {
     if (isScreenSharingRef.current) {
@@ -1243,6 +1412,14 @@ export function useWebRTC(options?: UseWebRTCOptions) {
       if (cameraTrackBeforeShareRef.current) {
         try { cameraTrackBeforeShareRef.current.stop(); } catch {}
         cameraTrackBeforeShareRef.current = null;
+      }
+      if (micTrackBeforeShareRef.current) {
+        try { micTrackBeforeShareRef.current.stop(); } catch {}
+        micTrackBeforeShareRef.current = null;
+      }
+      if (mixedAudioCtxRef.current) {
+        mixedAudioCtxRef.current.close().catch(() => {});
+        mixedAudioCtxRef.current = null;
       }
       if (filterPipelineRef.current) {
         filterPipelineRef.current.destroy();
