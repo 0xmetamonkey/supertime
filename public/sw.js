@@ -231,12 +231,14 @@ async function eventDispatchPush(data) {
   const isChat = data.type === 'chat-message';
   const isPing = data.type === 'ping';
 
-  // If the app is open and visible, the in-app Ably listener already shows the
-  // message/ping popup. Don't stack a duplicate OS notification on top of it.
+  // If the app is focused and visible, the in-app Ably listener already shows
+  // the message/ping popup. Don't stack a duplicate OS notification on top of
+  // it. If the browser is merely open behind another app, `focused` is false,
+  // so the OS notification still fires and gets the user's attention.
   // Calls skip this check on purpose so a ringing call is never missed.
   if (isChat || isPing) {
     const windowClients = await clients.matchAll({ type: 'window', includeUncontrolled: true });
-    if (windowClients.some((client) => client.visibilityState === 'visible')) {
+    if (windowClients.some((client) => client.focused && client.visibilityState === 'visible')) {
       return;
     }
   }
@@ -306,7 +308,7 @@ self.addEventListener('push', (event) => {
   }
 
   // FCM delivers a data-only message wrapped in an envelope:
-  //   { data: { action, title, body, ... }, from, messageId, ... }
+  //   { data: { action, title, body, ... }, messageId, ... }
   // Firebase's onBackgroundMessage receives the inner object, so unwrap it
   // here too or the native handler would show a generic duplicate.
   const data =
