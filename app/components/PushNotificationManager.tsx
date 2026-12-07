@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { usePathname } from 'next/navigation';
 import { AnimatePresence, motion } from 'framer-motion';
 import { Bell, BellOff, CheckCircle2, Loader2, Share, X } from 'lucide-react';
@@ -67,6 +67,8 @@ export function PushNotificationManager({ userId }: PushNotificationManagerProps
   const [isRequesting, setIsRequesting] = useState(false);
   const [justEnabled, setJustEnabled] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const syncInFlightRef = useRef<Promise<boolean> | null>(null);
+  const lastSyncRef = useRef(0);
 
   const saveTokenToServer = useCallback(async (token: string) => {
     try {
@@ -90,22 +92,29 @@ export function PushNotificationManager({ userId }: PushNotificationManagerProps
     }
   }, []);
 
-  const syncTokenOncePerSession = useCallback(async () => {
-    const syncKey = `supertime_fcm_synced:${userId || 'anon'}`;
+  const syncPushToken = useCallback(async (): Promise<boolean> => {
+    if (!userId) return false;
+    if (syncInFlightRef.current) return syncInFlightRef.current;
+
+    const run = (async () => {
+      const token = await requestForToken();
+      if (!token) {
+        setErrorMessage('Call alerts could not be enabled on this device. Please try again.');
+        return false;
+      }
+
+      const saved = await saveTokenToServer(token);
+      if (saved) {
+        lastSyncRef.current = Date.now();
+      }
+      return saved;
+    })();
+
+    syncInFlightRef.current = run;
     try {
-      if (sessionStorage.getItem(syncKey) === '1') return;
-    } catch {}
-
-    const token = await requestForToken();
-    if (!token) {
-      setErrorMessage('Call alerts could not be enabled on this device. Please try again.');
-      return;
-    }
-
-    if (await saveTokenToServer(token)) {
-      try {
-        sessionStorage.setItem(syncKey, '1');
-      } catch {}
+      return await run;
+    } finally {
+      syncInFlightRef.current = null;
     }
   }, [saveTokenToServer, userId]);
 
@@ -126,7 +135,7 @@ export function PushNotificationManager({ userId }: PushNotificationManagerProps
       setPermission(initialPerm);
 
       if (initialPerm === 'granted') {
-        syncTokenOncePerSession();
+        void syncPushToken();
       }
     } else {
       setSupportsNotifications(false);
@@ -148,7 +157,7 @@ export function PushNotificationManager({ userId }: PushNotificationManagerProps
       setPermission(nextPerm);
       setIsDismissed(readDismissState(nextPerm));
       if (nextPerm === 'granted') {
-        syncTokenOncePerSession();
+        void syncPushToken();
       }
     };
 
@@ -162,24 +171,34 @@ export function PushNotificationManager({ userId }: PushNotificationManagerProps
         .catch(() => {});
     }
 
-    // Token registration can fail while offline or while the browser's push
-    // service is reconnecting. Retry when the user returns to the app.
-    const handleVisibility = () => {
-      if (document.visibilityState !== 'visible' || !('Notification' in window)) return;
-      if (Notification.permission === 'granted') {
-        syncTokenOncePerSession();
-      }
+    // Refresh the FCM token after the browser's push service reconnects, the
+    // app regains focus, or a new service worker takes control. Tokens can be
+    // invalidated when a worker is unregistered or site data is cleared, and a
+    // stale token makes real calls fail with registration-token-not-registered.
+    const maybeSync = () => {
+      if (!('Notification' in window) || Notification.permission !== 'granted') return;
+      if (lastSyncRef.current && Date.now() - lastSyncRef.current < 5 * 60 * 1000) return;
+      void syncPushToken();
     };
+    const handleVisibility = () => {
+      if (document.visibilityState === 'visible') maybeSync();
+    };
+    const serviceWorker = 'serviceWorker' in navigator ? navigator.serviceWorker : null;
+
     document.addEventListener('visibilitychange', handleVisibility);
+    window.addEventListener('online', maybeSync);
+    serviceWorker?.addEventListener('controllerchange', maybeSync);
 
     return () => {
       window.clearTimeout(delayTimer);
       document.removeEventListener('visibilitychange', handleVisibility);
+      window.removeEventListener('online', maybeSync);
+      serviceWorker?.removeEventListener('controllerchange', maybeSync);
       if (permissionStatus) {
         permissionStatus.removeEventListener('change', handlePermissionChange);
       }
     };
-  }, [syncTokenOncePerSession]);
+  }, [syncPushToken]);
 
   const requestPermission = async () => {
     if (!('Notification' in window) || isRequesting) return;
@@ -192,16 +211,7 @@ export function PushNotificationManager({ userId }: PushNotificationManagerProps
       setPermission(result);
 
       if (result === 'granted') {
-        let registered = false;
-        if (userId) {
-          const token = await requestForToken();
-          if (token && (await saveTokenToServer(token))) {
-            registered = true;
-            try {
-              sessionStorage.setItem(`supertime_fcm_synced:${userId}`, '1');
-            } catch {}
-          }
-        }
+        const registered = userId ? await syncPushToken() : false;
 
         if (registered) {
           setJustEnabled(true);
