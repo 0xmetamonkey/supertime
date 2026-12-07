@@ -148,32 +148,52 @@ self.addEventListener('fetch', (event) => {
 });
 
 /* ------------------------------------------------------------------ */
+/* Firebase Cloud Messaging                                             */
+/* ------------------------------------------------------------------ */
+/*
+ * Firebase compat SDK is initialized here so the client-side
+ * getToken() (in app/lib/firebase.ts) can register an FCM token.
+ * The actual push notification display is handled by the native
+ * 'push' listener below, which works regardless of Firebase config
+ * alignment between client env vars and this worker's hardcoded config.
+ */
+
+importScripts('https://www.gstatic.com/firebasejs/10.0.0/firebase-app-compat.js');
+importScripts('https://www.gstatic.com/firebasejs/10.0.0/firebase-messaging-compat.js');
+
+firebase.initializeApp({
+  apiKey: 'AIzaSyArNzoCmOfKHZIPhy-Jx-CTq5RVm0578QY',
+  authDomain: 'supertime-b9ac2.firebaseapp.com',
+  projectId: 'supertime-b9ac2',
+  storageBucket: 'supertime-b9ac2.firebasestorage.app',
+  messagingSenderId: '502678672221',
+  appId: '1:502678672221:web:1cdf1eff1a351933004eb4',
+});
+
+const messaging = firebase.messaging();
+
+// Firebase onBackgroundMessage kept as a fallback handler.
+// The native 'push' listener below is the primary handler.
+messaging.onBackgroundMessage((payload) => {
+  console.log('[sw.js] Firebase onBackgroundMessage fallback');
+  const data = payload.data || {};
+  eventDispatchPush(data);
+});
+
+/* ------------------------------------------------------------------ */
 /* Push notifications (native Push API)                               */
 /* ------------------------------------------------------------------ */
 /*
- * Handles FCM/data pushes directly via the Push API instead of relying
- * solely on Firebase's onBackgroundMessage. The previous approach hardcoded
- * a Firebase config in this worker that could differ from the client's
- * Firebase project (set via NEXT_PUBLIC_FIREBASE_* env vars). When they
- * mismatched, onBackgroundMessage never fired and no notification showed.
- * The native push listener below works regardless of Firebase config alignment.
+ * Primary push handler. Receives FCM/data pushes via the native Push API
+ * and displays notifications. Works regardless of Firebase config alignment.
  */
 
-self.addEventListener('push', (event) => {
-  let data = {};
-  try {
-    if (event.data) {
-      data = event.data.json() || {};
-    }
-  } catch {}
-
+function eventDispatchPush(data) {
   // Dismiss any active incoming-call notification on cancel-call
   if (data.action === 'cancel-call') {
-    event.waitUntil(
-      self.registration.getNotifications({ tag: 'incoming-call' }).then((notifications) => {
-        notifications.forEach((notification) => notification.close());
-      })
-    );
+    self.registration.getNotifications({ tag: 'incoming-call' }).then((notifications) => {
+      notifications.forEach((notification) => notification.close());
+    });
     return;
   }
 
@@ -203,7 +223,22 @@ self.addEventListener('push', (event) => {
     ];
   }
 
-  event.waitUntil(self.registration.showNotification(title, notificationOptions));
+  self.registration.showNotification(title, notificationOptions);
+}
+
+self.addEventListener('push', (event) => {
+  let data = {};
+  try {
+    if (event.data) {
+      data = event.data.json() || {};
+    }
+  } catch {}
+
+  event.waitUntil(
+    (async () => {
+      eventDispatchPush(data);
+    })()
+  );
 });
 
 self.addEventListener('notificationclick', (event) => {
