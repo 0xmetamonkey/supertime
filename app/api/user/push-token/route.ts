@@ -15,13 +15,6 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: 'Token is required' }, { status: 400 });
     }
 
-    console.log('[Push-Token API] Saving token for user:', {
-      userId: user.id,
-      email: user.emailAddresses[0]?.emailAddress,
-      username: user.username,
-      tokenPrefix: token.substring(0, 20) + '...',
-    });
-
     const email = user.emailAddresses[0]?.emailAddress?.toLowerCase();
     let resolvedUsername: string | null = null;
 
@@ -29,7 +22,6 @@ export async function POST(req: Request) {
       resolvedUsername =
         (await kv.get<string>(`user:${email}:username`)) ||
         (await kv.get<string>(`email:${email}:username`));
-      console.log('[Push-Token API] Resolved username:', resolvedUsername);
     }
 
     const savedFor = await savePushToken(
@@ -37,7 +29,6 @@ export async function POST(req: Request) {
       token
     );
 
-    console.log('[Push-Token API] Token saved for:', savedFor);
     return NextResponse.json({ success: true, savedFor });
   } catch (error) {
     console.error('Error saving push token:', error);

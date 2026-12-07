@@ -153,9 +153,10 @@ self.addEventListener('fetch', (event) => {
 /*
  * Firebase compat SDK is initialized here so the client-side
  * getToken() (in app/lib/firebase.ts) can register an FCM token.
- * The actual push notification display is handled by the native
- * 'push' listener below, which works regardless of Firebase config
- * alignment between client env vars and this worker's hardcoded config.
+ *
+ * Background display is handled twice for data-only messages: by the
+ * Firebase onBackgroundMessage callback and by the native 'push' listener.
+ * eventDispatchPush() dedupes them so only one notification is shown.
  */
 
 importScripts('https://www.gstatic.com/firebasejs/10.0.0/firebase-app-compat.js');
@@ -172,16 +173,13 @@ firebase.initializeApp({
 
 const messaging = firebase.messaging();
 
-// Firebase onBackgroundMessage kept as a fallback handler.
-// The native 'push' listener below is the primary handler.
+// Firebase's background callback handles data-only messages.
 messaging.onBackgroundMessage((payload) => {
   // Notification messages (payload.notification) are displayed by the FCM SDK
   // itself. Only data-only messages need our custom display below.
   if (payload.notification) {
-    console.log('[sw.js] Notification message: SDK handles display');
     return;
   }
-  console.log('[sw.js] Firebase onBackgroundMessage fallback');
   const data = payload.data || {};
   eventDispatchPush(data);
 });
@@ -190,8 +188,9 @@ messaging.onBackgroundMessage((payload) => {
 /* Push notifications (native Push API)                               */
 /* ------------------------------------------------------------------ */
 /*
- * Primary push handler. Receives FCM/data pushes via the native Push API
- * and displays notifications. Works regardless of Firebase config alignment.
+ * Native push handler. Receives the same FCM data messages and acts as a
+ * second path to display so calls still ring if the Firebase callback is
+ * unavailable. Duplicates are collapsed by eventDispatchPush().
  */
 
 let lastNotificationKey = '';
@@ -319,8 +318,10 @@ self.addEventListener('notificationclick', (event) => {
     const params = new URLSearchParams({
       call_channel: data.channelName,
       call_type: callType,
-      auto_answer: '1',
     });
+    // Only the explicit Answer action joins immediately. Tapping the
+    // notification body opens Studio with the normal incoming-call ring.
+    if (event.action === 'answer') params.set('auto_answer', '1');
     if (data.caller) params.set('call_from', data.caller);
     if (data.fromName) params.set('call_from_name', data.fromName);
     if (data.fromAvatar) params.set('call_from_avatar', data.fromAvatar);

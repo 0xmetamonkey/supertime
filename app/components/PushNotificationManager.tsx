@@ -4,7 +4,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { usePathname } from 'next/navigation';
 import { AnimatePresence, motion } from 'framer-motion';
 import { Bell, BellOff, CheckCircle2, Loader2, Share, X } from 'lucide-react';
-import { requestForToken, onMessageListener } from '@/app/lib/firebase';
+import { requestForToken } from '@/app/lib/firebase';
 
 interface PushNotificationManagerProps {
   userId?: string | null;
@@ -67,9 +67,6 @@ export function PushNotificationManager({ userId }: PushNotificationManagerProps
   const [isRequesting, setIsRequesting] = useState(false);
   const [justEnabled, setJustEnabled] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
-  const [isTesting, setIsTesting] = useState(false);
-  const [testResult, setTestResult] = useState<string | null>(null);
-  const [isDebugMode, setIsDebugMode] = useState(false);
 
   const saveTokenToServer = useCallback(async (token: string) => {
     try {
@@ -80,48 +77,41 @@ export function PushNotificationManager({ userId }: PushNotificationManagerProps
       });
       if (!response.ok) {
         const errorData = await response.json().catch(() => ({}));
-        setErrorMessage(`Failed to save push token: ${errorData.error || response.status}`);
-        console.error('[Push] Backend failed to save token:', response.status, errorData);
+        console.error('[Push] Failed to save token:', response.status, errorData);
+        setErrorMessage('Could not save notification settings. Please try again.');
         return false;
       }
-      const data = await response.json().catch(() => ({}));
-      console.log('[Push] Token saved for:', data.savedFor);
+      setErrorMessage(null);
       return true;
-    } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : 'Unknown error';
-      setErrorMessage(`Error saving push token: ${msg}`);
+    } catch (err) {
       console.error('[Push] Error saving token:', err);
+      setErrorMessage('Could not save notification settings. Check your connection and try again.');
       return false;
     }
-  }, [setErrorMessage]);
+  }, []);
 
-  const syncTokenOncePerSession = useCallback(async (options?: { force?: boolean }) => {
+  const syncTokenOncePerSession = useCallback(async () => {
     const syncKey = `supertime_fcm_synced:${userId || 'anon'}`;
-    let alreadySynced = false;
     try {
-      alreadySynced = sessionStorage.getItem(syncKey) === '1';
+      if (sessionStorage.getItem(syncKey) === '1') return;
     } catch {}
 
-    if (alreadySynced && !options?.force) return;
-
     const token = await requestForToken();
-    if (token) {
-      const saved = await saveTokenToServer(token);
-      if (saved) {
-        try {
-          sessionStorage.setItem(syncKey, '1');
-        } catch {}
-      }
+    if (!token) {
+      setErrorMessage('Call alerts could not be enabled on this device. Please try again.');
+      return;
+    }
+
+    if (await saveTokenToServer(token)) {
+      try {
+        sessionStorage.setItem(syncKey, '1');
+      } catch {}
     }
   }, [saveTokenToServer, userId]);
 
   useEffect(() => {
     setMounted(true);
     if (typeof window === 'undefined') return;
-
-    setIsDebugMode(window.location.search.includes('debug_push=true'));
-
-    const isDebug = window.location.search.includes('debug_push=true');
 
     const ua = window.navigator.userAgent || '';
     const isIOS = /iPhone|iPad|iPod/i.test(ua);
@@ -136,7 +126,7 @@ export function PushNotificationManager({ userId }: PushNotificationManagerProps
       setPermission(initialPerm);
 
       if (initialPerm === 'granted') {
-        syncTokenOncePerSession({ force: isDebug });
+        syncTokenOncePerSession();
       }
     } else {
       setSupportsNotifications(false);
@@ -172,8 +162,19 @@ export function PushNotificationManager({ userId }: PushNotificationManagerProps
         .catch(() => {});
     }
 
+    // Token registration can fail while offline or while the browser's push
+    // service is reconnecting. Retry when the user returns to the app.
+    const handleVisibility = () => {
+      if (document.visibilityState !== 'visible' || !('Notification' in window)) return;
+      if (Notification.permission === 'granted') {
+        syncTokenOncePerSession();
+      }
+    };
+    document.addEventListener('visibilitychange', handleVisibility);
+
     return () => {
       window.clearTimeout(delayTimer);
+      document.removeEventListener('visibilitychange', handleVisibility);
       if (permissionStatus) {
         permissionStatus.removeEventListener('change', handlePermissionChange);
       }
@@ -191,21 +192,27 @@ export function PushNotificationManager({ userId }: PushNotificationManagerProps
       setPermission(result);
 
       if (result === 'granted') {
-        setJustEnabled(true);
+        let registered = false;
         if (userId) {
           const token = await requestForToken();
-          if (token) {
-            const saved = await saveTokenToServer(token);
-            if (saved) {
-              try {
-                sessionStorage.setItem(`supertime_fcm_synced:${userId}`, '1');
-              } catch {}
-            }
+          if (token && (await saveTokenToServer(token))) {
+            registered = true;
+            try {
+              sessionStorage.setItem(`supertime_fcm_synced:${userId}`, '1');
+            } catch {}
           }
         }
-        window.setTimeout(() => {
-          setJustEnabled(false);
-        }, 2200);
+
+        if (registered) {
+          setJustEnabled(true);
+          window.setTimeout(() => {
+            setJustEnabled(false);
+          }, 2200);
+        } else if (userId) {
+          setErrorMessage(
+            'Notifications are allowed, but call alerts could not be registered on this device. Please try again.'
+          );
+        }
       }
     } catch (err) {
       console.error('[Push] Exception in requestPermission flow:', err);
@@ -215,53 +222,10 @@ export function PushNotificationManager({ userId }: PushNotificationManagerProps
     }
   };
 
-  useEffect(() => {
-    if (permission === 'granted') {
-      onMessageListener().catch(() => {});
-    }
-  }, [permission]);
-
   const dismissBanner = () => {
     setIsDismissed(true);
     setJustEnabled(false);
     writeDismissState(permission);
-  };
-
-  const sendTestPush = async () => {
-    if (!userId) return;
-    setIsTesting(true);
-    setTestResult(null);
-    try {
-      // Force a fresh FCM token before each debug test. This replaces any stale
-      // token (e.g. a native endpoint URL registered by the old fallback) that
-      // Firebase Admin would reject with messaging/invalid-argument.
-      const token = await requestForToken();
-      if (!token) {
-        setTestResult('Could not obtain FCM token — check the console');
-        return;
-      }
-      const saved = await saveTokenToServer(token);
-      if (!saved) {
-        setTestResult('Could not save FCM token — check the console');
-        return;
-      }
-
-      const response = await fetch('/api/debug/test-push', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ username: userId }),
-      });
-      const data = await response.json();
-      if (response.ok) {
-        setTestResult(`Push sent to ${data.sent}/${data.totalTokens} device(s)`);
-      } else {
-        setTestResult(data.error || 'Failed');
-      }
-    } catch (err: unknown) {
-      setTestResult(err instanceof Error ? err.message : 'Request failed');
-    } finally {
-      setIsTesting(false);
-    }
   };
 
   if (!mounted) return null;
@@ -270,14 +234,14 @@ export function PushNotificationManager({ userId }: PushNotificationManagerProps
     pathname?.startsWith(prefix)
   );
 
-  const showDebugPill = isDebugMode && permission === 'granted';
   const needsActionBanner =
     (supportsNotifications && permission !== 'granted') || needsIOSInstall;
+  const needsRetry = permission === 'granted' && Boolean(errorMessage) && !justEnabled;
   const showBanner =
     readyToShow &&
     !isImmersiveRoute &&
     !isDismissed &&
-    (needsActionBanner || justEnabled);
+    (needsActionBanner || justEnabled || needsRetry);
 
   return (
     <>
@@ -323,7 +287,9 @@ export function PushNotificationManager({ userId }: PushNotificationManagerProps
                         ? 'Install Supertime for call alerts'
                         : permission === 'denied'
                           ? 'Notifications are blocked'
-                          : 'Turn on call alerts'}
+                          : needsRetry
+                            ? 'Call alerts need attention'
+                            : 'Turn on call alerts'}
                   </h3>
                   <p className="text-xs text-muted leading-relaxed mt-0.5">
                     {justEnabled
@@ -332,9 +298,11 @@ export function PushNotificationManager({ userId }: PushNotificationManagerProps
                         ? 'Tap Share, then "Add to Home Screen", and open Supertime from your Home Screen.'
                         : permission === 'denied'
                           ? 'Allow notifications from your browser’s site settings icon in the address bar so calls can ring.'
-                          : 'Get notified right away when someone calls or messages you, even in the background.'}
+                          : needsRetry
+                            ? 'Notifications are allowed, but this device could not be registered for calls. Tap Retry below.'
+                            : 'Get notified right away when someone calls or messages you, even in the background.'}
                   </p>
-                  {errorMessage && (
+                  {errorMessage && !needsRetry && (
                     <p className="text-xs text-red-500 mt-1.5">{errorMessage}</p>
                   )}
                 </div>
@@ -361,7 +329,7 @@ export function PushNotificationManager({ userId }: PushNotificationManagerProps
                       className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl bg-foreground text-background text-xs font-semibold hover:opacity-90 active:scale-[0.98] transition-all disabled:opacity-60 cursor-pointer"
                     >
                       {isRequesting && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
-                      {isRequesting ? 'Enabling...' : 'Enable alerts'}
+                      {isRequesting ? 'Enabling...' : permission === 'granted' ? 'Retry' : 'Enable alerts'}
                     </button>
                   )}
                   <button
@@ -377,24 +345,6 @@ export function PushNotificationManager({ userId }: PushNotificationManagerProps
           </motion.aside>
         )}
       </AnimatePresence>
-
-      {showDebugPill && (
-        <div className="fixed bottom-24 right-4 z-[9999] flex flex-col items-end gap-1.5">
-          {testResult && (
-            <div className="px-3 py-1.5 rounded-lg bg-zinc-900 text-white text-xs font-medium border border-white/10 shadow-lg">
-              {testResult}
-            </div>
-          )}
-          <button
-            type="button"
-            onClick={sendTestPush}
-            disabled={isTesting}
-            className="px-3.5 py-2 rounded-full bg-black text-white text-xs font-bold border border-white/20 shadow-xl hover:opacity-90 disabled:opacity-50 cursor-pointer"
-          >
-            {isTesting ? 'Sending Ring...' : 'Test Call Push'}
-          </button>
-        </div>
-      )}
     </>
   );
 }

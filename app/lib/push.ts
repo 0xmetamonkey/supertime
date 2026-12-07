@@ -66,7 +66,6 @@ export async function savePushToken(
   }
 
   const ids = normalizeIds(identifiers);
-  console.log('[Push] savePushToken ids:', ids, 'hasKV:', hasKV);
   if (ids.length === 0 || !hasKV) return ids;
 
   await Promise.all(
@@ -98,14 +97,11 @@ export async function getPushTokens(
   identifiers: string | Array<string | null | undefined>
 ): Promise<{ tokens: string[]; resolvedIds: string[] }> {
   const baseIds = normalizeIds(Array.isArray(identifiers) ? identifiers : [identifiers]);
-  console.log('[Push] getPushTokens baseIds:', baseIds);
   if (baseIds.length === 0 || !hasKV) {
-    console.log('[Push] getPushTokens: no baseIds or no KV, returning empty');
     return { tokens: [], resolvedIds: baseIds };
   }
 
   const resolvedIds = await resolveRelatedIdentifiers(baseIds);
-  console.log('[Push] getPushTokens resolvedIds:', resolvedIds);
   const tokenSet = new Set<string>();
 
   await Promise.all(
@@ -131,7 +127,6 @@ export async function getPushTokens(
   );
 
   const finalTokens = Array.from(tokenSet);
-  console.log('[Push] getPushTokens found tokens:', finalTokens.length, finalTokens.map(t => t.substring(0, 20) + '...'));
   return { tokens: finalTokens, resolvedIds };
 }
 
@@ -166,6 +161,10 @@ async function pruneInvalidTokens(resolvedIds: string[], badTokens: string[]) {
  * Sends a high-urgency data-only Web Push / FCM message to every registered device for a user.
  * Data-only payloads ensure the Service Worker's onBackgroundMessage handler runs instead of
  * the browser showing a generic notification without Answer / Decline actions.
+ *
+ * FCM reserves several data keys and rejects the whole message if one is present:
+ * `from`, `message_type`, `collapse_key`, and any key starting with `google.` or `gcm.`.
+ * Use `caller` (not `from`) for the caller's identity.
  */
 export async function sendDataPush(
   identifiers: string | Array<string | null | undefined>,
@@ -222,6 +221,7 @@ export async function sendDataPush(
   );
 
   if (badTokens.length > 0) {
+    console.warn(`[Push] Pruning ${badTokens.length} invalid FCM token(s)`);
     await pruneInvalidTokens(resolvedIds, badTokens).catch(() => {});
   }
 

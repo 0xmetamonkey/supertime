@@ -1,5 +1,5 @@
 import { initializeApp, getApps, getApp } from "firebase/app";
-import { getMessaging, getToken, onMessage, Messaging } from "firebase/messaging";
+import { getMessaging, getToken, Messaging } from "firebase/messaging";
 
 const firebaseConfig = {
   apiKey: process.env.NEXT_PUBLIC_FIREBASE_API_KEY,
@@ -36,61 +36,34 @@ export const requestForToken = async () => {
           ? "granted"
           : await Notification.requestPermission();
       if (permission !== "granted") {
-        console.log("[Firebase] Notification permission not granted:", permission);
         return null;
       }
     }
 
     if (!messaging) {
-      console.warn("[Firebase] Firebase messaging is not initialized (missing config).");
+      console.warn("[Firebase] Messaging is not initialized (missing config).");
       return null;
     }
 
-    let serviceWorkerRegistration: ServiceWorkerRegistration | undefined;
-    if (typeof navigator !== "undefined" && "serviceWorker" in navigator) {
-      try {
-        const reg = await navigator.serviceWorker.register("/sw.js", { scope: "/" });
-        console.log("[Firebase] Service worker registered:", reg.scope);
-        serviceWorkerRegistration = await navigator.serviceWorker.ready;
-        console.log("[Firebase] Service worker ready:", serviceWorkerRegistration.active?.scriptURL);
-      } catch (swErr) {
-        console.warn("[Firebase] Service worker registration failed:", swErr);
-      }
+    if (typeof navigator === "undefined" || !("serviceWorker" in navigator)) {
+      return null;
     }
 
-    // 1. Try Firebase FCM token
+    let serviceWorkerRegistration: ServiceWorkerRegistration;
     try {
-      const currentToken = await getToken(messaging, {
-        vapidKey: process.env.NEXT_PUBLIC_FIREBASE_VAPID_KEY,
-        serviceWorkerRegistration,
-      });
-
-      if (currentToken) {
-        console.log("[Firebase] FCM token generated:", currentToken.substring(0, 20) + "...");
-        return currentToken;
-      }
-    } catch (fcmErr: unknown) {
-      const msg = fcmErr instanceof Error ? fcmErr.message : String(fcmErr);
-      console.error(
-        "[Firebase] FCM token failed:",
-        msg,
-        "— check that the browser's push service is connected (gcm-internals) and that NEXT_PUBLIC_FIREBASE_VAPID_KEY matches the Firebase console."
-      );
+      await navigator.serviceWorker.register("/sw.js", { scope: "/" });
+      serviceWorkerRegistration = await navigator.serviceWorker.ready;
+    } catch (swErr) {
+      console.warn("[Firebase] Service worker registration failed:", swErr);
       return null;
     }
 
-    console.log('[Firebase] No registration token available.');
-    return null;
+    return await getToken(messaging, {
+      vapidKey: process.env.NEXT_PUBLIC_FIREBASE_VAPID_KEY,
+      serviceWorkerRegistration,
+    });
   } catch (err: unknown) {
-    console.log('[Firebase] Error retrieving token:', err);
+    console.warn("[Firebase] Could not obtain an FCM token:", err);
     return null;
   }
 };
-
-export const onMessageListener = () =>
-  new Promise((resolve) => {
-    if (!messaging) return;
-    onMessage(messaging, (payload) => {
-      resolve(payload);
-    });
-  });
