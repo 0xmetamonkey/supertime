@@ -2187,15 +2187,15 @@ export default function RouletteStage({
           )}
         </AnimatePresence>
 
-        {/* Prominent Incoming Time Extension Prompt */}
+        {/* Prominent Center Incoming Time Extension Prompt (only when Auto-Accept is off) */}
         <AnimatePresence>
-          {peerRequestedTime && !hasRequestedTime && (
+          {peerRequestedTime && !hasRequestedTime && !autoAcceptTime && (
             <motion.div
-              initial={{ y: -14, opacity: 0, scale: 0.96 }}
-              animate={{ y: 0, opacity: 1, scale: 1 }}
-              exit={{ y: -14, opacity: 0, scale: 0.96 }}
+              initial={{ scale: 0.94, opacity: 0 }}
+              animate={{ scale: 1, opacity: 1 }}
+              exit={{ scale: 0.94, opacity: 0 }}
               transition={{ duration: 0.18 }}
-              className="absolute top-14 sm:top-16 2xl:top-20 inset-x-3 flex justify-center z-50 pointer-events-none"
+              className="absolute inset-0 flex items-center justify-center p-4 z-50 pointer-events-none"
             >
               <div className="pointer-events-auto w-full max-w-sm rounded-2xl bg-neutral-950/95 border-2 border-white/80 shadow-[0_14px_40px_rgba(0,0,0,0.75)] backdrop-blur-xl px-3.5 py-3 sm:px-4 flex items-center justify-between gap-3">
                 <div className="flex items-center gap-2.5 min-w-0 text-left">
