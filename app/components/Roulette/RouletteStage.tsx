@@ -553,6 +553,9 @@ export default function RouletteStage({
       setPeerRequestMeta({ cost: reqCost, seconds: reqSeconds, unlimited });
       setPeerRequestedTime(true);
       playTimeRequestSound();
+      try {
+        navigator.vibrate?.([70, 40, 70]);
+      } catch {}
     },
     onTimeExtended: (payload) => {
       const unlimited = Boolean(payload.unlimited || payload.addedSeconds === -1);
@@ -2179,6 +2182,64 @@ export default function RouletteStage({
               <div className="px-4 py-2 rounded-full bg-neutral-900/95 text-white font-semibold text-xs shadow-2xl border border-white/20 backdrop-blur-md flex items-center gap-2">
                 <VideoOff className="w-3.5 h-3.5" />
                 <span>{deviceError}</span>
+              </div>
+            </motion.div>
+          )}
+        </AnimatePresence>
+
+        {/* Prominent Incoming Time Extension Prompt */}
+        <AnimatePresence>
+          {peerRequestedTime && !hasRequestedTime && (
+            <motion.div
+              initial={{ y: -14, opacity: 0, scale: 0.96 }}
+              animate={{ y: 0, opacity: 1, scale: 1 }}
+              exit={{ y: -14, opacity: 0, scale: 0.96 }}
+              transition={{ duration: 0.18 }}
+              className="absolute top-14 sm:top-16 2xl:top-20 inset-x-3 flex justify-center z-50 pointer-events-none"
+            >
+              <div className="pointer-events-auto w-full max-w-sm rounded-2xl bg-neutral-950/95 border-2 border-white/80 shadow-[0_14px_40px_rgba(0,0,0,0.75)] backdrop-blur-xl px-3.5 py-3 sm:px-4 flex items-center justify-between gap-3">
+                <div className="flex items-center gap-2.5 min-w-0 text-left">
+                  <div className="w-8 h-8 rounded-full bg-white text-black flex items-center justify-center shrink-0 animate-pulse">
+                    {peerRequestMeta?.unlimited ? (
+                      <InfinityIcon className="w-4 h-4" />
+                    ) : (
+                      <Clock className="w-4 h-4" />
+                    )}
+                  </div>
+                  <div className="min-w-0">
+                    <p className="text-xs sm:text-sm font-bold text-white truncate">
+                      {partnerMeta?.isCreator
+                        ? `${partnerMeta.displayName || partnerMeta.username} wants ${formatExtensionLabel(peerRequestMeta?.seconds || 30, peerRequestMeta?.unlimited)}`
+                        : `Partner requested ${formatExtensionLabel(peerRequestMeta?.seconds || 30, peerRequestMeta?.unlimited)}`}
+                    </p>
+                    <p className="text-[11px] text-neutral-400">
+                      Tap Accept or press <kbd className="px-1 py-0.5 rounded bg-white/10 text-neutral-200 font-mono text-[10px]">T</kbd> to extend
+                    </p>
+                  </div>
+                </div>
+                <div className="flex items-center gap-1.5 shrink-0">
+                  <button
+                    type="button"
+                    onClick={handleAcceptExtension}
+                    disabled={isProcessingPayment}
+                    className="px-3.5 py-2 rounded-full bg-white text-black hover:bg-neutral-200 active:scale-95 text-xs font-bold flex items-center gap-1 shadow transition-all cursor-pointer disabled:opacity-50"
+                  >
+                    <Check className="w-3.5 h-3.5 stroke-[2.5]" />
+                    <span>Accept</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setPeerRequestedTime(false);
+                      setPeerRequestMeta(null);
+                    }}
+                    aria-label="Dismiss time request"
+                    title="Dismiss"
+                    className="p-1.5 rounded-full bg-white/10 hover:bg-white/20 text-neutral-300 hover:text-white transition-colors cursor-pointer"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                </div>
               </div>
             </motion.div>
           )}
