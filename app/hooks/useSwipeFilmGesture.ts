@@ -5,11 +5,13 @@ import { useRef, useEffect, useCallback } from 'react';
 interface UseSwipeFilmGestureOptions {
   enabled: boolean;
   onStep: (direction: 1 | -1) => void;
+  /** Optional vertical swipe/drag/wheel callback (e.g. cycling Face-Lab Laughs masks) */
+  onVerticalStep?: (direction: 1 | -1) => void;
 }
 
 const INITIAL_THRESHOLD_PX = 26;
 const SCRUB_THRESHOLD_PX = 72;
-const LOCK_HORIZONTAL_PX = 10;
+const LOCK_AXIS_PX = 10;
 const VERTICAL_ABORT_PX = 40;
 
 function isInteractiveTarget(target: EventTarget | null): boolean {
@@ -22,15 +24,24 @@ function isInteractiveTarget(target: EventTarget | null): boolean {
 }
 
 /**
- * Responsive horizontal gesture controller for mobile thumb swipes (native Touch
- * Events with non-passive horizontal lock + fast flick-on-release), desktop
- * mouse/pen drag, and trackpad horizontal scroll.
+ * Responsive 2D swipe & drag controller:
+ * - Horizontal swipe / drag / wheel cycles camera film looks (`onStep`)
+ * - Vertical swipe / drag / wheel cycles Face-Lab Laughs masks (`onVerticalStep`, when provided)
+ * Works seamlessly across mobile thumbs (non-passive axis lock), mouse/pen drag, and trackpad.
  */
-export function useSwipeFilmGesture({ enabled, onStep }: UseSwipeFilmGestureOptions) {
+export function useSwipeFilmGesture({
+  enabled,
+  onStep,
+  onVerticalStep,
+}: UseSwipeFilmGestureOptions) {
   const onStepRef = useRef(onStep);
+  const onVerticalStepRef = useRef(onVerticalStep);
   useEffect(() => {
     onStepRef.current = onStep;
   }, [onStep]);
+  useEffect(() => {
+    onVerticalStepRef.current = onVerticalStep;
+  }, [onVerticalStep]);
 
   const wheelLockRef = useRef<number>(0);
   const cleanupDragRef = useRef<(() => void) | null>(null);
@@ -54,12 +65,13 @@ export function useSwipeFilmGesture({ enabled, onStep }: UseSwipeFilmGestureOpti
       cleanupDragRef.current?.();
 
       const touchId = initialTouch.identifier;
+      const supportsVertical = Boolean(onVerticalStepRef.current);
       let anchorX = initialTouch.clientX;
       let anchorY = initialTouch.clientY;
       let lastX = initialTouch.clientX;
       let lastY = initialTouch.clientY;
       let hasStepped = false;
-      let lockedHorizontal = false;
+      let lockedAxis: 'x' | 'y' | null = null;
       let aborted = false;
 
       const findTouch = (list: TouchList): Touch | null => {
@@ -86,27 +98,33 @@ export function useSwipeFilmGesture({ enabled, onStep }: UseSwipeFilmGestureOpti
         const dx = touch.clientX - anchorX;
         const dy = touch.clientY - anchorY;
 
-        if (!lockedHorizontal && Math.abs(dy) > VERTICAL_ABORT_PX && Math.abs(dy) > Math.abs(dx) * 1.5) {
+        if (!supportsVertical && !lockedAxis && Math.abs(dy) > VERTICAL_ABORT_PX && Math.abs(dy) > Math.abs(dx) * 1.5) {
           aborted = true;
           teardown();
           return;
         }
 
-        const isHorizontalIntent =
-          lockedHorizontal || (Math.abs(dx) >= LOCK_HORIZONTAL_PX && Math.abs(dx) >= Math.abs(dy) * 0.85);
-
-        if (isHorizontalIntent) {
-          lockedHorizontal = true;
-          if (ev.cancelable) {
-            ev.preventDefault();
+        if (!lockedAxis) {
+          if (Math.abs(dx) >= LOCK_AXIS_PX && Math.abs(dx) >= Math.abs(dy) * 0.9) {
+            lockedAxis = 'x';
+          } else if (supportsVertical && Math.abs(dy) >= LOCK_AXIS_PX && Math.abs(dy) > Math.abs(dx) * 1.05) {
+            lockedAxis = 'y';
           }
         }
 
+        if (lockedAxis && ev.cancelable) {
+          ev.preventDefault();
+        }
+
         const threshold = hasStepped ? SCRUB_THRESHOLD_PX : INITIAL_THRESHOLD_PX;
-        if (Math.abs(dx) >= threshold && isHorizontalIntent) {
+        if (lockedAxis === 'x' && Math.abs(dx) >= threshold) {
           hasStepped = true;
-          const dir: 1 | -1 = dx < 0 ? 1 : -1;
-          onStepRef.current(dir);
+          onStepRef.current(dx < 0 ? 1 : -1);
+          anchorX = touch.clientX;
+          anchorY = touch.clientY;
+        } else if (lockedAxis === 'y' && supportsVertical && Math.abs(dy) >= threshold) {
+          hasStepped = true;
+          onVerticalStepRef.current?.(dy < 0 ? 1 : -1);
           anchorX = touch.clientX;
           anchorY = touch.clientY;
         }
@@ -122,9 +140,10 @@ export function useSwipeFilmGesture({ enabled, onStep }: UseSwipeFilmGestureOpti
         if (!aborted && !hasStepped) {
           const dx = lastX - anchorX;
           const dy = lastY - anchorY;
-          if (Math.abs(dx) >= INITIAL_THRESHOLD_PX && Math.abs(dx) >= Math.abs(dy) * 0.85) {
-            const dir: 1 | -1 = dx < 0 ? 1 : -1;
-            onStepRef.current(dir);
+          if (Math.abs(dx) >= INITIAL_THRESHOLD_PX && Math.abs(dx) >= Math.abs(dy) * 0.9) {
+            onStepRef.current(dx < 0 ? 1 : -1);
+          } else if (supportsVertical && Math.abs(dy) >= INITIAL_THRESHOLD_PX && Math.abs(dy) > Math.abs(dx) * 1.05) {
+            onVerticalStepRef.current?.(dy < 0 ? 1 : -1);
           }
         }
         teardown();
@@ -148,7 +167,6 @@ export function useSwipeFilmGesture({ enabled, onStep }: UseSwipeFilmGestureOpti
   const onPointerDown = useCallback(
     (e: React.PointerEvent<HTMLElement>) => {
       if (!enabled) return;
-      // Touch input is handled directly by onTouchStart for mobile browser reliability
       if (e.pointerType === 'touch') return;
       if (e.pointerType === 'mouse' && e.button !== 0) return;
       if (isInteractiveTarget(e.target)) return;
@@ -156,11 +174,13 @@ export function useSwipeFilmGesture({ enabled, onStep }: UseSwipeFilmGestureOpti
       cleanupDragRef.current?.();
 
       const pointerId = e.pointerId;
+      const supportsVertical = Boolean(onVerticalStepRef.current);
       let anchorX = e.clientX;
       let anchorY = e.clientY;
       let lastX = e.clientX;
       let lastY = e.clientY;
       let hasStepped = false;
+      let lockedAxis: 'x' | 'y' | null = null;
       let aborted = false;
 
       const handleMove = (ev: PointerEvent) => {
@@ -170,20 +190,35 @@ export function useSwipeFilmGesture({ enabled, onStep }: UseSwipeFilmGestureOpti
         const dx = ev.clientX - anchorX;
         const dy = ev.clientY - anchorY;
 
-        if (Math.abs(dy) > VERTICAL_ABORT_PX && Math.abs(dy) > Math.abs(dx) * 1.5) {
+        if (!supportsVertical && !lockedAxis && Math.abs(dy) > VERTICAL_ABORT_PX && Math.abs(dy) > Math.abs(dx) * 1.5) {
           aborted = true;
           teardown();
           return;
         }
 
+        if (!lockedAxis) {
+          if (Math.abs(dx) >= LOCK_AXIS_PX && Math.abs(dx) >= Math.abs(dy) * 0.9) {
+            lockedAxis = 'x';
+          } else if (supportsVertical && Math.abs(dy) >= LOCK_AXIS_PX && Math.abs(dy) > Math.abs(dx) * 1.05) {
+            lockedAxis = 'y';
+          }
+        }
+
         const threshold = hasStepped ? SCRUB_THRESHOLD_PX : INITIAL_THRESHOLD_PX;
-        if (Math.abs(dx) >= threshold && Math.abs(dx) >= Math.abs(dy) * 0.85) {
+        if (lockedAxis === 'x' && Math.abs(dx) >= threshold) {
           try {
             window.getSelection()?.removeAllRanges();
           } catch {}
           hasStepped = true;
-          const dir: 1 | -1 = dx < 0 ? 1 : -1;
-          onStepRef.current(dir);
+          onStepRef.current(dx < 0 ? 1 : -1);
+          anchorX = ev.clientX;
+          anchorY = ev.clientY;
+        } else if (lockedAxis === 'y' && supportsVertical && Math.abs(dy) >= threshold) {
+          try {
+            window.getSelection()?.removeAllRanges();
+          } catch {}
+          hasStepped = true;
+          onVerticalStepRef.current?.(dy < 0 ? 1 : -1);
           anchorX = ev.clientX;
           anchorY = ev.clientY;
         }
@@ -196,9 +231,10 @@ export function useSwipeFilmGesture({ enabled, onStep }: UseSwipeFilmGestureOpti
         if (!aborted && !hasStepped) {
           const dx = lastX - anchorX;
           const dy = lastY - anchorY;
-          if (Math.abs(dx) >= INITIAL_THRESHOLD_PX && Math.abs(dx) >= Math.abs(dy) * 0.85) {
-            const dir: 1 | -1 = dx < 0 ? 1 : -1;
-            onStepRef.current(dir);
+          if (Math.abs(dx) >= INITIAL_THRESHOLD_PX && Math.abs(dx) >= Math.abs(dy) * 0.9) {
+            onStepRef.current(dx < 0 ? 1 : -1);
+          } else if (supportsVertical && Math.abs(dy) >= INITIAL_THRESHOLD_PX && Math.abs(dy) > Math.abs(dx) * 1.05) {
+            onVerticalStepRef.current?.(dy < 0 ? 1 : -1);
           }
         }
         teardown();
@@ -222,12 +258,19 @@ export function useSwipeFilmGesture({ enabled, onStep }: UseSwipeFilmGestureOpti
   const onWheel = useCallback(
     (e: React.WheelEvent<HTMLElement>) => {
       if (!enabled) return;
+      const now = performance.now();
+      if (now - wheelLockRef.current <= 360) return;
+
       if (Math.abs(e.deltaX) >= 22 && Math.abs(e.deltaX) > Math.abs(e.deltaY) * 1.2) {
-        const now = performance.now();
-        if (now - wheelLockRef.current > 360) {
-          wheelLockRef.current = now;
-          onStepRef.current(e.deltaX > 0 ? 1 : -1);
-        }
+        wheelLockRef.current = now;
+        onStepRef.current(e.deltaX > 0 ? 1 : -1);
+      } else if (
+        onVerticalStepRef.current &&
+        Math.abs(e.deltaY) >= 26 &&
+        Math.abs(e.deltaY) > Math.abs(e.deltaX) * 1.25
+      ) {
+        wheelLockRef.current = now;
+        onVerticalStepRef.current(e.deltaY > 0 ? 1 : -1);
       }
     },
     [enabled]

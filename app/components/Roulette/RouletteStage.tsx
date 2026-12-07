@@ -30,9 +30,19 @@ import {
   getCameraFilterPreset,
   stepCameraFilter,
 } from '@/app/utils/cameraFilters';
+import {
+  getFaceMaskPreset,
+  stepFaceMask,
+} from '@/app/utils/faceMaskRenderer';
 import { useSwipeFilmGesture } from '@/app/hooks/useSwipeFilmGesture';
 import Link from 'next/link';
 import AudioMeter from './AudioMeter';
+import {
+  ScreenShareButton,
+  LocalScreenSharePill,
+  PartnerScreenSharePill,
+  ScreenShareErrorToast,
+} from './ScreenSharePanel';
 import MediaCapabilityNotice from '@/app/components/MediaCapabilityNotice';
 import UpgradeModal from '@/app/components/UpgradeModal';
 import { useWebRTC } from '@/app/hooks/useWebRTC';
@@ -295,6 +305,9 @@ export default function RouletteStage({
   const remoteAudioRef = useRef<HTMLAudioElement | null>(null);
   const [isAudioLocked, setIsAudioLocked] = useState<boolean>(false);
   const [isRemoteVideoPlaying, setIsRemoteVideoPlaying] = useState<boolean>(false);
+  const [isPartnerScreenSharing, setIsPartnerScreenSharing] = useState<boolean>(false);
+  const [isScreenSpotlight, setIsScreenSpotlight] = useState<boolean>(true);
+  const isScreenSharingRef = useRef<boolean>(false);
 
   // Audio Output Routing (Speaker vs Earpiece)
   const [audioOutputRoute, setAudioOutputRoute] = useState<'speaker' | 'earpiece'>('speaker');
@@ -461,8 +474,14 @@ export default function RouletteStage({
       setPeerRequestMeta(null);
       setShowDurationMenu(false);
       setIsRemoteVideoPlaying(false);
+      setIsPartnerScreenSharing(false);
+      setIsScreenSpotlight(true);
       setChatMessages([]);
       setUnreadChatCount(0);
+
+      if (isScreenSharingRef.current) {
+        socketSendSignal(match.roomId, 'screen_share', { active: true });
+      }
 
       if (match.role === 'initiator') {
         // No artificial delay: the server has already placed both peers in the
@@ -497,6 +516,10 @@ export default function RouletteStage({
           if (signal.data) {
             await handleIceCandidateRef.current(signal.data);
           }
+        } else if (signal.type === 'screen_share') {
+          const active = Boolean(signal.data?.active);
+          setIsPartnerScreenSharing(active);
+          if (active) setIsScreenSpotlight(true);
         }
       } catch (err) {
         console.error('[Roulette Stage] Error handling signal:', signal.type, err);
@@ -649,6 +672,11 @@ export default function RouletteStage({
     deviceError,
     cameraFilter,
     setCameraFilter,
+    faceMask,
+    setFaceMask,
+    isScreenSharing,
+    canScreenShare,
+    screenShareError,
     initLocalStream,
     createOffer,
     handleOffer,
@@ -660,6 +688,10 @@ export default function RouletteStage({
     flipCamera,
     switchDevice,
     prewarmPeerConnection,
+    startScreenShare,
+    stopScreenShare,
+    toggleScreenShare,
+    clearScreenShareError,
   } = useWebRTC({
     initialStream: initialLocalStream,
     mode: callMode,
@@ -705,9 +737,18 @@ export default function RouletteStage({
   handleOfferRef.current = handleOffer;
   handleAnswerRef.current = handleAnswer;
   handleIceCandidateRef.current = handleIceCandidate;
+  isScreenSharingRef.current = isScreenSharing;
+
+  // Notify partner whenever local screen sharing toggles inside an active room
+  useEffect(() => {
+    if (!roomId) return;
+    socketSendSignal(roomId, 'screen_share', { active: isScreenSharing });
+  }, [isScreenSharing, roomId, socketSendSignal]);
 
   const cameraFilterRef = useRef(cameraFilter);
   cameraFilterRef.current = cameraFilter;
+  const faceMaskRef = useRef(faceMask);
+  faceMaskRef.current = faceMask;
 
   const triggerFilterChange = useCallback(
     (nextId: ReturnType<typeof stepCameraFilter>, source: 'hand' | 'swipe' | 'pick') => {
@@ -720,24 +761,44 @@ export default function RouletteStage({
     [setCameraFilter]
   );
 
+  const triggerMaskChange = useCallback(
+    (nextMaskId: ReturnType<typeof stepFaceMask>, source: 'hand' | 'swipe' | 'pick') => {
+      setFaceMask(nextMaskId);
+      const preset = getFaceMaskPreset(nextMaskId);
+      setFilterToast({ label: preset.label, desc: preset.desc, source });
+      if (filterToastTimerRef.current) clearTimeout(filterToastTimerRef.current);
+      filterToastTimerRef.current = setTimeout(() => setFilterToast(null), 1350);
+    },
+    [setFaceMask]
+  );
+
   // Hand-wave swipe detector on local Supertalks video preview
   useEffect(() => {
-    if (callMode !== 'video' || isVideoMuted || !localStream) return;
+    if (callMode !== 'video' || isVideoMuted || isScreenSharing || !localStream) return;
     const detector = attachHandSwipeDetector(
       () => localVideoRef.current,
       (dir) => {
         const nextId = stepCameraFilter(cameraFilterRef.current, dir);
         triggerFilterChange(nextId, 'hand');
       },
-      { mirrored: facingMode === 'user' }
+      {
+        mirrored: facingMode === 'user',
+        onVerticalSwipe: (dir) => {
+          const nextMask = stepFaceMask(faceMaskRef.current, dir);
+          triggerMaskChange(nextMask, 'hand');
+        },
+      }
     );
     return () => detector.stop();
-  }, [callMode, isVideoMuted, localStream, facingMode, triggerFilterChange]);
+  }, [callMode, isVideoMuted, isScreenSharing, localStream, facingMode, triggerFilterChange, triggerMaskChange]);
 
   const swipeFilmHandlers = useSwipeFilmGesture({
-    enabled: callMode === 'video',
+    enabled: callMode === 'video' && !isScreenSharing,
     onStep: (dir) => {
       triggerFilterChange(stepCameraFilter(cameraFilterRef.current, dir), 'swipe');
+    },
+    onVerticalStep: (dir) => {
+      triggerMaskChange(stepFaceMask(faceMaskRef.current, dir), 'swipe');
     },
   });
 
@@ -1006,6 +1067,7 @@ export default function RouletteStage({
     setPeerRequestMeta(null);
     setShowDurationMenu(false);
     setIsRemoteVideoPlaying(false);
+    setIsPartnerScreenSharing(false);
     setShowPartnerDossier(false);
     setChatMessages([]);
     setUnreadChatCount(0);
@@ -1066,6 +1128,7 @@ export default function RouletteStage({
     setPeerRequestMeta(null);
     setShowDurationMenu(false);
     setIsRemoteVideoPlaying(false);
+    setIsPartnerScreenSharing(false);
     setChatMessages([]);
     setUnreadChatCount(0);
     setSessionState('searching');
@@ -1257,6 +1320,8 @@ export default function RouletteStage({
       const key = e.key.toLowerCase();
       if (key === 'm') {
         toggleAudio();
+      } else if (key === 's' && callMode === 'video' && canScreenShare) {
+        toggleScreenShare();
       } else if (key === 'c') {
         setIsChatOpen((prev) => !prev);
       } else if (key === 't') {
@@ -1284,6 +1349,9 @@ export default function RouletteStage({
     isChatOpen,
     onClose,
     toggleAudio,
+    callMode,
+    canScreenShare,
+    toggleScreenShare,
     peerRequestedTime,
     handleAcceptExtension,
     handleRequestExtension,
@@ -1576,9 +1644,11 @@ export default function RouletteStage({
       {/* Main Dual Video Canvas */}
       <div className="flex-1 min-h-0 flex flex-col md:flex-row w-full relative">
         {/* Remote Video (Stranger / Artist) */}
-        <div 
+        <div
           onClick={unlockAudio}
-          className="flex-1 relative flex items-center justify-center bg-neutral-900 overflow-hidden border-b md:border-b-0 md:border-r border-neutral-800 cursor-pointer"
+          className={`${
+            isPartnerScreenSharing && isScreenSpotlight ? 'flex-[4]' : 'flex-1'
+          } relative flex items-center justify-center bg-neutral-900 overflow-hidden border-b md:border-b-0 md:border-r border-neutral-800 cursor-pointer transition-all duration-300`}
         >
           <audio ref={remoteAudioRef} autoPlay playsInline />
 
@@ -1593,7 +1663,11 @@ export default function RouletteStage({
                 setIsRemoteVideoPlaying(true);
               }
             }}
-            className="w-full h-full object-cover"
+            className={
+              isPartnerScreenSharing
+                ? 'w-full h-full object-contain bg-black'
+                : 'w-full h-full object-cover'
+            }
           />
 
           {/* Audio-Only Mode Voice Stage for Remote Peer */}
@@ -1738,6 +1812,12 @@ export default function RouletteStage({
             )}
           </div>
 
+          <PartnerScreenSharePill
+            isSharing={isPartnerScreenSharing}
+            isSpotlight={isScreenSpotlight}
+            onToggleSpotlight={() => setIsScreenSpotlight((prev) => !prev)}
+          />
+
           {/* Remote Audio Meter */}
           {remoteStream && (
             <AudioMeter
@@ -1747,9 +1827,13 @@ export default function RouletteStage({
           )}
         </div>
 
-        {/* Local Video (Self Preview — Drag/Swipe/Wave to switch camera film looks) */}
+        {/* Local Video (Self Preview — Horizontal swipe = film look, Vertical swipe = Laughs face mask) */}
         <div
-          className="flex-1 relative flex items-center justify-center bg-black overflow-hidden touch-pan-y overscroll-x-none select-none cursor-grab active:cursor-grabbing"
+          className={`${
+            isPartnerScreenSharing && isScreenSpotlight ? 'h-32 md:h-auto md:flex-1' : 'flex-1'
+          } relative flex items-center justify-center bg-black overflow-hidden touch-none overscroll-none select-none ${
+            isScreenSharing ? '' : 'cursor-grab active:cursor-grabbing'
+          } transition-all duration-300`}
           {...swipeFilmHandlers}
         >
           <video
@@ -1757,7 +1841,17 @@ export default function RouletteStage({
             autoPlay
             playsInline
             muted
-            className={`w-full h-full object-cover ${facingMode === 'user' ? 'scale-x-[-1]' : ''}`}
+            className={
+              isScreenSharing
+                ? 'w-full h-full object-contain bg-black'
+                : `w-full h-full object-cover ${facingMode === 'user' ? 'scale-x-[-1]' : ''}`
+            }
+          />
+
+          <LocalScreenSharePill
+            isSharing={isScreenSharing}
+            onStop={stopScreenShare}
+            onSwitch={startScreenShare}
           />
 
           <AnimatePresence>
@@ -2247,23 +2341,35 @@ export default function RouletteStage({
             <>
               <button
                 onClick={toggleVideo}
-                className={`p-2 sm:p-3 2xl:p-3.5 rounded-full transition-all active:scale-95 border cursor-pointer focus-visible:ring-2 focus-visible:ring-white focus-visible:outline-none ${
-                  isVideoMuted
-                    ? 'bg-white text-black border-white'
-                    : 'bg-neutral-900/90 text-white border-white/10 hover:bg-neutral-800'
+                disabled={isScreenSharing}
+                className={`p-2 sm:p-3 2xl:p-3.5 rounded-full transition-all active:scale-95 border focus-visible:ring-2 focus-visible:ring-white focus-visible:outline-none ${
+                  isScreenSharing
+                    ? 'bg-neutral-900/50 text-neutral-500 border-white/5 opacity-50 cursor-not-allowed'
+                    : isVideoMuted
+                    ? 'bg-white text-black border-white cursor-pointer'
+                    : 'bg-neutral-900/90 text-white border-white/10 hover:bg-neutral-800 cursor-pointer'
                 }`}
-                title={isVideoMuted ? 'Turn Camera On' : 'Turn Camera Off'}
+                title={isScreenSharing ? 'Camera paused while screen sharing' : isVideoMuted ? 'Turn Camera On' : 'Turn Camera Off'}
               >
                 {isVideoMuted ? <VideoOff className="w-4 h-4 sm:w-5 sm:h-5 2xl:w-6 2xl:h-6" /> : <VideoIcon className="w-4 h-4 sm:w-5 sm:h-5 2xl:w-6 2xl:h-6" />}
               </button>
 
               <button
                 onClick={flipCamera}
-                className="p-2 sm:p-3 2xl:p-3.5 rounded-full bg-neutral-900/90 text-white border border-white/10 hover:bg-neutral-800 active:scale-95 transition-all cursor-pointer focus-visible:ring-2 focus-visible:ring-white focus-visible:outline-none"
-                title="Flip Camera (Front/Back)"
+                disabled={isScreenSharing}
+                className={`p-2 sm:p-3 2xl:p-3.5 rounded-full bg-neutral-900/90 text-white border border-white/10 active:scale-95 transition-all focus-visible:ring-2 focus-visible:ring-white focus-visible:outline-none ${
+                  isScreenSharing ? 'opacity-50 cursor-not-allowed' : 'hover:bg-neutral-800 cursor-pointer'
+                }`}
+                title={isScreenSharing ? 'Stop screen share to flip camera' : 'Flip Camera (Front/Back)'}
               >
                 <SwitchCamera className="w-4 h-4 sm:w-5 sm:h-5 2xl:w-6 2xl:h-6" />
               </button>
+
+              <ScreenShareButton
+                isScreenSharing={isScreenSharing}
+                canScreenShare={canScreenShare}
+                onToggle={toggleScreenShare}
+              />
             </>
           )}
 
@@ -2416,6 +2522,11 @@ export default function RouletteStage({
       <UpgradeModal
         isOpen={isUpgradeCheckoutOpen}
         onClose={() => setIsUpgradeCheckoutOpen(false)}
+      />
+
+      <ScreenShareErrorToast
+        error={screenShareError}
+        onDismiss={clearScreenShareError}
       />
     </div>
   );

@@ -8,6 +8,11 @@ import {
   persistCameraFilter,
   readSavedCameraFilter,
 } from '@/app/utils/cameraFilters';
+import {
+  FaceMaskId,
+  persistFaceMask,
+  readSavedFaceMask,
+} from '@/app/utils/faceMaskRenderer';
 
 export interface UseWebRTCOptions {
   onIceCandidate?: (candidate: RTCIceCandidate) => void;
@@ -220,6 +225,10 @@ export function useWebRTC(options?: UseWebRTCOptions) {
   const [isSwitchingDevice, setIsSwitchingDevice] = useState<boolean>(false);
   const [deviceError, setDeviceError] = useState<string | null>(null);
   const [cameraFilter, setCameraFilterState] = useState<CameraFilterId>(() => readSavedCameraFilter());
+  const [faceMask, setFaceMaskState] = useState<FaceMaskId>(() => readSavedFaceMask());
+  const [isScreenSharing, setIsScreenSharing] = useState<boolean>(false);
+  const [canScreenShare, setCanScreenShare] = useState<boolean>(false);
+  const [screenShareError, setScreenShareError] = useState<string | null>(null);
 
   const pcRef = useRef<RTCPeerConnection | null>(null);
   /** True once the current peer connection produced an offer/answer. */
@@ -228,9 +237,15 @@ export function useWebRTC(options?: UseWebRTCOptions) {
   const pcCreatedAtRef = useRef<number>(0);
   const localStreamRef = useRef<MediaStream | null>(options?.initialStream || null);
   const rawVideoTrackRef = useRef<MediaStreamTrack | null>(options?.initialStream?.getVideoTracks()[0] || null);
+  const screenStreamRef = useRef<MediaStream | null>(null);
+  const cameraTrackBeforeShareRef = useRef<MediaStreamTrack | null>(null);
+  const videoMutedBeforeShareRef = useRef<boolean>(false);
+  const isScreenSharingRef = useRef<boolean>(false);
   const filterPipelineRef = useRef<FilteredVideoPipeline | null>(null);
   const cameraFilterRef = useRef<CameraFilterId>(cameraFilter);
   cameraFilterRef.current = cameraFilter;
+  const faceMaskRef = useRef<FaceMaskId>(faceMask);
+  faceMaskRef.current = faceMask;
   const remoteStreamRef = useRef<MediaStream | null>(null);
   const pendingCandidatesRef = useRef<RTCIceCandidateInit[]>([]);
   const iceConfigRef = useRef<RTCConfiguration>(options?.iceServers || DEFAULT_ICE_SERVERS);
@@ -247,8 +262,12 @@ export function useWebRTC(options?: UseWebRTCOptions) {
     return iceConfigRef.current;
   }, []);
 
-  // Pre-warm TURN credentials immediately on hook mount so matchmaking stays instant
+  // Pre-warm TURN credentials & detect display-capture capability on mount
   useEffect(() => {
+    setCanScreenShare(
+      typeof navigator !== 'undefined' &&
+        typeof navigator.mediaDevices?.getDisplayMedia === 'function'
+    );
     if (!options?.iceServers) {
       ensureIceConfig().catch(() => {});
     }
@@ -285,13 +304,14 @@ export function useWebRTC(options?: UseWebRTCOptions) {
   }, []);
 
   const applyFilterToStream = useCallback(
-    async (filterId: CameraFilterId, streamOverride?: MediaStream | null) => {
+    async (filterId: CameraFilterId, maskId: FaceMaskId, streamOverride?: MediaStream | null) => {
+      if (isScreenSharingRef.current) return;
       const stream = streamOverride || localStreamRef.current;
       const rawTrack = rawVideoTrackRef.current || stream?.getVideoTracks()[0] || null;
       if (!stream || !rawTrack) return;
       rawVideoTrackRef.current = rawTrack;
 
-      if (filterId === 'natural') {
+      if (filterId === 'natural' && maskId === 'none') {
         if (filterPipelineRef.current) {
           filterPipelineRef.current.destroy();
           filterPipelineRef.current = null;
@@ -302,10 +322,11 @@ export function useWebRTC(options?: UseWebRTCOptions) {
 
       if (filterPipelineRef.current) {
         filterPipelineRef.current.setFilter(filterId);
+        filterPipelineRef.current.setMask(maskId);
         return;
       }
 
-      const pipeline = createFilteredVideoPipeline(rawTrack, filterId);
+      const pipeline = createFilteredVideoPipeline(rawTrack, filterId, maskId);
       if (!pipeline) return;
       filterPipelineRef.current = pipeline;
       await syncOutgoingVideoTrack(stream, pipeline.track);
@@ -318,7 +339,17 @@ export function useWebRTC(options?: UseWebRTCOptions) {
       setCameraFilterState(nextId);
       cameraFilterRef.current = nextId;
       persistCameraFilter(nextId);
-      await applyFilterToStream(nextId);
+      await applyFilterToStream(nextId, faceMaskRef.current);
+    },
+    [applyFilterToStream]
+  );
+
+  const setFaceMask = useCallback(
+    async (nextMaskId: FaceMaskId) => {
+      setFaceMaskState(nextMaskId);
+      faceMaskRef.current = nextMaskId;
+      persistFaceMask(nextMaskId);
+      await applyFilterToStream(cameraFilterRef.current, nextMaskId);
     },
     [applyFilterToStream]
   );
@@ -553,8 +584,11 @@ export function useWebRTC(options?: UseWebRTCOptions) {
       // Render local media
       rawVideoTrackRef.current = stream.getVideoTracks()[0] || null;
       localStreamRef.current = stream;
-      if (cameraFilterRef.current !== 'natural' && rawVideoTrackRef.current) {
-        await applyFilterToStream(cameraFilterRef.current, stream);
+      if (
+        (cameraFilterRef.current !== 'natural' || faceMaskRef.current !== 'none') &&
+        rawVideoTrackRef.current
+      ) {
+        await applyFilterToStream(cameraFilterRef.current, faceMaskRef.current, stream);
       }
       setLocalStream(stream);
       setHasCameraPermission(true);
@@ -617,6 +651,18 @@ export function useWebRTC(options?: UseWebRTCOptions) {
         newTrack.enabled = oldTrack.enabled;
 
         if (kind === 'video') {
+          if (screenStreamRef.current) {
+            screenStreamRef.current.getTracks().forEach((t) => {
+              t.onended = null;
+              try { t.stop(); } catch {}
+            });
+            screenStreamRef.current = null;
+          }
+          if (isScreenSharingRef.current) {
+            isScreenSharingRef.current = false;
+            setIsScreenSharing(false);
+          }
+          cameraTrackBeforeShareRef.current = null;
           rawVideoTrackRef.current = newTrack;
           if (filterPipelineRef.current) {
             filterPipelineRef.current.updateSourceTrack(newTrack);
@@ -1017,6 +1063,7 @@ export function useWebRTC(options?: UseWebRTCOptions) {
 
   // Controls: Toggle Video
   const toggleVideo = useCallback(() => {
+    if (isScreenSharingRef.current) return;
     if (localStreamRef.current) {
       const videoTrack = localStreamRef.current.getVideoTracks()[0];
       if (videoTrack) {
@@ -1032,6 +1079,7 @@ export function useWebRTC(options?: UseWebRTCOptions) {
 
   // Controls: Flip camera (ideal for mobile phone testing)
   const flipCamera = useCallback(async () => {
+    if (isScreenSharingRef.current) return;
     const nextMode = facingMode === 'user' ? 'environment' : 'user';
     setFacingMode(nextMode);
     // Ignore the previously picked camera here — the facing mode must win.
@@ -1049,10 +1097,153 @@ export function useWebRTC(options?: UseWebRTCOptions) {
     await refreshDevices();
   }, [facingMode, initLocalStream, refreshDevices]);
 
+  // Controls: Stop Screen Share and restore prior camera feed cleanly
+  const stopScreenShare = useCallback(async () => {
+    if (!isScreenSharingRef.current && !screenStreamRef.current) return;
+
+    const existingDisplay = screenStreamRef.current;
+    screenStreamRef.current = null;
+    if (existingDisplay) {
+      existingDisplay.getTracks().forEach((t) => {
+        t.onended = null;
+        try { t.stop(); } catch {}
+      });
+    }
+
+    isScreenSharingRef.current = false;
+    setIsScreenSharing(false);
+    setScreenShareError(null);
+
+    const stream = localStreamRef.current;
+    const savedCam = cameraTrackBeforeShareRef.current;
+    cameraTrackBeforeShareRef.current = null;
+
+    if (stream && savedCam && savedCam.readyState === 'live') {
+      savedCam.enabled = !videoMutedBeforeShareRef.current;
+      rawVideoTrackRef.current = savedCam;
+      setIsVideoMuted(videoMutedBeforeShareRef.current);
+
+      if (cameraFilterRef.current !== 'natural' || faceMaskRef.current !== 'none') {
+        await applyFilterToStream(cameraFilterRef.current, faceMaskRef.current, stream);
+      } else {
+        await syncOutgoingVideoTrack(stream, savedCam);
+      }
+      setLocalStream(new MediaStream(stream.getTracks()));
+    } else if (optionsRef.current?.mode !== 'audio') {
+      // Camera track ended while sharing — re-acquire live camera cleanly
+      if (stream) {
+        stream.getVideoTracks().forEach((t) => stream.removeTrack(t));
+      }
+      await initLocalStream(facingMode, false, false);
+    }
+  }, [applyFilterToStream, facingMode, initLocalStream, syncOutgoingVideoTrack]);
+
+  // Controls: Start (or switch) Screen Share using getDisplayMedia + zero-renegotiation replaceTrack
+  const startScreenShare = useCallback(async (): Promise<boolean> => {
+    if (typeof navigator === 'undefined' || !navigator.mediaDevices?.getDisplayMedia) {
+      setScreenShareError('Screen sharing is not supported in this browser.');
+      return false;
+    }
+
+    setScreenShareError(null);
+    try {
+      const displayStream = await navigator.mediaDevices.getDisplayMedia({
+        video: { frameRate: { ideal: 30, max: 60 } },
+        audio: false,
+      });
+
+      const screenTrack = displayStream.getVideoTracks()[0];
+      if (!screenTrack) {
+        displayStream.getTracks().forEach((t) => t.stop());
+        setScreenShareError('No display video track was returned.');
+        return false;
+      }
+
+      try {
+        screenTrack.contentHint = 'detail';
+      } catch {}
+
+      // Pause active camera filter/mask pipeline without losing saved presets
+      if (filterPipelineRef.current) {
+        filterPipelineRef.current.destroy();
+        filterPipelineRef.current = null;
+      }
+
+      if (!isScreenSharingRef.current) {
+        cameraTrackBeforeShareRef.current =
+          rawVideoTrackRef.current || localStreamRef.current?.getVideoTracks()[0] || null;
+        videoMutedBeforeShareRef.current = isVideoMuted;
+      }
+
+      // Stop previous display stream if switching shared windows
+      if (screenStreamRef.current) {
+        screenStreamRef.current.getTracks().forEach((t) => {
+          t.onended = null;
+          try { t.stop(); } catch {}
+        });
+      }
+      screenStreamRef.current = displayStream;
+
+      let stream = localStreamRef.current;
+      if (!stream) {
+        stream = new MediaStream();
+        localStreamRef.current = stream;
+      }
+
+      screenTrack.onended = () => {
+        stopScreenShare();
+      };
+
+      isScreenSharingRef.current = true;
+      setIsScreenSharing(true);
+      setIsVideoMuted(false);
+
+      await syncOutgoingVideoTrack(stream, screenTrack);
+      setLocalStream(new MediaStream(stream.getTracks()));
+      return true;
+    } catch (err) {
+      const name = err instanceof Error ? err.name : '';
+      if (name === 'AbortError') {
+        return false;
+      }
+      if (name === 'NotAllowedError' || name === 'PermissionDeniedError') {
+        setScreenShareError('Screen sharing was canceled or blocked in browser permissions.');
+      } else {
+        setScreenShareError(
+          `Could not share screen: ${err instanceof Error ? err.message : 'unknown error'}`
+        );
+      }
+      return false;
+    }
+  }, [isVideoMuted, stopScreenShare, syncOutgoingVideoTrack]);
+
+  const toggleScreenShare = useCallback(async () => {
+    if (isScreenSharingRef.current) {
+      await stopScreenShare();
+    } else {
+      await startScreenShare();
+    }
+  }, [startScreenShare, stopScreenShare]);
+
+  const clearScreenShareError = useCallback(() => {
+    setScreenShareError(null);
+  }, []);
+
   // Total teardown on unmount
   useEffect(() => {
     return () => {
       cleanupPeerConnection();
+      if (screenStreamRef.current) {
+        screenStreamRef.current.getTracks().forEach((t) => {
+          t.onended = null;
+          try { t.stop(); } catch {}
+        });
+        screenStreamRef.current = null;
+      }
+      if (cameraTrackBeforeShareRef.current) {
+        try { cameraTrackBeforeShareRef.current.stop(); } catch {}
+        cameraTrackBeforeShareRef.current = null;
+      }
       if (filterPipelineRef.current) {
         filterPipelineRef.current.destroy();
         filterPipelineRef.current = null;
@@ -1083,6 +1274,11 @@ export function useWebRTC(options?: UseWebRTCOptions) {
     deviceError,
     cameraFilter,
     setCameraFilter,
+    faceMask,
+    setFaceMask,
+    isScreenSharing,
+    canScreenShare,
+    screenShareError,
     initLocalStream,
     createOffer,
     handleOffer,
@@ -1095,5 +1291,9 @@ export function useWebRTC(options?: UseWebRTCOptions) {
     switchDevice,
     refreshDevices,
     prewarmPeerConnection,
+    startScreenShare,
+    stopScreenShare,
+    toggleScreenShare,
+    clearScreenShareError,
   };
 }

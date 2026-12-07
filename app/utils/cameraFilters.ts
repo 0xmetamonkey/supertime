@@ -1,5 +1,11 @@
 'use client';
 
+import {
+  FaceMaskId,
+  FacePoseTracker,
+  drawLaughsFaceMask,
+} from './faceMaskRenderer';
+
 export type CameraFilterId =
   | 'natural'
   | 'silver-100'
@@ -203,22 +209,26 @@ function getGrainTileCanvas(): HTMLCanvasElement | null {
 export interface FilteredVideoPipeline {
   track: MediaStreamTrack;
   setFilter: (nextId: CameraFilterId) => void;
+  setMask: (nextMaskId: FaceMaskId) => void;
   updateSourceTrack: (nextSourceTrack: MediaStreamTrack) => void;
   destroy: () => void;
 }
 
 /**
  * Processes a raw camera MediaStreamTrack through an offscreen canvas with real-time
- * film color grading, subtle cached 16mm grain, vignette & optional cinema matte so
- * both local preview and remote callers/recordings receive the look seamlessly.
+ * film color grading, optional tracked Face-Lab Laughs mask, subtle cached 16mm grain,
+ * vignette & cinema matte so both local preview and remote callers receive the look seamlessly.
  */
 export function createFilteredVideoPipeline(
   initialSourceTrack: MediaStreamTrack,
-  initialFilterId: CameraFilterId
+  initialFilterId: CameraFilterId,
+  initialMaskId: FaceMaskId = 'none'
 ): FilteredVideoPipeline | null {
   if (typeof window === 'undefined' || typeof document === 'undefined') return null;
 
   let activeFilter = getCameraFilterPreset(initialFilterId);
+  let activeMask: FaceMaskId = initialMaskId;
+  let faceTracker: FacePoseTracker | null = activeMask !== 'none' ? new FacePoseTracker() : null;
   let destroyed = false;
 
   const video = document.createElement('video');
@@ -275,6 +285,30 @@ export function createFilteredVideoPipeline(
         ctx.restore();
       }
 
+      if (activeMask !== 'none') {
+        if (!faceTracker) faceTracker = new FacePoseTracker();
+        const now = performance.now();
+        const pose = faceTracker.update(video, now);
+        if (pose) {
+          drawLaughsFaceMask(
+            ctx,
+            {
+              cx: pose.cx * w,
+              cy: pose.cy * h,
+              faceW: pose.w * w,
+              faceH: pose.h * h,
+              angle: pose.angle,
+              mouthOpen: pose.mouthOpen,
+              blinkL: pose.blinkL,
+              blinkR: pose.blinkR,
+              alpha: pose.alpha,
+            },
+            activeMask,
+            now
+          );
+        }
+      }
+
       if (activeFilter.vignette > 0) {
         ctx.save();
         const outerR = Math.hypot(w, h) * 0.56;
@@ -324,6 +358,13 @@ export function createFilteredVideoPipeline(
       activeFilter = getCameraFilterPreset(nextId);
       drawFrame();
     },
+    setMask: (nextMaskId: FaceMaskId) => {
+      activeMask = nextMaskId;
+      if (activeMask !== 'none' && !faceTracker) {
+        faceTracker = new FacePoseTracker();
+      }
+      drawFrame();
+    },
     updateSourceTrack: (nextSourceTrack: MediaStreamTrack) => {
       video.srcObject = new MediaStream([nextSourceTrack]);
       video.play().catch(() => {});
@@ -333,6 +374,8 @@ export function createFilteredVideoPipeline(
       if (destroyed) return;
       destroyed = true;
       window.clearInterval(timerId);
+      faceTracker?.dispose();
+      faceTracker = null;
       video.pause();
       video.srcObject = null;
       try {
@@ -344,19 +387,20 @@ export function createFilteredVideoPipeline(
 
 /**
  * Ultra-lightweight optical motion-centroid swipe detector for live webcam feeds.
- * Downsamples to a tiny 32x24 luma grid (~0.1ms CPU) and triggers +1/-1 when a clear
- * horizontal hand wave crosses the frame within ~550ms. Zero heavy ML downloads.
+ * Downsamples to a tiny 32x24 luma grid (~0.1ms CPU) and triggers horizontal (+1/-1)
+ * for film looks or optional vertical (+1/-1) for Laughs face masks. Zero heavy ML downloads.
  */
 export function attachHandSwipeDetector(
   getVideo: () => HTMLVideoElement | null,
   onSwipe: (direction: 1 | -1) => void,
-  options?: { mirrored?: boolean }
+  options?: { mirrored?: boolean; onVerticalSwipe?: (direction: 1 | -1) => void }
 ): { stop: () => void } {
   if (typeof window === 'undefined' || typeof document === 'undefined') {
     return { stop: () => {} };
   }
 
   const mirrored = options?.mirrored ?? true;
+  const onVerticalSwipe = options?.onVerticalSwipe;
   const W = 32;
   const H = 24;
   const probeCanvas = document.createElement('canvas');
@@ -365,7 +409,7 @@ export function attachHandSwipeDetector(
   const pCtx = probeCanvas.getContext('2d', { willReadFrequently: true });
 
   let prevLuma: Float32Array | null = null;
-  const motionHistory: Array<{ t: number; cx: number }> = [];
+  const motionHistory: Array<{ t: number; cx: number; cy: number }> = [];
   let lastTriggerAt = 0;
 
   const tick = () => {
@@ -378,6 +422,7 @@ export function attachHandSwipeDetector(
 
     let totalWeight = 0;
     let weightedX = 0;
+    let weightedY = 0;
     let activePixels = 0;
 
     for (let y = 0; y < H; y++) {
@@ -392,6 +437,7 @@ export function attachHandSwipeDetector(
           if (diff > 24) {
             activePixels++;
             weightedX += x * diff;
+            weightedY += y * diff;
             totalWeight += diff;
           }
         }
@@ -410,17 +456,29 @@ export function attachHandSwipeDetector(
     if (totalWeight > 0 && activeRatio > 0.045 && activeRatio < 0.52) {
       const rawCx = weightedX / totalWeight / (W - 1);
       const cx = mirrored ? 1 - rawCx : rawCx;
-      motionHistory.push({ t: now, cx });
+      const cy = weightedY / totalWeight / (H - 1);
+      motionHistory.push({ t: now, cx, cy });
 
       if (motionHistory.length >= 4 && now - lastTriggerAt > 950) {
         const first = motionHistory[0];
         const last = motionHistory[motionHistory.length - 1];
         const deltaX = last.cx - first.cx;
+        const deltaY = last.cy - first.cy;
 
-        if (Math.abs(deltaX) >= 0.28 && now - first.t >= 110) {
-          lastTriggerAt = now;
-          motionHistory.length = 0;
-          onSwipe(deltaX > 0 ? 1 : -1);
+        if (now - first.t >= 110) {
+          if (Math.abs(deltaX) >= 0.28 && Math.abs(deltaX) >= Math.abs(deltaY) * 1.2) {
+            lastTriggerAt = now;
+            motionHistory.length = 0;
+            onSwipe(deltaX > 0 ? 1 : -1);
+          } else if (
+            onVerticalSwipe &&
+            Math.abs(deltaY) >= 0.24 &&
+            Math.abs(deltaY) > Math.abs(deltaX) * 1.25
+          ) {
+            lastTriggerAt = now;
+            motionHistory.length = 0;
+            onVerticalSwipe(deltaY < 0 ? 1 : -1);
+          }
         }
       }
     }

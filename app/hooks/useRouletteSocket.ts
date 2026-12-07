@@ -22,7 +22,7 @@ export interface MatchedEvent {
 }
 
 export interface SignalEvent {
-  type: 'offer' | 'answer' | 'candidate';
+  type: 'offer' | 'answer' | 'candidate' | 'screen_share';
   data: any;
   fromSocketId: string;
 }
@@ -377,7 +377,7 @@ export function useRouletteSocket({
     });
   }, [peerId]);
 
-  const sendSignal = useCallback((roomId: string, type: 'offer' | 'answer' | 'candidate', data: any) => {
+  const sendSignal = useCallback((roomId: string, type: 'offer' | 'answer' | 'candidate' | 'screen_share', data: any) => {
     if (!socketRef.current || !socketRef.current.connected) return;
     socketRef.current.emit('signal', { roomId, type, data });
   }, []);
