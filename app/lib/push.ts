@@ -49,6 +49,7 @@ export async function savePushToken(
   if (!cleanToken) return [];
 
   const ids = normalizeIds(identifiers);
+  console.log('[Push] savePushToken ids:', ids, 'hasKV:', hasKV);
   if (ids.length === 0 || !hasKV) return ids;
 
   await Promise.all(
@@ -80,11 +81,14 @@ export async function getPushTokens(
   identifiers: string | Array<string | null | undefined>
 ): Promise<{ tokens: string[]; resolvedIds: string[] }> {
   const baseIds = normalizeIds(Array.isArray(identifiers) ? identifiers : [identifiers]);
+  console.log('[Push] getPushTokens baseIds:', baseIds);
   if (baseIds.length === 0 || !hasKV) {
+    console.log('[Push] getPushTokens: no baseIds or no KV, returning empty');
     return { tokens: [], resolvedIds: baseIds };
   }
 
   const resolvedIds = await resolveRelatedIdentifiers(baseIds);
+  console.log('[Push] getPushTokens resolvedIds:', resolvedIds);
   const tokenSet = new Set<string>();
 
   await Promise.all(
@@ -109,7 +113,9 @@ export async function getPushTokens(
     })
   );
 
-  return { tokens: Array.from(tokenSet), resolvedIds };
+  const finalTokens = Array.from(tokenSet);
+  console.log('[Push] getPushTokens found tokens:', finalTokens.length, finalTokens.map(t => t.substring(0, 20) + '...'));
+  return { tokens: finalTokens, resolvedIds };
 }
 
 async function pruneInvalidTokens(resolvedIds: string[], badTokens: string[]) {

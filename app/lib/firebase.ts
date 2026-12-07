@@ -36,23 +36,25 @@ export const requestForToken = async () => {
           ? "granted"
           : await Notification.requestPermission();
       if (permission !== "granted") {
-        console.log("Notification permission not granted.");
+        console.log("[Firebase] Notification permission not granted:", permission);
         return null;
       }
     }
 
     if (!messaging) {
-      console.warn("Firebase messaging is not initialized (missing config).");
+      console.warn("[Firebase] Firebase messaging is not initialized (missing config).");
       return null;
     }
 
     let serviceWorkerRegistration: ServiceWorkerRegistration | undefined;
     if (typeof navigator !== "undefined" && "serviceWorker" in navigator) {
       try {
-        await navigator.serviceWorker.register("/sw.js", { scope: "/" });
+        const reg = await navigator.serviceWorker.register("/sw.js", { scope: "/" });
+        console.log("[Firebase] Service worker registered:", reg.scope);
         serviceWorkerRegistration = await navigator.serviceWorker.ready;
+        console.log("[Firebase] Service worker ready:", serviceWorkerRegistration.active?.scriptURL);
       } catch (swErr) {
-        console.warn("Service worker registration note:", swErr);
+        console.warn("[Firebase] Service worker registration failed:", swErr);
       }
     }
 
@@ -62,13 +64,14 @@ export const requestForToken = async () => {
     });
 
     if (currentToken) {
+      console.log("[Firebase] FCM token generated:", currentToken.substring(0, 20) + "...");
       return currentToken;
     } else {
-      console.log('No registration token available. Request permission to generate one.');
+      console.log('[Firebase] No registration token available.');
       return null;
     }
-  } catch (err) {
-    console.log('An error occurred while retrieving token. ', err);
+  } catch (err: unknown) {
+    console.log('[Firebase] Error retrieving token:', err);
     return null;
   }
 };

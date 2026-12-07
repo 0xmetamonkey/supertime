@@ -20,7 +20,9 @@ export async function POST(req: NextRequest) {
       ? [requestedTarget, identity.email, ...identity.usernames]
       : [identity.email, ...identity.usernames];
 
+    console.log('[Test Push API] Looking up tokens for targets:', targets);
     const { tokens } = await getPushTokens(targets);
+    console.log('[Test Push API] Tokens found:', tokens.length, tokens.map(t => t.substring(0, 20) + '...'));
     const channelName = `test-call-${Date.now()}`;
     const result = await sendDataPush(
       targets,

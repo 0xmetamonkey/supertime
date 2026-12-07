@@ -79,12 +79,21 @@ export function PushNotificationManager({ userId }: PushNotificationManagerProps
         body: JSON.stringify({ token }),
       });
       if (!response.ok) {
-        console.error('[Push] Backend failed to save token:', response.status);
+        const errorData = await response.json().catch(() => ({}));
+        setErrorMessage(`Failed to save push token: ${errorData.error || response.status}`);
+        console.error('[Push] Backend failed to save token:', response.status, errorData);
+        return false;
       }
-    } catch (err) {
+      const data = await response.json().catch(() => ({}));
+      console.log('[Push] Token saved for:', data.savedFor);
+      return true;
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : 'Unknown error';
+      setErrorMessage(`Error saving push token: ${msg}`);
       console.error('[Push] Error saving token:', err);
+      return false;
     }
-  }, []);
+  }, [setErrorMessage]);
 
   const syncTokenOncePerSession = useCallback(async () => {
     const syncKey = `supertime_fcm_synced:${userId || 'anon'}`;
@@ -97,10 +106,12 @@ export function PushNotificationManager({ userId }: PushNotificationManagerProps
 
     const token = await requestForToken();
     if (token) {
-      await saveTokenToServer(token);
-      try {
-        sessionStorage.setItem(syncKey, '1');
-      } catch {}
+      const saved = await saveTokenToServer(token);
+      if (saved) {
+        try {
+          sessionStorage.setItem(syncKey, '1');
+        } catch {}
+      }
     }
   }, [saveTokenToServer, userId]);
 
@@ -182,10 +193,12 @@ export function PushNotificationManager({ userId }: PushNotificationManagerProps
         if (userId) {
           const token = await requestForToken();
           if (token) {
-            await saveTokenToServer(token);
-            try {
-              sessionStorage.setItem(`supertime_fcm_synced:${userId}`, '1');
-            } catch {}
+            const saved = await saveTokenToServer(token);
+            if (saved) {
+              try {
+                sessionStorage.setItem(`supertime_fcm_synced:${userId}`, '1');
+              } catch {}
+            }
           }
         }
         window.setTimeout(() => {
