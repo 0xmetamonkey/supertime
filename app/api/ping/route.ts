@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { kv } from '@vercel/kv';
 import { getIdentity, matchesIdentity } from '@/app/lib/identity';
 import { trackPlatformEvent } from '@/app/lib/analytics';
+import { sendDataPush } from '@/app/lib/push';
 
 export async function POST(req: NextRequest) {
   try {
@@ -42,26 +42,24 @@ export async function POST(req: NextRequest) {
       console.error('[Ping API] Ably error:', ablyErr);
     }
 
-    // 2. Send System Push Notification via Firebase FCM
+    // 2. Background push to every registered device for the recipient.
+    // Data-only so the service worker can route the tap to the conversation.
     try {
-      const pushToken = await kv.get(`fcm_token:${toNormalized}`);
-      if (pushToken && typeof pushToken === 'string') {
-        const { messaging } = await import('@/app/lib/firebase-admin');
-        if (messaging) {
-          await messaging.send({
-            token: pushToken,
-            notification: {
-              title: `⚡ Ping from @${from}!`,
-              body: `${from} requested a ${type.toUpperCase()} session: "${message || 'Ready to talk?'}"`,
-            },
-            data: {
-              type: 'ping',
-              from,
-              to: toNormalized,
-              pingType: type,
-            },
-          });
-        }
+      const pushResult = await sendDataPush(
+        toNormalized,
+        {
+          type: 'ping',
+          title: `⚡ Ping from @${from}!`,
+          body: `${from} requested a ${type.toUpperCase()} session: "${message || 'Ready to talk?'}"`,
+          caller: String(from),
+          to: toNormalized,
+          pingType: String(type),
+          duration: String(duration),
+        },
+        { ttlSeconds: 3600 }
+      );
+      if (pushResult.sent === 0) {
+        console.warn(`[Ping API] Push not delivered to @${toNormalized}:`, pushResult.errors);
       }
     } catch (fcmErr) {
       console.error('[Ping API] FCM push error:', fcmErr);

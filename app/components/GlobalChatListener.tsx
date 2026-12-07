@@ -105,22 +105,6 @@ export default function GlobalChatListener({ username }: { username: string }) {
         const popupId = data.id || Math.random().toString(36);
         setPopups(prev => [...prev, { ...data, id: popupId, isPing: true }]);
 
-        // Native notification
-        if (typeof window !== 'undefined' && 'Notification' in window) {
-          if (Notification.permission === 'granted') {
-            const systemNotif = new Notification(`⚡ Ping from @${data.from}!`, {
-              body: `${data.from} requested a ${data.pingType?.toUpperCase() || ''} session (${data.duration || 15}m): "${data.message || ''}"`,
-              icon: '/icon.png',
-              tag: `ping:${data.from}`,
-            });
-            systemNotif.onclick = () => {
-              window.focus();
-              router.push(`/dashboard?tab=inbox&to=${data.from}`);
-              systemNotif.close();
-            };
-          }
-        }
-
         setTimeout(() => {
           setPopups(prev => prev.filter(p => p.id !== popupId));
         }, 6000);
@@ -161,22 +145,6 @@ export default function GlobalChatListener({ username }: { username: string }) {
         // Signal unread chat to sidebar
         window.dispatchEvent(new CustomEvent('supertime:unread-chat', { detail: { from: data.from } }));
 
-        // Trigger native desktop system notification
-        if (typeof window !== 'undefined' && 'Notification' in window) {
-          if (Notification.permission === 'granted') {
-            const systemNotif = new Notification(`New message from @${data.from}`, {
-              body: data.text,
-              icon: '/icon.png',
-              tag: `chat-dm:${data.from}`,
-            });
-            systemNotif.onclick = () => {
-              window.focus();
-              router.push(`/dashboard?tab=inbox&to=${data.from}`);
-              systemNotif.close();
-            };
-          }
-        }
-        
         setTimeout(() => {
           setPopups(prev => prev.filter(p => p.id !== popupId));
         }, 3000);

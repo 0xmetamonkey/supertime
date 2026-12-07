@@ -14,6 +14,20 @@ function normalizeIds(identifiers: Array<string | null | undefined>): string[] {
   return Array.from(set);
 }
 
+/**
+ * FCM registration tokens are opaque long strings. Native Web Push subscription
+ * endpoints are URLs (https://...) and can NOT be sent to via Firebase Admin -
+ * attempting it returns messaging/invalid-argument. Filter those out so stale
+ * fallback tokens never poison the send path.
+ */
+function isSendableFcmToken(token: unknown): token is string {
+  if (typeof token !== 'string') return false;
+  const clean = token.trim();
+  if (!clean) return false;
+  if (/^https?:\/\//i.test(clean)) return false;
+  return true;
+}
+
 async function resolveRelatedIdentifiers(identifiers: string[]): Promise<string[]> {
   const expanded = new Set<string>(identifiers);
   if (!hasKV) return Array.from(expanded);
@@ -46,7 +60,10 @@ export async function savePushToken(
   token: string
 ): Promise<string[]> {
   const cleanToken = token.trim();
-  if (!cleanToken) return [];
+  if (!isSendableFcmToken(cleanToken)) {
+    console.warn('[Push] Rejecting non-FCM token (native endpoint URLs cannot be sent via Firebase Admin)');
+    return [];
+  }
 
   const ids = normalizeIds(identifiers);
   if (ids.length === 0 || !hasKV) return ids;
@@ -58,7 +75,7 @@ export async function savePushToken(
       const merged = [
         cleanToken,
         ...(Array.isArray(existing) ? existing : []).filter(
-          (t) => typeof t === 'string' && t && t !== cleanToken
+          (t) => isSendableFcmToken(t) && t !== cleanToken
         ),
       ].slice(0, MAX_TOKENS_PER_USER);
 
@@ -97,19 +114,20 @@ export async function getPushTokens(
 
       if (Array.isArray(listVal)) {
         for (const t of listVal) {
-          if (typeof t === 'string' && t.trim()) tokenSet.add(t.trim());
+          if (isSendableFcmToken(t)) tokenSet.add(t.trim());
         }
       }
-      if (typeof legacyUserVal === 'string' && legacyUserVal.trim()) {
+      if (isSendableFcmToken(legacyUserVal)) {
         tokenSet.add(legacyUserVal.trim());
       }
-      if (typeof legacyShortVal === 'string' && legacyShortVal.trim()) {
+      if (isSendableFcmToken(legacyShortVal)) {
         tokenSet.add(legacyShortVal.trim());
       }
     })
   );
 
-  return { tokens: Array.from(tokenSet), resolvedIds };
+  const finalTokens = Array.from(tokenSet);
+  return { tokens: finalTokens, resolvedIds };
 }
 
 async function pruneInvalidTokens(resolvedIds: string[], badTokens: string[]) {
@@ -143,6 +161,10 @@ async function pruneInvalidTokens(resolvedIds: string[], badTokens: string[]) {
  * Sends a high-urgency data-only Web Push / FCM message to every registered device for a user.
  * Data-only payloads ensure the Service Worker's onBackgroundMessage handler runs instead of
  * the browser showing a generic notification without Answer / Decline actions.
+ *
+ * FCM reserves several data keys and rejects the whole message if one is present:
+ * `from`, `message_type`, `collapse_key`, and any key starting with `google.` or `gcm.`.
+ * Use `caller` (not `from`) for the caller's identity.
  */
 export async function sendDataPush(
   identifiers: string | Array<string | null | undefined>,
@@ -189,7 +211,8 @@ export async function sendDataPush(
         errors.push(code || msg);
         if (
           code === 'messaging/registration-token-not-registered' ||
-          code === 'messaging/invalid-registration-token'
+          code === 'messaging/invalid-registration-token' ||
+          code === 'messaging/invalid-argument'
         ) {
           badTokens.push(token);
         }
@@ -198,6 +221,7 @@ export async function sendDataPush(
   );
 
   if (badTokens.length > 0) {
+    console.warn(`[Push] Pruning ${badTokens.length} invalid FCM token(s)`);
     await pruneInvalidTokens(resolvedIds, badTokens).catch(() => {});
   }
 

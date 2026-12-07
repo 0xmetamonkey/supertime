@@ -4,6 +4,7 @@ import { getBotResponse } from '../../lib/bot-logic';
 import { chatRatelimit } from '../../lib/ratelimit';
 import { getIdentity, matchesIdentity } from '@/app/lib/identity';
 import { trackPlatformEvent } from '@/app/lib/analytics';
+import { sendDataPush } from '@/app/lib/push';
 
 // Team chat API — persistent messages in KV, realtime via Ably
 const TEAM_CHAT_KEY = 'team:chat:supertime';
@@ -46,6 +47,22 @@ export async function POST(req: NextRequest) {
       ...(meta && { meta }),
     };
 
+    // Short human-readable summary used by both the in-app popup and the
+    // background push when a message has no text (photos, files, voice notes).
+    const messageText = typeof message === 'string' ? message.trim() : '';
+    const messagePreview = messageText
+      ? messageText.length > 120
+        ? `${messageText.slice(0, 117)}...`
+        : messageText
+      : type === 'image'
+        ? 'Sent a photo'
+        : type === 'file'
+          ? 'Sent a file'
+          : type === 'video'
+            ? 'Sent a video'
+            : type === 'audio'
+              ? 'Sent a voice message'
+              : 'New message';
 
     // Determine target key and channel
     let chatKey = TEAM_CHAT_KEY;
@@ -71,43 +88,44 @@ export async function POST(req: NextRequest) {
         const channel = ably.channels.get(channelName);
         await channel.publish('message', newMessage);
 
-        // If it's a DM, also publish a notification to the recipient's personal channel
+        // If it's a DM, also publish a notification to the recipient's personal channel.
+        // Keep type: 'dm' last so media messages (type: 'image') still trigger the
+        // in-app message popup and unread badge.
         if (to) {
           const notifyChannel = ably.channels.get(`user:${to.toLowerCase()}`);
           await notifyChannel.publish('notification', {
+            ...newMessage,
+            text: newMessage.text || messagePreview,
             type: 'dm',
-            ...newMessage
           });
-
-          // FIREBASE PUSH NOTIFICATION
-          try {
-            const pushToken = await kv.get(`fcm_token:${to.toLowerCase()}`);
-            if (pushToken) {
-              const { messaging } = await import('../../lib/firebase-admin');
-              if (messaging) {
-                await messaging.send({
-                  token: pushToken as string,
-                  notification: {
-                    title: `New message from @${from}`,
-                    body: message.length > 50 ? message.substring(0, 50) + '...' : message,
-                  },
-                  data: {
-                    type: 'chat-message',
-                    from,
-                  }
-                });
-                console.log(`[Chat API] Successfully pushed FCM to ${to}`);
-              } else {
-                console.warn('[Chat API] FCM push skipped: Firebase Admin is not initialized.');
-              }
-            }
-          } catch (fcmErr) {
-             console.error('[Chat API] FCM push failed:', fcmErr);
-          }
         }
       }
     } catch (e) {
       console.error('[Chat API] Ably publish failed:', e);
+    }
+
+    // Background push for DMs. This is data-only so the service worker can
+    // show it and route the tap to the right conversation.
+    if (to) {
+      try {
+        const pushResult = await sendDataPush(
+          to,
+          {
+            type: 'chat-message',
+            title: `New message from @${from}`,
+            body: messagePreview,
+            caller: String(from),
+            to: String(to),
+            messageId: String(newMessage.id),
+          },
+          { ttlSeconds: 3600 }
+        );
+        if (pushResult.sent === 0) {
+          console.warn(`[Chat API] Push not delivered for DM to @${to}:`, pushResult.errors);
+        }
+      } catch (fcmErr) {
+        console.error('[Chat API] FCM push failed:', fcmErr);
+      }
     }
 
     // --- Bot Hook ---
