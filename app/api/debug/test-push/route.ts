@@ -31,7 +31,7 @@ export async function POST(req: NextRequest) {
         title: 'Incoming Video Call',
         body: 'Test ring from Supertime PWA',
         channelName,
-        from: identity.usernames[0] || identity.email,
+        caller: identity.usernames[0] || identity.email,
         fromName: 'Supertime Test',
         to: identity.usernames[0] || identity.email,
         callType: 'video',

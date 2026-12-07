@@ -95,14 +95,14 @@ export function PushNotificationManager({ userId }: PushNotificationManagerProps
     }
   }, [setErrorMessage]);
 
-  const syncTokenOncePerSession = useCallback(async () => {
+  const syncTokenOncePerSession = useCallback(async (options?: { force?: boolean }) => {
     const syncKey = `supertime_fcm_synced:${userId || 'anon'}`;
     let alreadySynced = false;
     try {
       alreadySynced = sessionStorage.getItem(syncKey) === '1';
     } catch {}
 
-    if (alreadySynced) return;
+    if (alreadySynced && !options?.force) return;
 
     const token = await requestForToken();
     if (token) {
@@ -121,6 +121,8 @@ export function PushNotificationManager({ userId }: PushNotificationManagerProps
 
     setIsDebugMode(window.location.search.includes('debug_push=true'));
 
+    const isDebug = window.location.search.includes('debug_push=true');
+
     const ua = window.navigator.userAgent || '';
     const isIOS = /iPhone|iPad|iPod/i.test(ua);
     const isStandalone =
@@ -134,7 +136,7 @@ export function PushNotificationManager({ userId }: PushNotificationManagerProps
       setPermission(initialPerm);
 
       if (initialPerm === 'granted') {
-        syncTokenOncePerSession();
+        syncTokenOncePerSession({ force: isDebug });
       }
     } else {
       setSupportsNotifications(false);
@@ -230,6 +232,20 @@ export function PushNotificationManager({ userId }: PushNotificationManagerProps
     setIsTesting(true);
     setTestResult(null);
     try {
+      // Force a fresh FCM token before each debug test. This replaces any stale
+      // token (e.g. a native endpoint URL registered by the old fallback) that
+      // Firebase Admin would reject with messaging/invalid-argument.
+      const token = await requestForToken();
+      if (!token) {
+        setTestResult('Could not obtain FCM token — check the console');
+        return;
+      }
+      const saved = await saveTokenToServer(token);
+      if (!saved) {
+        setTestResult('Could not save FCM token — check the console');
+        return;
+      }
+
       const response = await fetch('/api/debug/test-push', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },

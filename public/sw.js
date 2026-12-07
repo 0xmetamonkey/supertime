@@ -175,6 +175,12 @@ const messaging = firebase.messaging();
 // Firebase onBackgroundMessage kept as a fallback handler.
 // The native 'push' listener below is the primary handler.
 messaging.onBackgroundMessage((payload) => {
+  // Notification messages (payload.notification) are displayed by the FCM SDK
+  // itself. Only data-only messages need our custom display below.
+  if (payload.notification) {
+    console.log('[sw.js] Notification message: SDK handles display');
+    return;
+  }
   console.log('[sw.js] Firebase onBackgroundMessage fallback');
   const data = payload.data || {};
   eventDispatchPush(data);
@@ -188,6 +194,9 @@ messaging.onBackgroundMessage((payload) => {
  * and displays notifications. Works regardless of Firebase config alignment.
  */
 
+let lastNotificationKey = '';
+let lastNotificationAt = 0;
+
 function eventDispatchPush(data) {
   // Dismiss any active incoming-call notification on cancel-call
   if (data.action === 'cancel-call') {
@@ -196,6 +205,22 @@ function eventDispatchPush(data) {
     });
     return;
   }
+
+  // Both Firebase's onBackgroundMessage callback and the native push listener
+  // can run for the same FCM message. Collapse them into a single notification.
+  const dedupeKey = [
+    data.action || data.type || '',
+    data.channelName || '',
+    data.caller || '',
+    data.to || '',
+    data.body || '',
+  ].join('|');
+  const now = Date.now();
+  if (dedupeKey !== '||||' && dedupeKey === lastNotificationKey && now - lastNotificationAt < 5000) {
+    return;
+  }
+  lastNotificationKey = dedupeKey;
+  lastNotificationAt = now;
 
   const title = data.title || 'Supertime';
   const body = data.body || 'You have a new notification';
@@ -227,12 +252,27 @@ function eventDispatchPush(data) {
 }
 
 self.addEventListener('push', (event) => {
-  let data = {};
+  let payload = {};
   try {
     if (event.data) {
-      data = event.data.json() || {};
+      payload = event.data.json() || {};
     }
   } catch {}
+
+  // Notification messages are displayed by the FCM SDK; don't show a second,
+  // generic notification from this native handler.
+  if (payload.notification) {
+    return;
+  }
+
+  // FCM delivers a data-only message wrapped in an envelope:
+  //   { data: { action, title, body, ... }, from, messageId, ... }
+  // Firebase's onBackgroundMessage receives the inner object, so unwrap it
+  // here too or the native handler would show a generic duplicate.
+  const data =
+    payload.data && typeof payload.data === 'object' && !Array.isArray(payload.data)
+      ? payload.data
+      : payload;
 
   event.waitUntil(
     (async () => {
@@ -246,7 +286,7 @@ self.addEventListener('notificationclick', (event) => {
   const data = event.notification.data || {};
 
   if (data.type === 'chat-message' || event.action === 'reply') {
-    const toUser = data.from ? `&to=${encodeURIComponent(data.from)}` : '';
+    const toUser = data.caller ? `&to=${encodeURIComponent(data.caller)}` : '';
     const urlToOpen = new URL(`/dashboard?tab=inbox${toUser}`, self.location.origin).href;
     event.waitUntil(clients.openWindow(urlToOpen));
     return;
@@ -260,7 +300,7 @@ self.addEventListener('notificationclick', (event) => {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           action: 'reject',
-          from: data.from || '',
+          from: data.caller || '',
           to: data.to || '',
         }),
       }).catch(() => {})
@@ -281,7 +321,7 @@ self.addEventListener('notificationclick', (event) => {
       call_type: callType,
       auto_answer: '1',
     });
-    if (data.from) params.set('call_from', data.from);
+    if (data.caller) params.set('call_from', data.caller);
     if (data.fromName) params.set('call_from_name', data.fromName);
     if (data.fromAvatar) params.set('call_from_avatar', data.fromAvatar);
 

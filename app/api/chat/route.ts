@@ -93,7 +93,7 @@ export async function POST(req: NextRequest) {
                   },
                   data: {
                     type: 'chat-message',
-                    from,
+                    caller: from,
                   }
                 });
                 console.log(`[Chat API] Successfully pushed FCM to ${to}`);

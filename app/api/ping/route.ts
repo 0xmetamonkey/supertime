@@ -56,7 +56,7 @@ export async function POST(req: NextRequest) {
             },
             data: {
               type: 'ping',
-              from,
+              caller: from,
               to: toNormalized,
               pingType: type,
             },
