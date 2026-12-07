@@ -181,7 +181,7 @@ messaging.onBackgroundMessage((payload) => {
     return;
   }
   const data = payload.data || {};
-  eventDispatchPush(data);
+  return eventDispatchPush(data);
 });
 
 /* ------------------------------------------------------------------ */
@@ -196,12 +196,11 @@ messaging.onBackgroundMessage((payload) => {
 let lastNotificationKey = '';
 let lastNotificationAt = 0;
 
-function eventDispatchPush(data) {
+async function eventDispatchPush(data) {
   // Dismiss any active incoming-call notification on cancel-call
   if (data.action === 'cancel-call') {
-    self.registration.getNotifications({ tag: 'incoming-call' }).then((notifications) => {
-      notifications.forEach((notification) => notification.close());
-    });
+    const notifications = await self.registration.getNotifications({ tag: 'incoming-call' });
+    notifications.forEach((notification) => notification.close());
     return;
   }
 
@@ -212,10 +211,11 @@ function eventDispatchPush(data) {
     data.channelName || '',
     data.caller || '',
     data.to || '',
+    data.messageId || '',
     data.body || '',
   ].join('|');
   const now = Date.now();
-  if (dedupeKey !== '||||' && dedupeKey === lastNotificationKey && now - lastNotificationAt < 5000) {
+  if (dedupeKey !== '|||||' && dedupeKey === lastNotificationKey && now - lastNotificationAt < 5000) {
     return;
   }
   lastNotificationKey = dedupeKey;
@@ -224,30 +224,71 @@ function eventDispatchPush(data) {
   const title = data.title || 'Supertime';
   const body = data.body || 'You have a new notification';
 
+  const isCall =
+    data.action === 'incoming-call' ||
+    data.type === 'incoming-call' ||
+    Boolean(data.channelName);
+  const isChat = data.type === 'chat-message';
+  const isPing = data.type === 'ping';
+
+  // If the app is open and visible, the in-app Ably listener already shows the
+  // message/ping popup. Don't stack a duplicate OS notification on top of it.
+  // Calls skip this check on purpose so a ringing call is never missed.
+  if (isChat || isPing) {
+    const windowClients = await clients.matchAll({ type: 'window', includeUncontrolled: true });
+    if (windowClients.some((client) => client.visibilityState === 'visible')) {
+      return;
+    }
+  }
+
   const notificationOptions = {
     body,
     icon: '/icon-192.png',
     badge: '/icon-192.png',
     data,
+    // A tag is always required so renotify works and related alerts replace
+    // each other. Chats and pings are tagged per sender so one person's
+    // message never hides another conversation.
+    tag: isCall
+      ? 'incoming-call'
+      : isChat
+        ? `chat-message:${data.caller || 'unknown'}`
+        : isPing
+          ? `ping:${data.caller || 'unknown'}`
+          : 'supertime-notification',
     renotify: true,
-    requireInteraction: true,
+    // Calls should keep ringing until the user acts. Messages can dismiss.
+    requireInteraction: isCall,
   };
 
-  if (data.action === 'incoming-call' || data.type === 'incoming-call' || Boolean(data.channelName)) {
-    notificationOptions.tag = 'incoming-call';
+  if (isCall) {
     notificationOptions.vibrate = [400, 200, 400, 200, 400, 200, 400];
     notificationOptions.actions = [
       { action: 'answer', title: 'Answer' },
       { action: 'reject', title: 'Decline' },
     ];
-  } else if (data.type === 'chat-message') {
-    notificationOptions.tag = 'chat-message';
+  } else if (isChat) {
     notificationOptions.actions = [
       { action: 'reply', title: 'Reply' },
     ];
   }
 
-  self.registration.showNotification(title, notificationOptions);
+  await self.registration.showNotification(title, notificationOptions);
+}
+
+/** Focus an existing app window (navigating it if needed) or open a new one. */
+async function openOrFocus(urlToOpen) {
+  const windowClients = await clients.matchAll({ type: 'window', includeUncontrolled: true });
+  for (const client of windowClients) {
+    if (client.url.startsWith(self.location.origin) && 'focus' in client) {
+      if ('navigate' in client) {
+        const navigated = await client.navigate(urlToOpen);
+        return navigated ? navigated.focus() : undefined;
+      }
+      return client.focus();
+    }
+  }
+  return clients.openWindow(urlToOpen);
 }
 
 self.addEventListener('push', (event) => {
@@ -275,7 +316,7 @@ self.addEventListener('push', (event) => {
 
   event.waitUntil(
     (async () => {
-      eventDispatchPush(data);
+      await eventDispatchPush(data);
     })()
   );
 });
@@ -284,10 +325,11 @@ self.addEventListener('notificationclick', (event) => {
   event.notification.close();
   const data = event.notification.data || {};
 
-  if (data.type === 'chat-message' || event.action === 'reply') {
-    const toUser = data.caller ? `&to=${encodeURIComponent(data.caller)}` : '';
-    const urlToOpen = new URL(`/dashboard?tab=inbox${toUser}`, self.location.origin).href;
-    event.waitUntil(clients.openWindow(urlToOpen));
+  // Chat or ping notification (or the Reply action): open that conversation.
+  if (data.type === 'chat-message' || data.type === 'ping' || event.action === 'reply') {
+    const peer = data.caller ? `&to=${encodeURIComponent(data.caller)}` : '';
+    const urlToOpen = new URL(`/dashboard?tab=inbox${peer}`, self.location.origin).href;
+    event.waitUntil(openOrFocus(urlToOpen));
     return;
   }
 
@@ -327,21 +369,10 @@ self.addEventListener('notificationclick', (event) => {
     if (data.fromAvatar) params.set('call_from_avatar', data.fromAvatar);
 
     const urlToOpen = new URL(`/studio?${params.toString()}`, self.location.origin).href;
-
-    event.waitUntil(
-      clients
-        .matchAll({ type: 'window', includeUncontrolled: true })
-        .then((windowClients) => {
-          for (const client of windowClients) {
-            if (client.url.startsWith(self.location.origin) && 'focus' in client) {
-              if ('navigate' in client) {
-                return client.navigate(urlToOpen).then((c) => (c ? c.focus() : undefined));
-              }
-              return client.focus();
-            }
-          }
-          return clients.openWindow(urlToOpen);
-        })
-    );
+    event.waitUntil(openOrFocus(urlToOpen));
+    return;
   }
+
+  // Unknown notification type: at least bring the user into the app.
+  event.waitUntil(openOrFocus(new URL('/', self.location.origin).href));
 });
