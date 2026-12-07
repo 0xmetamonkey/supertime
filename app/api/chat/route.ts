@@ -108,7 +108,7 @@ export async function POST(req: NextRequest) {
     // show it and route the tap to the right conversation.
     if (to) {
       try {
-        await sendDataPush(
+        const pushResult = await sendDataPush(
           to,
           {
             type: 'chat-message',
@@ -120,6 +120,9 @@ export async function POST(req: NextRequest) {
           },
           { ttlSeconds: 3600 }
         );
+        if (pushResult.sent === 0) {
+          console.warn(`[Chat API] Push not delivered for DM to @${to}:`, pushResult.errors);
+        }
       } catch (fcmErr) {
         console.error('[Chat API] FCM push failed:', fcmErr);
       }

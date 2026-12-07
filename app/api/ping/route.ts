@@ -45,7 +45,7 @@ export async function POST(req: NextRequest) {
     // 2. Background push to every registered device for the recipient.
     // Data-only so the service worker can route the tap to the conversation.
     try {
-      await sendDataPush(
+      const pushResult = await sendDataPush(
         toNormalized,
         {
           type: 'ping',
@@ -58,6 +58,9 @@ export async function POST(req: NextRequest) {
         },
         { ttlSeconds: 3600 }
       );
+      if (pushResult.sent === 0) {
+        console.warn(`[Ping API] Push not delivered to @${toNormalized}:`, pushResult.errors);
+      }
     } catch (fcmErr) {
       console.error('[Ping API] FCM push error:', fcmErr);
     }
