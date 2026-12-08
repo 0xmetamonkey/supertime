@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { auth, currentUser } from '@clerk/nextjs/server';
-import { getReferralStats } from '@/app/lib/referral';
+import { getReferralStats, isArtistAccount } from '@/app/lib/referral';
 
 /**
  * GET /api/referral
@@ -24,8 +24,11 @@ export async function GET() {
   }
 
   try {
-    const stats = await getReferralStats(email);
-    return NextResponse.json(stats);
+    const [stats, isArtist] = await Promise.all([
+      getReferralStats(email),
+      isArtistAccount(email),
+    ]);
+    return NextResponse.json({ ...stats, isArtist });
   } catch (error) {
     console.error('[Referral API] Failed to load referral stats:', error);
     return NextResponse.json({ error: 'Failed to load referral stats' }, { status: 500 });

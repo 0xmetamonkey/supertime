@@ -79,21 +79,21 @@ export default function Header() {
     }
 
     let cancelled = false;
-    fetch('/api/wallet')
+    fetch('/api/referral')
       .then((res) => (res.ok ? res.json() : null))
       .then((data) => {
         if (!cancelled) {
-          setIsArtist(Boolean(data?.isCreator));
+          setIsArtist(Boolean(data?.isArtist) || Boolean(user?.username));
         }
       })
       .catch(() => {
-        if (!cancelled) setIsArtist(false);
+        if (!cancelled) setIsArtist(Boolean(user?.username));
       });
 
     return () => {
       cancelled = true;
     };
-  }, [isSignedIn]);
+  }, [isSignedIn, user?.username]);
 
   // Fetch recent chats when chats dropdown opens
   useEffect(() => {
