@@ -18,7 +18,7 @@
     "mobile:android": "npm run --prefix mobile android"
   },
   "dependencies": {
-    "@clerk/nextjs": "^6.38.1",
+    "@clerk/nextjs": "^7.12.2",
     "@google/generative-ai": "^0.24.1",
     "@upstash/ratelimit": "^2.0.8",
     "@vercel/blob": "^2.0.1",
