@@ -65,6 +65,7 @@ import GlobalChatListenerWrapper from "./components/GlobalChatListenerWrapper";
 import ServiceWorkerRegistrar from "./components/ServiceWorkerRegistrar";
 import BottomNav from "./components/BottomNav";
 import AnalyticsTracker from "./components/AnalyticsTracker";
+import ReferralCapture from "./components/ReferralCapture";
 
 export default function RootLayout({
   children,
@@ -91,18 +92,18 @@ export default function RootLayout({
         },
       }}
       appearance={{
-        layout: {
+        options: {
           socialButtonsVariant: "blockButton",
           logoPlacement: "inside",
           shimmer: false,
         },
         variables: {
           colorPrimary: "#111111",
-          colorTextOnPrimaryBackground: "white",
+          colorPrimaryForeground: "white",
           colorBackground: "white",
-          colorText: "#111111",
-          colorInputBackground: "white",
-          colorInputText: "#111111",
+          colorForeground: "#111111",
+          colorInput: "white",
+          colorInputForeground: "#111111",
           borderRadius: "8px",
         },
         elements: {
@@ -237,6 +238,7 @@ export default function RootLayout({
               </Suspense>
               <ServiceWorkerRegistrar />
               <AnalyticsTracker />
+              <ReferralCapture />
             </LanguageProvider>
           </ThemeProvider>
         </body>
