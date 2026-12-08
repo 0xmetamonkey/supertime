@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { aiRatelimit, checkRateLimit } from '@/app/lib/ratelimit';
+import { aiRatelimit, checkRateLimitStrict } from '@/app/lib/ratelimit';
 
 export const runtime = 'nodejs';
 
@@ -13,7 +13,7 @@ export async function POST(req: Request) {
   try {
     const identifier =
       req.headers.get('x-forwarded-for')?.split(',')[0]?.trim() || 'unknown';
-    if (!(await checkRateLimit(aiRatelimit, identifier))) {
+    if (!(await checkRateLimitStrict(aiRatelimit, identifier))) {
       return NextResponse.json(
         { error: 'Voice is busy right now. Please wait a moment and try again.' },
         { status: 429 }

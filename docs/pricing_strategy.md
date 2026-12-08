@@ -2,6 +2,16 @@
 
 *Last Updated: Pre-Launch Strategy Phase*
 
+> **AS BUILT (2026-12-06) — this document is a plan, not the current product.**
+> Live today: a flat **20%** platform fee on every tier (`PLATFORM_FEE_PERCENT = 0.2` in
+> `app/lib/economics.ts`, hardcoded `0.20` in the purchase, subscribe, checkout, booking and
+> extend routes). Pro and Pro Plus are one-time INR passes (₹199/₹499 and ₹349/₹899) that
+> buy queue priority, DM reach and higher limits — **not** a fee discount, and the $29/month
+> tier below does not exist. Do not quote 10% or "keep 90%" anywhere user-facing.
+> The 0%-commission toggle in Next Steps is the only part of this doc that is still unbuilt
+> *and* still intended.
+
+
 **Core Philosophy:** Supertime should ONLY make money when the creator makes money. Platform fees should never be a source of stress for a creator trying to build their business. We give them generous free tools (like 2k Auto DMs) to guarantee their success, and only charge a subscription when they have scaled to a point where the subscription cost is mathematically negligible compared to their earnings.
 
 ## Tier 1: Supertime Basic (Indie Tier)

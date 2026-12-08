@@ -18,6 +18,16 @@ import {
   readSavedCameraFilter,
   stepCameraFilter,
 } from './utils/cameraFilters';
+import {
+  FaceMaskId,
+  FacePoseTracker,
+  drawLaughsFaceMask,
+  getFaceMaskPreset,
+  mapPoseToCoverBox,
+  persistFaceMask,
+  readSavedFaceMask,
+  stepFaceMask,
+} from './utils/faceMaskRenderer';
 import { useSwipeFilmGesture } from './hooks/useSwipeFilmGesture';
 
 export default function LandingPageClient({
@@ -66,10 +76,14 @@ export default function LandingPageClient({
   const [selectedAudioId, setSelectedAudioId] = useState<string>('');
 
   const [cameraFilter, setCameraFilter] = useState<CameraFilterId>(() => readSavedCameraFilter());
+  const [faceMask, setFaceMask] = useState<FaceMaskId>(() => readSavedFaceMask());
   const [filterToast, setFilterToast] = useState<{ label: string; desc: string; byHand?: boolean } | null>(null);
   const toastTimerRef = useRef<NodeJS.Timeout | null>(null);
   const cameraFilterRef = useRef<CameraFilterId>(cameraFilter);
   cameraFilterRef.current = cameraFilter;
+  const faceMaskRef = useRef<FaceMaskId>(faceMask);
+  faceMaskRef.current = faceMask;
+  const maskOverlayRef = useRef<HTMLCanvasElement | null>(null);
 
   const selectFilmFilter = useCallback((nextId: CameraFilterId, byHand = false, showFeedback = true) => {
     setCameraFilter(nextId);
@@ -83,10 +97,25 @@ export default function LandingPageClient({
     }
   }, []);
 
+  const selectFaceMask = useCallback((nextMaskId: FaceMaskId, byHand = false, showFeedback = true) => {
+    setFaceMask(nextMaskId);
+    faceMaskRef.current = nextMaskId;
+    persistFaceMask(nextMaskId);
+    if (showFeedback) {
+      const preset = getFaceMaskPreset(nextMaskId);
+      setFilterToast({ label: preset.label, desc: preset.desc, byHand });
+      if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+      toastTimerRef.current = setTimeout(() => setFilterToast(null), 1350);
+    }
+  }, []);
+
   const swipeGestureHandlers = useSwipeFilmGesture({
     enabled: isLoggedIn && talkMode === 'video',
     onStep: (dir) => {
       selectFilmFilter(stepCameraFilter(cameraFilterRef.current, dir), false, true);
+    },
+    onVerticalStep: (dir) => {
+      selectFaceMask(stepFaceMask(faceMaskRef.current, dir), false, true);
     },
   });
 
@@ -157,10 +186,70 @@ export default function LandingPageClient({
         const nextId = stepCameraFilter(cameraFilterRef.current, dir);
         selectFilmFilter(nextId, true, true);
       },
-      { mirrored: true }
+      {
+        mirrored: true,
+        onVerticalSwipe: (dir) => {
+          const nextMask = stepFaceMask(faceMaskRef.current, dir);
+          selectFaceMask(nextMask, true, true);
+        },
+      }
     );
     return () => detector.stop();
-  }, [isLoggedIn, talkMode, cameraActive, selectFilmFilter]);
+  }, [isLoggedIn, talkMode, cameraActive, selectFilmFilter, selectFaceMask]);
+
+  // Real-time tracked Face-Lab Laughs mask overlay on the pre-call camera mirror
+  useEffect(() => {
+    if (!isLoggedIn || talkMode !== 'video' || !cameraActive || faceMask === 'none') {
+      const canvas = maskOverlayRef.current;
+      const ctx = canvas?.getContext('2d');
+      if (canvas && ctx) ctx.clearRect(0, 0, canvas.width, canvas.height);
+      return;
+    }
+
+    const tracker = new FacePoseTracker();
+    let rafId = 0;
+
+    const renderLoop = () => {
+      const video = videoRef.current;
+      const canvas = maskOverlayRef.current;
+      if (video && canvas && video.readyState >= 2 && video.videoWidth && video.videoHeight) {
+        const dpr = Math.min(2, window.devicePixelRatio || 1);
+        const cssW = canvas.clientWidth || window.innerWidth;
+        const cssH = canvas.clientHeight || window.innerHeight;
+        const targetW = Math.round(cssW * dpr);
+        const targetH = Math.round(cssH * dpr);
+        if (canvas.width !== targetW || canvas.height !== targetH) {
+          canvas.width = targetW;
+          canvas.height = targetH;
+        }
+        const ctx = canvas.getContext('2d');
+        if (ctx) {
+          ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+          ctx.clearRect(0, 0, cssW, cssH);
+          const now = performance.now();
+          const pose = tracker.update(video, now);
+          if (pose) {
+            const box = mapPoseToCoverBox(
+              pose,
+              video.videoWidth,
+              video.videoHeight,
+              cssW,
+              cssH,
+              true
+            );
+            drawLaughsFaceMask(ctx, box, faceMask, now);
+          }
+        }
+      }
+      rafId = requestAnimationFrame(renderLoop);
+    };
+
+    rafId = requestAnimationFrame(renderLoop);
+    return () => {
+      cancelAnimationFrame(rafId);
+      tracker.dispose();
+    };
+  }, [isLoggedIn, talkMode, cameraActive, faceMask]);
 
   const startCameraStream = async (targetVideoId?: string) => {
     try {
@@ -281,7 +370,7 @@ export default function LandingPageClient({
   if (isLoggedIn) {
     return (
       <div
-        className="h-[100dvh] bg-neutral-950 text-white font-sans select-none touch-pan-y overscroll-x-none antialiased flex flex-col relative overflow-hidden cursor-grab active:cursor-grabbing"
+        className="h-[100dvh] bg-neutral-950 text-white font-sans select-none touch-none overscroll-none antialiased flex flex-col relative overflow-hidden cursor-grab active:cursor-grabbing"
         {...swipeGestureHandlers}
       >
         {/* Always-Visible Top Navigation Bar */}
@@ -324,6 +413,12 @@ export default function LandingPageClient({
                     backgroundColor: activeFilmPreset.tint.color,
                     opacity: activeFilmPreset.tint.opacity,
                   }}
+                />
+              )}
+              {cameraActive && faceMask !== 'none' && (
+                <canvas
+                  ref={maskOverlayRef}
+                  className="absolute inset-0 w-full h-full pointer-events-none z-[5]"
                 />
               )}
               {cameraActive && activeFilmPreset.letterbox && (

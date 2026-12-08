@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { kv } from '@vercel/kv';
 import { verifyRazorpayPayment } from '@/app/lib/razorpay';
+import { markOrderFulfilled, markOrderFailed } from '@/app/lib/paymentFulfilment';
 import { escapeHtml } from '@/app/lib/sanitize';
 import { trackPlatformEvent } from '@/app/lib/analytics';
 
@@ -110,6 +111,8 @@ export async function POST(req: NextRequest) {
           amount,
           label: productName,
         });
+
+        await markOrderFulfilled(razorpay_order_id, razorpay_payment_id);
 
         return NextResponse.json({
           success: true,

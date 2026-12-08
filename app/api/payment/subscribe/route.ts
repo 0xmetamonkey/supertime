@@ -4,6 +4,8 @@ import { kv } from '@vercel/kv';
 import { currentUser } from "@clerk/nextjs/server";
 import { sendEmail } from '@/app/lib/email';
 import { getPublicKeyId, verifyRazorpayPayment } from '@/app/lib/razorpay';
+import { paymentRatelimit, checkRateLimitStrict } from '@/app/lib/ratelimit';
+import { recordCreatedOrder, markOrderFulfilled } from '@/app/lib/paymentFulfilment';
 import { escapeHtml, getCanonicalBaseUrl } from '@/app/lib/sanitize';
 import { trackPlatformEvent } from '@/app/lib/analytics';
 
@@ -53,7 +55,7 @@ export async function POST(req: NextRequest) {
         } catch (clerkErr) {}
       }
 
-      // Credit creator's withdrawable balance (90%)
+      // Credit creator's withdrawable balance (flat 20% platform commission)
       let creatorEmail = '';
       if (creatorUsername && process.env.KV_URL) {
         creatorEmail = (await kv.get<string>(`owner:${creatorUsername.toLowerCase()}`)) || '';
@@ -139,6 +141,8 @@ export async function POST(req: NextRequest) {
         label: 'Inner Circle (30d)',
       });
 
+      await markOrderFulfilled(razorpay_order_id, razorpay_payment_id);
+
       return NextResponse.json({ success: true, isSubscribed: true });
     }
 
@@ -147,19 +151,34 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: 'Missing creator' }, { status: 400 });
     }
 
+    const identifier = req.headers.get('x-forwarded-for')?.split(',')[0]?.trim() || 'anonymous';
+    if (!(await checkRateLimitStrict(paymentRatelimit, identifier))) {
+      return NextResponse.json({ error: 'Too many requests. Please slow down.' }, { status: 429 });
+    }
+
     const instance = new Razorpay({
       key_id: getPublicKeyId(),
       key_secret: process.env.RAZORPAY_KEY_SECRET!,
     });
 
+    const orderNotes = {
+      creatorUsername: requestedCreator,
+      type: 'subscription',
+    };
+
     const order = await instance.orders.create({
       amount: amount * 100, // paise
       currency: 'INR',
       receipt: `sub_${requestedCreator}_${Date.now()}`,
-      notes: {
-        creatorUsername: requestedCreator,
-        type: 'subscription',
-      },
+      notes: orderNotes,
+    });
+
+    await recordCreatedOrder({
+      orderId: order.id,
+      amountRupees: amount,
+      currency: 'INR',
+      type: 'subscription',
+      notes: orderNotes,
     });
 
     return NextResponse.json({
@@ -168,10 +187,10 @@ export async function POST(req: NextRequest) {
       currency: order.currency,
       keyId: getPublicKeyId(),
     });
-  } catch (error: any) {
+  } catch (error: unknown) {
     console.error("Subscription Error:", error);
     return NextResponse.json({
-      error: `Failed: ${error.message || JSON.stringify(error)}`
+      error: 'Subscription could not be started. Please try again.'
     }, { status: 500 });
   }
 }

@@ -2,34 +2,38 @@ import { kv } from "@vercel/kv";
 
 export type PlanTier = 'free' | 'pro' | 'pro_plus' | 'enterprise';
 
+// The take rate is flat across every tier today (all five payment routes hardcode
+// 20%), so platformFee is the same number everywhere and is kept only so the day a
+// plan-based rate ships it is changed in one place. Plans buy queue priority, reach
+// and limits — not a fee discount.
 export const TIER_LIMITS = {
   free: {
-    callMinutes: 100,
+    callMinutes: 60,
     broadcastMins: 30,
     maxProducts: 1,
     maxVault: 2,
     platformFee: 0.20
   },
   pro: {
-    callMinutes: 1000,
+    callMinutes: 500,
     broadcastMins: 120,
-    maxProducts: 10,
+    maxProducts: 5,
     maxVault: 20,
-    platformFee: 0.15
+    platformFee: 0.20
   },
   pro_plus: {
     callMinutes: 1500,
     broadcastMins: 240,
     maxProducts: Infinity,
     maxVault: Infinity,
-    platformFee: 0.10
+    platformFee: 0.20
   },
   enterprise: {
     callMinutes: Infinity,
     broadcastMins: Infinity,
     maxProducts: Infinity,
     maxVault: Infinity,
-    platformFee: 0.10
+    platformFee: 0.20
   }
 };
 
@@ -100,8 +104,13 @@ export async function setUserPlan(
 export async function checkQuota(email: string, feature: keyof typeof TIER_LIMITS['free']) {
   const plan = await getUserPlan(email);
   const limit = TIER_LIMITS[plan][feature];
-  
+
   if (limit === Infinity) {
+    return { allowed: true, limit, current: 0 };
+  }
+
+  // Local dev without KV: no usage store to read, so never block the developer.
+  if (!process.env.KV_URL) {
     return { allowed: true, limit, current: 0 };
   }
 
@@ -129,13 +138,21 @@ export async function checkQuota(email: string, feature: keyof typeof TIER_LIMIT
 export async function incrementUsage(email: string, feature: keyof typeof TIER_LIMITS['free'], amount: number = 1) {
   const date = new Date();
   const monthKey = `${date.getFullYear()}-${date.getMonth() + 1}`;
-  
+
   let key = `user:${email.toLowerCase()}:usage:${feature}`;
   if (feature === 'callMinutes' || feature === 'broadcastMins') {
     key = `${key}:${monthKey}`;
   }
 
-  const currentUsage = (await kv.get<number>(key)) ?? 0;
-  await kv.set(key, currentUsage + amount);
-  return currentUsage + amount;
+  // Atomic: two concurrent call-ends used to read the same value and write back
+  // only one increment, silently gifting minutes. incrby can't lose a write.
+  const next = await kv.incrby(key, amount);
+
+  // Only the first write in a window needs a ceiling; the monthly key suffix
+  // already isolates periods, so this is cleanup rather than correctness.
+  if (next === amount) {
+    await kv.expire(key, 60 * 60 * 24 * 40);
+  }
+
+  return next;
 }

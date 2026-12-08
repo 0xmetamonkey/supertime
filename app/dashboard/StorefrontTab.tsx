@@ -92,15 +92,34 @@ export default function StorefrontTab({ username, initialSettings }: StorefrontT
   }, []);
 
   const handleSaveProducts = async (newProducts: any[]) => {
+    const previous = products;
     setProducts(newProducts);
     try {
-      await fetch('/api/user/products', {
+      const res = await fetch('/api/user/products', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ products: newProducts }),
       });
+      const data = await res.json().catch(() => ({} as any));
+      if (!res.ok) {
+        // The list is optimistic, so a rejected save (e.g. the free plan's product
+        // cap) has to roll the card back and say why — otherwise the creator's
+        // work appears saved and then vanishes on the next reload.
+        setProducts(previous);
+        await customAlert({
+          title: res.status === 403 ? 'Product limit reached' : 'Could not save product',
+          message: data?.error || 'Something went wrong. Please try again.',
+          variant: 'error',
+        });
+      }
     } catch (err) {
+      setProducts(previous);
       console.error('Error saving products:', err);
+      await customAlert({
+        title: 'Could not save product',
+        message: 'Network error — your product was not saved.',
+        variant: 'error',
+      });
     }
   };
 

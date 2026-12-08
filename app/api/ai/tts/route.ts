@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { aiRatelimit, checkRateLimit } from '@/app/lib/ratelimit';
+import { aiRatelimit, checkRateLimitStrict } from '@/app/lib/ratelimit';
 
 export const runtime = 'nodejs';
 
@@ -14,7 +14,7 @@ export async function GET(req: Request) {
   // Open audio proxy: without a limit this is a free traffic amplifier.
   const identifier =
     req.headers.get('x-forwarded-for')?.split(',')[0]?.trim() || 'unknown';
-  if (!(await checkRateLimit(aiRatelimit, identifier))) {
+  if (!(await checkRateLimitStrict(aiRatelimit, identifier))) {
     return NextResponse.json({ error: 'Too many requests. Please slow down.' }, { status: 429 });
   }
 

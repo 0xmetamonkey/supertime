@@ -78,3 +78,6 @@ ios/
 
 # Local rendered commercials
 commercials/
+
+# Local distribution & viral launch scripts
+distribution/

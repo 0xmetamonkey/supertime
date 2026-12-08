@@ -83,3 +83,27 @@ export async function checkRateLimit(limiter: Ratelimit, key: string): Promise<b
     return true;
   }
 }
+
+/**
+ * Same as checkRateLimit, but an Upstash error means "denied" instead of "allowed".
+ *
+ * checkRateLimit fails open on purpose: a Redis blip should not lock a signed-in
+ * user out of the app. That is the wrong trade for endpoints that create Razorpay
+ * orders or spend paid inference keys, where the limiter is the only thing in front
+ * of the endpoint. There, an unavailable limiter means unlimited, and unlimited on
+ * a money or AI route is the incident.
+ *
+ * Still fails open when KV is simply not configured, so local dev works.
+ */
+export async function checkRateLimitStrict(limiter: Ratelimit, key: string): Promise<boolean> {
+  if (!process.env.KV_REST_API_URL || !process.env.KV_REST_API_TOKEN) {
+    return true;
+  }
+  try {
+    const { success } = await limiter.limit(key);
+    return success;
+  } catch (error) {
+    console.error('[Ratelimit] fail-closed: limiter unavailable, denying request', error);
+    return false;
+  }
+}

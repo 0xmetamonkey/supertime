@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { GoogleGenerativeAI } from '@google/generative-ai';
-import { aiRatelimit, checkRateLimit } from '@/app/lib/ratelimit';
+import { aiRatelimit, checkRateLimitStrict } from '@/app/lib/ratelimit';
 
 export const runtime = 'nodejs';
 
@@ -20,7 +20,7 @@ export async function POST(req: Request) {
     // history it replays. Cap both, then rate limit the caller.
     const identifier =
       req.headers.get('x-forwarded-for')?.split(',')[0]?.trim() || 'unknown';
-    if (!(await checkRateLimit(aiRatelimit, identifier))) {
+    if (!(await checkRateLimitStrict(aiRatelimit, identifier))) {
       return NextResponse.json(
         {
           reply: 'I need a moment before we keep talking. Try again in a minute.',

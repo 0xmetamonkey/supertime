@@ -4,8 +4,7 @@ import { currentUser, auth } from "@clerk/nextjs/server";
 import {
   getDetailedWallet,
   processSplitPayment,
-  recordWithdrawalRequest,
-  assertPositiveAmount
+  recordWithdrawalRequest
 } from '@/app/lib/economics';
 import { getPlanStatus } from '@/app/lib/quotas';
 import { trackPlatformEvent } from '@/app/lib/analytics';
@@ -112,31 +111,17 @@ export async function POST(req: NextRequest) {
   }
 
   // Handle Transfer / Deduct
+  //
+  // The old bare `deduct` action used a read-modify-write with no wallet lock and
+  // credited any recipient the body named, bypassing the 20% split and the
+  // withdrawable/top-up accounting entirely. Nothing in web or mobile calls it
+  // (all four send sites use deduct_split, which is mutex-protected), so it is
+  // closed rather than patched. Stale bundles get a pointed error.
   if (action === 'deduct') {
-    let safeAmount: number;
-    try {
-      safeAmount = assertPositiveAmount(amount);
-    } catch {
-      return NextResponse.json({ error: 'Invalid amount' }, { status: 400 });
-    }
-
-    let senderBalance = await getBalance(senderEmail);
-    if (senderBalance < safeAmount) {
-      return NextResponse.json({ error: 'Insufficient funds' }, { status: 402 });
-    }
-
-    senderBalance -= safeAmount;
-    await setBalance(senderEmail, senderBalance);
-
-    // If recipientEmail provided, credit them (Real-time Transfer)
-    if (recipientEmail) {
-      const recipient = recipientEmail.toLowerCase();
-      let recipientBalance = await getBalance(recipient);
-      recipientBalance += safeAmount;
-      await setBalance(recipient, recipientBalance);
-    }
-
-    return NextResponse.json({ balance: senderBalance });
+    return NextResponse.json(
+      { error: 'This transfer method is retired. Please refresh and try again.' },
+      { status: 410 }
+    );
   }
 
   // NEW: Split Deduction (60/40)

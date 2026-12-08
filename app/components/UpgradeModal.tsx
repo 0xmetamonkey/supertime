@@ -30,7 +30,6 @@ export default function UpgradeModal({ isOpen, onClose }: UpgradeModalProps) {
       period: billingCycle === 'weekly' ? '/wk' : '/mo',
       subtext: billingCycle === 'weekly' ? 'Flexible weekly pass' : 'Billed monthly',
       features: [
-        '15% platform fee (keep 85% vs 80% on Free)',
         'Priority matching queue in Supertalks',
         'Direct DMs with any creator',
         '500 call minutes / month',
@@ -44,7 +43,6 @@ export default function UpgradeModal({ isOpen, onClose }: UpgradeModalProps) {
       period: billingCycle === 'weekly' ? '/wk' : '/mo',
       subtext: billingCycle === 'weekly' ? 'Full VIP features' : 'Best value for creators',
       features: [
-        '10% platform fee (keep 90% of earnings)',
         'Top of Queue Priority (Instant line-jumper)',
         'Direct DMs + Voice notes + Priority inbox',
         '1,500 call minutes / month',
@@ -114,7 +112,7 @@ export default function UpgradeModal({ isOpen, onClose }: UpgradeModalProps) {
                 Upgrade Plan
               </h2>
               <p className="text-xs text-muted mt-0.5">
-                Lower fees, priority queue line-jumping & direct DMs.
+                Priority queue line-jumping, direct DMs & longer calls.
               </p>
             </div>
 

@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import Razorpay from 'razorpay';
 import { currentUser, auth } from "@clerk/nextjs/server";
 import { getPublicKeyId } from '@/app/lib/razorpay';
+import { recordCreatedOrder } from '@/app/lib/paymentFulfilment';
 
 export async function POST(req: NextRequest) {
   const { sessionClaims } = await auth();
@@ -18,8 +19,11 @@ export async function POST(req: NextRequest) {
   try {
     const { amount } = await req.json();
 
-    if (!amount || amount < 1) { // Minimum 1 INR
+    if (!Number.isSafeInteger(amount) || amount < 1) { // Minimum 1 INR
       return NextResponse.json({ error: 'Invalid amount' }, { status: 400 });
+    }
+    if (amount > 200000) {
+      return NextResponse.json({ error: 'Amount is too large. Please contact support.' }, { status: 400 });
     }
 
     const keyId = getPublicKeyId();
@@ -42,8 +46,19 @@ export async function POST(req: NextRequest) {
 
     const order = await res.json();
     if (!res.ok) {
-      throw new Error(order.error?.description || 'Failed to create Razorpay order');
+      // Razorpay's description stays in the log only — it is provider detail, not
+      // something to render in a checkout dialog.
+      console.error('[CreateOrder] Razorpay rejected the order', res.status, order?.error);
+      throw new Error('order_rejected');
     }
+
+    await recordCreatedOrder({
+      orderId: order.id,
+      amountRupees: amount,
+      currency: 'INR',
+      type: 'credits',
+      notes: { email, type: 'credits' },
+    });
 
     return NextResponse.json({
       orderId: order.id,
@@ -51,10 +66,10 @@ export async function POST(req: NextRequest) {
       currency: order.currency,
       keyId: keyId
     });
-  } catch (error: any) {
+  } catch (error: unknown) {
     console.error("Razorpay Order Error:", error);
     return NextResponse.json({
-      error: `Failed to create order: ${error.message || JSON.stringify(error)}`
+      error: 'Payment service is unavailable. Please try again.'
     }, { status: 500 });
   }
 }

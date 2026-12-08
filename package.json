@@ -15,7 +15,8 @@
     "treasury:update": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/treasury-monitor.mts",
     "mobile:start": "npm run --prefix mobile start",
     "mobile:ios": "npm run --prefix mobile ios",
-    "mobile:android": "npm run --prefix mobile android"
+    "mobile:android": "npm run --prefix mobile android",
+    "payments:reconcile": "node scripts/reconcile-payments.js"
   },
   "dependencies": {
     "@clerk/nextjs": "^6.38.1",

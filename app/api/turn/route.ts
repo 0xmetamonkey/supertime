@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { turnRatelimit, checkRateLimit } from '@/app/lib/ratelimit';
+import { turnRatelimit, checkRateLimitStrict } from '@/app/lib/ratelimit';
 
 export const dynamic = 'force-dynamic';
 
@@ -134,7 +134,7 @@ export async function GET(req: NextRequest) {
     req.headers.get('x-forwarded-for')?.split(',')[0]?.trim() ||
     req.headers.get('x-real-ip') ||
     'unknown';
-  const allowed = await checkRateLimit(turnRatelimit, clientIp);
+  const allowed = await checkRateLimitStrict(turnRatelimit, clientIp);
   if (!allowed) {
     return NextResponse.json({ error: 'Rate limit exceeded' }, { status: 429, headers: CORS_HEADERS });
   }

@@ -77,7 +77,7 @@ export default function NotesIndexPage() {
               Ready to stop giving your hours away?
             </h2>
             <p className="text-sm text-muted">
-              Claim your link free, keep 90% of every paid call and product, or test a 30s live Supertalk.
+              Claim your link free, keep 80% of every paid call and product, or test a 30s live Supertalk.
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-3 shrink-0">

@@ -3,9 +3,10 @@ import Razorpay from 'razorpay';
 import { kv } from '@vercel/kv';
 import { currentUser } from "@clerk/nextjs/server";
 import { revalidatePath, revalidateTag } from 'next/cache';
-import { paymentRatelimit } from '@/app/lib/ratelimit';
+import { paymentRatelimit, checkRateLimitStrict } from '@/app/lib/ratelimit';
 import { sendEmail } from '@/app/lib/email';
 import { getPublicKeyId, verifyRazorpayPayment } from '@/app/lib/razorpay';
+import { recordCreatedOrder, markOrderFailed, markOrderFulfilled } from '@/app/lib/paymentFulfilment';
 import { escapeHtml, getCanonicalBaseUrl } from '@/app/lib/sanitize';
 import { createBooking } from '@/app/api/call/book/route';
 import { MoveDirection, MoveMeConfig, MoveMeSupporter } from '@/app/lib/moveme';
@@ -28,6 +29,12 @@ interface Sale {
   type: string;
   timestamp: number;
 }
+
+// Tips and Move Me support carry a buyer-chosen amount, so it is bounded: high
+// enough for a real gesture, low enough that a scripted run cannot open enormous
+// orders against the merchant account. Product purchases are unaffected because
+// their price is read from the stored product, not from the request.
+const MAX_FREEFORM_AMOUNT_INR = Number(process.env.MAX_FREEFORM_PAY_INR) || 200000;
 
 export async function POST(req: NextRequest) {
   try {
@@ -210,6 +217,8 @@ export async function POST(req: NextRequest) {
           console.log('[Purchase API] ✅ Sale recorded for creator:', creatorEmail);
         } else {
           console.warn('[Purchase API] ⚠️ Could not find email mapping for creator username:', creatorUsername);
+          // Paid but nobody to pay: keep it on the books so support can find it.
+          await markOrderFailed(razorpay_order_id, `creator_not_found:${creatorUsername}`);
         }
       }
 
@@ -310,6 +319,8 @@ export async function POST(req: NextRequest) {
         console.log('[Purchase API] ⚠️ RESEND_API_KEY not set — skipping all emails');
       }
 
+      await markOrderFulfilled(razorpay_order_id, razorpay_payment_id);
+
       void trackPlatformEvent({
         type: isMove ? 'fundraise_donated' : productId ? 'payment_product' : 'tip_sent',
         path: creatorUsername ? `/${creatorUsername.toLowerCase()}` : '/',
@@ -362,11 +373,12 @@ export async function POST(req: NextRequest) {
         return NextResponse.json({ error: 'Invalid product price' }, { status: 400 });
       }
       orderAmount = price;
+    } else if (orderAmount > MAX_FREEFORM_AMOUNT_INR) {
+      return NextResponse.json({ error: 'Amount is too large. Please contact support.' }, { status: 400 });
     }
 
-    const identifier = req.headers.get('x-forwarded-for') || 'anonymous';
-    const { success: allowed } = await paymentRatelimit.limit(identifier);
-    if (!allowed) {
+    const identifier = req.headers.get('x-forwarded-for')?.split(',')[0]?.trim() || 'anonymous';
+    if (!(await checkRateLimitStrict(paymentRatelimit, identifier))) {
       return NextResponse.json({ error: 'Too many requests. Please slow down.' }, { status: 429 });
     }
 
@@ -387,21 +399,33 @@ export async function POST(req: NextRequest) {
     const isMoveOrder = !productId && (requestedType === 'move' || Boolean(moveDestination));
     const orderType = productId ? 'product' : (isMoveOrder ? 'move' : 'tip');
 
+    const orderNotes: Record<string, string> = {
+      productId: productId || '',
+      creatorUsername: creatorUsername || '',
+      type: orderType,
+      ...(isMoveOrder ? {
+        moveDirection: moveDirection === 'inward' ? 'inward' : 'outward',
+        moveDestination: typeof moveDestination === 'string' ? moveDestination.trim().slice(0, 100) : '',
+        donorName: typeof donorName === 'string' ? donorName.trim().slice(0, 60) : '',
+        donorNote: typeof donorNote === 'string' ? donorNote.trim().slice(0, 200) : '',
+      } : {}),
+    };
+
     const order = await instance.orders.create({
       amount: orderAmount * 100, // paise
       currency: 'INR',
       receipt: `${productId ? 'purchase' : (isMoveOrder ? 'move' : 'tip')}_${Date.now()}`,
-      notes: {
-        productId: productId || '',
-        creatorUsername: creatorUsername || '',
-        type: orderType,
-        ...(isMoveOrder ? {
-          moveDirection: moveDirection === 'inward' ? 'inward' : 'outward',
-          moveDestination: typeof moveDestination === 'string' ? moveDestination.trim().slice(0, 100) : '',
-          donorName: typeof donorName === 'string' ? donorName.trim().slice(0, 60) : '',
-          donorNote: typeof donorNote === 'string' ? donorNote.trim().slice(0, 200) : '',
-        } : {}),
-      },
+      notes: orderNotes,
+    });
+
+    // Our own record of what was opened, so a captured payment is never invisible
+    // even when the buyer's browser dies before verify runs.
+    await recordCreatedOrder({
+      orderId: order.id,
+      amountRupees: orderAmount,
+      currency: 'INR',
+      type: orderType,
+      notes: orderNotes,
     });
 
     return NextResponse.json({
@@ -412,9 +436,10 @@ export async function POST(req: NextRequest) {
     });
   } catch (error: unknown) {
     console.error("Purchase Error:", error);
-    const errorMessage = error instanceof Error ? error.message : String(error);
+    // Full detail stays in the server log. The Razorpay error body is not
+    // buyer-facing text and should never be handed to a browser.
     return NextResponse.json({
-      error: `Failed: ${errorMessage}`
+      error: 'Payment could not be completed. Please try again.'
     }, { status: 500 });
   }
 }

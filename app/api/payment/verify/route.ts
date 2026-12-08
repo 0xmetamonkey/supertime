@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { kv } from '@vercel/kv';
 import { currentUser, auth } from "@clerk/nextjs/server";
 import { verifyRazorpayPayment } from '@/app/lib/razorpay';
+import { markOrderFulfilled } from '@/app/lib/paymentFulfilment';
 import { trackPlatformEvent } from '@/app/lib/analytics';
 // Fallback memory store
 declare global {
@@ -49,12 +50,24 @@ export async function POST(req: NextRequest) {
     const amountInRupees = Number(order.amount) / 100;
     const creditsToAdd = amountInRupees;
 
-    // Credit Wallet using EMAIL as identifier
-    if (process.env.KV_URL) {
-      await kv.incrbyfloat(`balance:${normalizedEmail}`, creditsToAdd);
-    } else {
-      const current = global.mockWalletStore.get(normalizedEmail) ?? 0;
-      global.mockWalletStore.set(normalizedEmail, current + creditsToAdd);
+    try {
+      // Credit Wallet using EMAIL as identifier
+      if (process.env.KV_URL) {
+        await kv.incrbyfloat(`balance:${normalizedEmail}`, creditsToAdd);
+        await markOrderFulfilled(razorpay_order_id, razorpay_payment_id);
+      } else {
+        const current = global.mockWalletStore.get(normalizedEmail) ?? 0;
+        global.mockWalletStore.set(normalizedEmail, current + creditsToAdd);
+      }
+    } catch (creditError) {
+      // Same rule as the plan grant: if the credit itself failed, give the claim
+      // back. Holding it would leave the buyer charged, credits missing, and every
+      // retry answered with "Payment already processed".
+      console.error('[Wallet Topup] credit failed, releasing claim', creditError);
+      await kv.del(idempotencyKey).catch(() => {});
+      return NextResponse.json({
+        error: 'Payment captured but credits could not be added. Please retry once, then contact support with the payment ID.',
+      }, { status: 500 });
     }
 
     void trackPlatformEvent({

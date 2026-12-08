@@ -24,7 +24,7 @@ By the time you finish configuring webhooks and paying monthly platform seats, y
 Supertime only makes money when you do:
 
 - **Free to claim your link** and publish your offerings.
-- **10% flat platform fee** on paid sessions and digital product sales—you keep **90%**.
+- **20% flat platform fee** on paid sessions and digital product sales—you keep **80%**.
 - **Built for solo creators and small studios** who want a calm storefront rather than a noisy social feed.
 
 ## What to list on Day 1

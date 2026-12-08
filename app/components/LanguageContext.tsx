@@ -54,7 +54,7 @@ const translations: Record<Language, Record<string, string>> = {
     pricingFreeDesc: "No subscriptions required. Discover artists, check availability, and back them per live session.",
     pricingProTitle: "For Artists",
     pricingProPrice: "10%",
-    pricingProDesc: "Keep 90% of your earnings. We only take a 10% flat platform fee to support ultra-low latency streams and fast global routing.",
+    pricingProDesc: "Keep 80% of your earnings. We only take a 20% flat platform fee to support ultra-low latency streams and fast global routing.",
     
     // Roadmap Section
     roadmapTitle: "On our roadmap",
@@ -103,7 +103,7 @@ const translations: Record<Language, Record<string, string>> = {
     pricingFreeDesc: "कोई सदस्यता शुल्क नहीं। रचनाकारों को खोजें, उनकी उपलब्धता देखें, और केवल उसी स्लॉट के लिए भुगतान करें जिसे आप बुक करते हैं।",
     pricingProTitle: "रचनाकारों के लिए",
     pricingProPrice: "10%",
-    pricingProDesc: "अपनी कमाई का 90% हिस्सा अपने पास रखें। हम केवल 10% मंच शुल्क लेते हैं ताकि कम विलंबता वाली वीडियो कॉलिंग और तेज भुगतान संभव हो सके।",
+    pricingProDesc: "अपनी कमाई का 80% हिस्सा अपने पास रखें। हम केवल 20% मंच शुल्क लेते हैं ताकि कम विलंबता वाली वीडियो कॉलिंग और तेज भुगतान संभव हो सके।",
     
     // Roadmap Section
     roadmapTitle: "हमारे रोडमैप पर",
@@ -152,7 +152,7 @@ const translations: Record<Language, Record<string, string>> = {
     pricingFreeDesc: "Sin suscripciones. Explora creadores, consulta disponibilidad y paga solo por la sesión en vivo exacta que reserves.",
     pricingProTitle: "Para Creadores",
     pricingProPrice: "10%",
-    pricingProDesc: "Quédate con el 90% de tus ingresos. Solo cobramos una tarifa plana de plataforma del 10% para mantener transmisiones globales estables.",
+    pricingProDesc: "Quédate con el 80% de tus ingresos. Solo cobramos una tarifa plana de plataforma del 20% para mantener transmisiones globales estables.",
     
     // Roadmap Section
     roadmapTitle: "En nuestro mapa de ruta",
@@ -201,7 +201,7 @@ const translations: Record<Language, Record<string, string>> = {
     pricingFreeDesc: "Pas d'abonnement. Explorez les créateurs, vérifiez la disponibilité et payez uniquement pour le créneau en direct réservé.",
     pricingProTitle: "Pour les Créateurs",
     pricingProPrice: "10%",
-    pricingProDesc: "Gardez 90% de vos gains. Nous ne prenons qu'une commission fixe de 10% pour soutenir la faible latence des flux mondiaux.",
+    pricingProDesc: "Gardez 80% de vos gains. Nous ne prenons qu'une commission fixe de 20% pour soutenir la faible latence des flux mondiaux.",
     
     // Roadmap Section
     roadmapTitle: "Sur notre feuille de route",
@@ -250,7 +250,7 @@ const translations: Record<Language, Record<string, string>> = {
     pricingFreeDesc: "ఎటువంటి సబ్‌స్క్రిప్షన్లు లేవు. సృష్టికర్తలను వెతకండి, అందుబాటులో ఉన్న సమయాలను చూసి, కేవలం మీరు బుక్ చేసే సెషన్ కి మాత్రమే చెల్లించండి.",
     pricingProTitle: "సృష్టికర్తల కోసం",
     pricingProPrice: "10%",
-    pricingProDesc: "మీ సంపాదనలో 90% మీ వద్దే ఉంచుకోండి. వేగవంతమైన కాలింగ్ మరియు సురక్షితమైన చెల్లింపుల కోసం మేము కేవలం 10% స్థిర రుసుమును మాత్రమే తీసుకుంటాము.",
+    pricingProDesc: "మీ సంపాదనలో 80% మీ వద్దే ఉంచుకోండి. వేగవంతమైన కాలింగ్ మరియు సురక్షితమైన చెల్లింపుల కోసం మేము కేవలం 20% స్థిర రుసుమును మాత్రమే తీసుకుంటాము.",
     
     // Roadmap Section
     roadmapTitle: "మా రోడ్‌మ్యాప్‌లో",
@@ -299,7 +299,7 @@ const translations: Record<Language, Record<string, string>> = {
     pricingFreeDesc: "எவ்வித சந்தாக்களும் இல்லை. படைப்பாளர்களை ஆராய்ந்து, கிடைக்கும் நேரத்தைக் கண்டு, நீங்கள் முன்பதிவு செய்யும் நேரத்திற்கு மட்டுமே பணம் செலுத்துங்கள்.",
     pricingProTitle: "படைப்பாளர்களுக்கு",
     pricingProPrice: "10%",
-    pricingProDesc: "உங்களது வருவாயில் 90%-ஐ நீங்களே வைத்துக் கொள்ளுங்கள். தாமதமற்ற வீடியோ அழைப்புகள் மற்றும் விரைவான சேவைகளுக்காக 10% மட்டுமே நாங்கள் பெறுகிறோம்.",
+    pricingProDesc: "உங்களது வருவாயில் 80%-ஐ நீங்களே வைத்துக் கொள்ளுங்கள். தாமதமற்ற வீடியோ அழைப்புகள் மற்றும் விரைவான சேவைகளுக்காக 20% மட்டுமே நாங்கள் பெறுகிறோம்.",
     
     // Roadmap Section
     roadmapTitle: "எங்கள் திட்ட வரைபடத்தில்",

@@ -19,14 +19,31 @@ export function assertPositiveAmount(amount: unknown): number {
  * Best-effort per-wallet mutex (Vercel KV has no transactions over REST).
  * Locks are taken in sorted order when multiple wallets are involved.
  */
+async function acquireLock(key: string, token: string, ttlSeconds = 15): Promise<boolean> {
+  const ok = await kv.set(key, token, { nx: true, ex: ttlSeconds });
+  return ok === 'OK';
+}
+
+/**
+ * Release only if we still own it. A plain del() let request A expire (or finish)
+ * into request B's lock and then delete it out from under B, so two writers could
+ * hold what they both believed was an exclusive lock.
+ */
+async function releaseLock(key: string, token: string): Promise<void> {
+  try {
+    if ((await kv.get<string>(key)) === token) await kv.del(key);
+  } catch (error) {
+    console.error('[Locks] release failed', key, error);
+  }
+}
+
 async function acquireWalletLocks(emails: string[]): Promise<string | null> {
   const unique = [...new Set(emails.map(e => e.toLowerCase()))].sort();
   const token = `${Date.now()}-${Math.random().toString(36).slice(2)}`;
   const acquired: string[] = [];
   for (const email of unique) {
-    const ok = await kv.set(`lock:wallet:${email}`, token, { nx: true, ex: 15 });
-    if (!ok) {
-      for (const e of acquired) await kv.del(`lock:wallet:${e}`);
+    if (!(await acquireLock(`lock:wallet:${email}`, token))) {
+      for (const e of acquired) await releaseLock(`lock:wallet:${e}`, token);
       return null;
     }
     acquired.push(email);
@@ -34,9 +51,9 @@ async function acquireWalletLocks(emails: string[]): Promise<string | null> {
   return token;
 }
 
-async function releaseWalletLocks(emails: string[]) {
+async function releaseWalletLocks(emails: string[], token: string) {
   const unique = [...new Set(emails.map(e => e.toLowerCase()))];
-  await Promise.all(unique.map(e => kv.del(`lock:wallet:${e}`)));
+  await Promise.all(unique.map(e => releaseLock(`lock:wallet:${e}`, token)));
 }
 
 export interface WithdrawalRequest {
@@ -136,7 +153,7 @@ export async function processSplitPayment(fromEmail: string, toEmail: string, am
       balance: finalSenderBalance
     };
   } finally {
-    await releaseWalletLocks([from, to]);
+    await releaseWalletLocks([from, to], lockToken);
   }
 }
 
@@ -178,8 +195,38 @@ export async function deductPlatformCredits(fromEmail: string, amount: number) {
       balance: finalSenderBalance,
     };
   } finally {
-    await releaseWalletLocks([from]);
+    await releaseWalletLocks([from], lockToken);
   }
+}
+
+/**
+ * Appends to the shared withdrawal queue.
+ *
+ * The per-user lock above only stops one creator double-withdrawing; it does
+ * nothing about two different creators withdrawing at the same second, and this
+ * list is a single global read-modify-write. Whoever finished last silently
+ * overwrote the other's request — a paid-for payout that never reaches the admin
+ * queue. So the list gets its own lock, and every request is also written under
+ * its own key, which makes an lost list entry recoverable instead of invisible.
+ */
+async function appendWithdrawalRequest(request: WithdrawalRequest): Promise<void> {
+  await kv.set(`withdrawal:${request.id}`, request, { ex: 31536000 * 2 });
+
+  const token = `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+  for (let attempt = 0; attempt < 5; attempt++) {
+    if (await acquireLock('lock:withdrawals:list', token, 10)) {
+      try {
+        const currentList = (await kv.get<WithdrawalRequest[]>('withdrawals:list')) || [];
+        await kv.set('withdrawals:list', [request, ...currentList]);
+        return;
+      } finally {
+        await releaseLock('lock:withdrawals:list', token);
+      }
+    }
+    await new Promise((resolve) => setTimeout(resolve, 80 * (attempt + 1)));
+  }
+
+  throw new Error('Withdrawal queue is busy. Please retry.');
 }
 
 /**
@@ -217,12 +264,19 @@ export async function recordWithdrawalRequest(email: string, amount: number, upi
       status: 'PENDING'
     };
 
-    // 4. Append to Global List (at the beginning)
-    const currentList = await kv.get<WithdrawalRequest[]>('withdrawals:list') || [];
-    await kv.set('withdrawals:list', [request, ...currentList]);
+    // 4. Queue it. If the shared queue cannot be written, put the money back —
+    //    a silently dropped request is worse than a retryable error.
+    try {
+      await appendWithdrawalRequest(request);
+    } catch (queueError) {
+      await kv.set(`withdrawable:${userEmail}`, currentWithdrawable);
+      await kv.set(`balance:${userEmail}`, currentFullBalance);
+      console.error('[Withdrawal] queue write failed, refund applied', userEmail, queueError);
+      throw queueError instanceof Error ? queueError : new Error('Withdrawal failed. Please retry.');
+    }
 
     return request;
   } finally {
-    await releaseWalletLocks([userEmail]);
+    await releaseWalletLocks([userEmail], lockToken);
   }
 }

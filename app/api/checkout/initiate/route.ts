@@ -1,8 +1,9 @@
 import { NextRequest, NextResponse } from 'next/server';
 import Razorpay from 'razorpay';
 import { kv } from '@vercel/kv';
-import { paymentRatelimit, checkRateLimit } from '@/app/lib/ratelimit';
+import { paymentRatelimit, checkRateLimitStrict } from '@/app/lib/ratelimit';
 import { getPublicKeyId } from '@/app/lib/razorpay';
+import { recordCreatedOrder } from '@/app/lib/paymentFulfilment';
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[a-z]{2,}$/i;
 
@@ -24,7 +25,7 @@ export async function POST(req: NextRequest) {
     // Order creation hits Razorpay with the secret key on every call, so it needs
     // the same throttle the other payment routes carry.
     const identifier = req.headers.get('x-forwarded-for')?.split(',')[0]?.trim() || 'anonymous';
-    if (!(await checkRateLimit(paymentRatelimit, identifier))) {
+    if (!(await checkRateLimitStrict(paymentRatelimit, identifier))) {
       return NextResponse.json({ success: false, error: 'RATE_LIMITED' }, { status: 429 });
     }
 
@@ -37,7 +38,7 @@ export async function POST(req: NextRequest) {
     }
 
     const amount = Number(product.price);
-    if (!amount || amount < 1) {
+    if (!Number.isSafeInteger(amount) || amount < 1) {
       return NextResponse.json({ success: false, error: 'INVALID_AMOUNT' }, { status: 400 });
     }
 
@@ -46,17 +47,27 @@ export async function POST(req: NextRequest) {
       key_secret: process.env.RAZORPAY_KEY_SECRET!,
     });
 
+    const orderNotes = {
+      productId,
+      creatorUsername,
+      buyerEmail,
+      buyerName,
+      type: 'product',
+    };
+
     const order = await instance.orders.create({
       amount: amount * 100, // Razorpay takes amount in paise
       currency: 'INR',
       receipt: `purchase_${Date.now()}`,
-      notes: {
-        productId,
-        creatorUsername,
-        buyerEmail,
-        buyerName,
-        type: 'product',
-      },
+      notes: orderNotes,
+    });
+
+    await recordCreatedOrder({
+      orderId: order.id,
+      amountRupees: amount,
+      currency: 'INR',
+      type: 'product',
+      notes: orderNotes,
     });
 
     return NextResponse.json({
@@ -68,8 +79,7 @@ export async function POST(req: NextRequest) {
     });
   } catch (error) {
     console.error("Initiate Checkout Error:", error);
-    // Never echo the error back: Razorpay SDK errors carry the request config,
-    // which includes the key secret.
+    // Never echo the error back: a buyer gets a code, the detail goes to the log.
     return NextResponse.json({
       success: false,
       error: 'CHECKOUT_UNAVAILABLE'
