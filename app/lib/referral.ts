@@ -152,3 +152,88 @@ export async function getReferralStats(emailRaw: string): Promise<{
     invitedFriends,
   };
 }
+
+export type ApplyReferralResult =
+  | { applied: true; record: ReferralRecord }
+  | { applied: false; reason: 'invalid_code' | 'self_referral' | 'already_referred' };
+
+/**
+ * Saves "refereeEmail was referred by code" on the server.
+ * Protections:
+ * - Unknown/invalid codes are ignored safely.
+ * - A user cannot refer themselves.
+ * - A user can only be referred once (atomic nx write).
+ */
+export async function applyReferralCode(
+  refereeEmailRaw: string,
+  rawCode: string
+): Promise<ApplyReferralResult> {
+  const refereeEmail = normalizeEmail(refereeEmailRaw);
+  const code = normalizeReferralCode(rawCode);
+
+  if (!code) {
+    return { applied: false, reason: 'invalid_code' };
+  }
+
+  if (!process.env.KV_URL) {
+    const referrerEmail = global.mockReferralStore.codeOwner.get(code);
+    if (!referrerEmail) {
+      return { applied: false, reason: 'invalid_code' };
+    }
+    if (referrerEmail === refereeEmail) {
+      return { applied: false, reason: 'self_referral' };
+    }
+    if (global.mockReferralStore.referredBy.has(refereeEmail)) {
+      return { applied: false, reason: 'already_referred' };
+    }
+
+    const record: ReferralRecord = {
+      code,
+      referrerEmail,
+      createdAt: Date.now(),
+    };
+    global.mockReferralStore.referredBy.set(refereeEmail, record);
+
+    const existingList = global.mockReferralStore.invitedList.get(referrerEmail) ?? [];
+    if (!existingList.some((item) => item.email === refereeEmail)) {
+      global.mockReferralStore.invitedList.set(referrerEmail, [
+        ...existingList,
+        { email: refereeEmail, joinedAt: record.createdAt },
+      ]);
+    }
+
+    return { applied: true, record };
+  }
+
+  const referrerEmailRaw = await kv.get<string>(`referral:code:${code}`);
+  if (!referrerEmailRaw) {
+    return { applied: false, reason: 'invalid_code' };
+  }
+
+  const referrerEmail = normalizeEmail(referrerEmailRaw);
+  if (referrerEmail === refereeEmail) {
+    return { applied: false, reason: 'self_referral' };
+  }
+
+  const record: ReferralRecord = {
+    code,
+    referrerEmail,
+    createdAt: Date.now(),
+  };
+
+  // Atomically save only if this user has never been referred before
+  const saved = await kv.set(`user:${refereeEmail}:referredBy`, record, { nx: true });
+  if (!saved) {
+    return { applied: false, reason: 'already_referred' };
+  }
+
+  const existingList = (await kv.get<InvitedFriend[]>(`referral:invited:${referrerEmail}`)) ?? [];
+  if (!existingList.some((item) => item.email === refereeEmail)) {
+    await kv.set(`referral:invited:${referrerEmail}`, [
+      ...existingList,
+      { email: refereeEmail, joinedAt: record.createdAt },
+    ]);
+  }
+
+  return { applied: true, record };
+}
