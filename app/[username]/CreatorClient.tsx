@@ -157,8 +157,11 @@ export default function CreatorClient({
   const { alert: customAlert, AlertDialog } = useAlertDialog();
 
   const [guestId] = useState(() => Math.random().toString(36).slice(2, 7));
-  const uid = clerkUser?.id || `guest-${guestId}`;
-  const isLoggedIn = !!clerkUser;
+  // The server already knows the viewer. Use that for the first paint so a
+  // signed-in visitor never sees guest booking fields while Clerk hydrates.
+  const authUser = isLoaded ? clerkUser : initialUser;
+  const uid = authUser?.id || `guest-${guestId}`;
+  const isLoggedIn = isLoaded ? !!clerkUser : !!initialUser;
   const router = useRouter();
   const searchParams = useSearchParams();
   const isSimulated = searchParams.get('sim') === 'true';

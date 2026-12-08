@@ -4,7 +4,7 @@ import React, { useState } from 'react';
 import { motion } from 'framer-motion';
 import { Check, Minus } from 'lucide-react';
 import Link from 'next/link';
-import { useClerk, useUser } from '@clerk/nextjs';
+import { useAuth, useClerk, useUser } from '@clerk/nextjs';
 import SupertimeLogo from '../components/SupertimeLogo';
 import { useAlertDialog } from '../components/AlertDialog';
 import { startPlanUpgrade, planSuccessMessage } from '../lib/planCheckout';
@@ -13,7 +13,8 @@ export default function PricingClient({ countryCode }: { countryCode: string }) 
   const [selectedPlan, setSelectedPlan] = useState<'pro' | 'pro_plus'>('pro_plus');
   const [billingCycle, setBillingCycle] = useState<'weekly' | 'monthly'>('monthly');
   const [isLoading, setIsLoading] = useState(false);
-  const { user, isSignedIn } = useUser();
+  const { user } = useUser();
+  const { isSignedIn } = useAuth();
   const { openSignIn } = useClerk();
   const { alert: customAlert, AlertDialog } = useAlertDialog();
 

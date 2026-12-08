@@ -2,7 +2,7 @@
 
 import React, { useState, useEffect, useRef } from 'react';
 import { useRouter, usePathname } from 'next/navigation';
-import { useUser, useClerk } from '@clerk/nextjs';
+import { useAuth, useUser, useClerk } from '@clerk/nextjs';
 import { useTheme } from './ThemeProvider';
 import {
   Sun,
@@ -35,7 +35,8 @@ import { PLAN_NAMES, formatPlanPrice } from '@/app/lib/plans';
 export default function Header() {
   const router = useRouter();
   const pathname = usePathname();
-  const { isSignedIn, user } = useUser();
+  const { isSignedIn } = useAuth();
+  const { user } = useUser();
   const { signOut, openSignIn } = useClerk();
   const { theme, setTheme } = useTheme();
   const { alert: customAlert, AlertDialog } = useAlertDialog();
