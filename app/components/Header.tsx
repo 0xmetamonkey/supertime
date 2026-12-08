@@ -24,6 +24,7 @@ import {
   HelpCircle,
   MessageSquare,
   Check,
+  UserPlus,
 } from 'lucide-react';
 import Link from 'next/link';
 import SafetyModal from './SafetyModal';
@@ -54,6 +55,7 @@ export default function Header() {
 
   const [conversations, setConversations] = useState<any[]>([]);
   const [isLoadingChats, setIsLoadingChats] = useState(false);
+  const [isArtist, setIsArtist] = useState(false);
 
   const burgerMenuRef = useRef<HTMLDivElement | null>(null);
   const profileMenuRef = useRef<HTMLDivElement | null>(null);
@@ -65,8 +67,33 @@ export default function Header() {
     router.prefetch('/explore');
     router.prefetch('/dashboard');
     router.prefetch('/studio');
+    router.prefetch('/studio/invite-a-friend');
     router.prefetch('/supertalks');
   }, [router]);
+
+  // Check if the logged-in user is an artist so artist-only menu options stay hidden from non-artists
+  useEffect(() => {
+    if (!isSignedIn) {
+      setIsArtist(false);
+      return;
+    }
+
+    let cancelled = false;
+    fetch('/api/wallet')
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (!cancelled) {
+          setIsArtist(Boolean(data?.isCreator));
+        }
+      })
+      .catch(() => {
+        if (!cancelled) setIsArtist(false);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [isSignedIn]);
 
   // Fetch recent chats when chats dropdown opens
   useEffect(() => {
@@ -760,6 +787,17 @@ export default function Header() {
                         >
                           <User className="w-4 h-4 text-cyan-500" />
                           <span>View Public Profile</span>
+                        </Link>
+                      )}
+
+                      {isArtist && (
+                        <Link
+                          href="/studio/invite-a-friend"
+                          onClick={() => setIsProfileMenuOpen(false)}
+                          className="flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-medium text-foreground hover:bg-background transition-colors"
+                        >
+                          <UserPlus className="w-4 h-4 text-amber-500" />
+                          <span>Invite a Friend</span>
                         </Link>
                       )}
 
