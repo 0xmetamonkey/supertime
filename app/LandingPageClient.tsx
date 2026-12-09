@@ -30,14 +30,17 @@ export default function LandingPageClient({
   featuredCreators?: any[]
 }) {
   const router = useRouter();
-  const { user: clerkUser } = useUser();
+  const { user: clerkUser, isLoaded } = useUser();
 
   const [username, setUsername] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [onlineCount, setOnlineCount] = useState<number | null>(null);
   const [talkMode, setTalkMode] = useState<'video' | 'audio'>('video');
-  const isLoggedIn = !!clerkUser;
+  // The server already resolved the session for this request. Use it for the
+  // first paint so a signed-in reload never renders the logged-out landing
+  // page while Clerk's client bundle is still loading.
+  const isLoggedIn = isLoaded ? !!clerkUser : !!session?.user;
 
   // Ref for smooth-scrolling to claim input from calculator / how-it-works
   const claimInputRef = useRef<HTMLInputElement>(null);

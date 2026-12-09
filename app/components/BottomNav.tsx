@@ -4,13 +4,13 @@ import React, { Suspense, useEffect } from 'react';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { motion } from 'framer-motion';
 import { Home, MessageSquare, LayoutDashboard } from 'lucide-react';
-import { useUser } from '@clerk/nextjs';
+import { useAuth } from '@clerk/nextjs';
 
 function BottomNavContent() {
   const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
-  const { isSignedIn } = useUser();
+  const { isSignedIn } = useAuth();
 
   useEffect(() => {
     router.prefetch('/');
