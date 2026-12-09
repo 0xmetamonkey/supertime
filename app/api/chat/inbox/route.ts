@@ -26,59 +26,66 @@ export async function GET(req: NextRequest) {
 
     username = username.toLowerCase();
 
-    // Fetch the set of deleted chat partners for this user
-    const deletedSet = await kv.smembers(deletedChatsKey(username)) as string[];
+    if (!process.env.KV_REST_API_URL || !process.env.KV_REST_API_TOKEN) {
+      return NextResponse.json({ conversations: [] });
+    }
+
+    // Fetch deleted chat partners + scan DM keys in parallel
+    const [deletedSet, keys] = await Promise.all([
+      kv.smembers(deletedChatsKey(username)) as Promise<string[]>,
+      kv.keys('chat:dm:*'),
+    ]);
     const deletedLower = new Set((deletedSet || []).map(u => u.toLowerCase()));
 
-    // Scan for all DM keys
-    const keys = await kv.keys('chat:dm:*');
-    
-    const conversations = [];
-    
+    const matchingThreads: Array<{ key: string; otherUser: string }> = [];
     for (const key of keys) {
       const parts = key.split(':');
       const dmIndex = parts.indexOf('dm');
-      
       if (dmIndex !== -1 && parts.length >= dmIndex + 3) {
         const u1 = parts[dmIndex + 1];
         const u2 = parts[dmIndex + 2];
-        
         if (u1 === username || u2 === username) {
           const otherUser = u1 === username ? u2 : u1;
-
-          // Skip conversations the user has soft-deleted
-          if (deletedLower.has(otherUser.toLowerCase())) continue;
-          
-          // Get last message
-          const msgs = await kv.get<any[]>(key);
-          if (msgs && msgs.length > 0) {
-            const lastMsg = msgs[msgs.length - 1];
-            
-            let otherUserProfileImage = '';
-            try {
-              const otherUserEmail = await kv.get<string>(`owner:${otherUser.toLowerCase()}`);
-              if (otherUserEmail) {
-                const img = await kv.get<string>(`user:${otherUserEmail}:profileImage`);
-                if (img) otherUserProfileImage = img;
-              }
-            } catch (e) {
-              console.error('Error fetching inbox profile image:', e);
-            }
-
-            conversations.push({
-              with: otherUser,
-              lastMessage: lastMsg.text,
-              timestamp: lastMsg.timestamp,
-              from: lastMsg.from,
-              profileImage: otherUserProfileImage
-            });
+          if (!deletedLower.has(otherUser.toLowerCase())) {
+            matchingThreads.push({ key, otherUser });
           }
         }
       }
     }
-    
+
+    const resolved = await Promise.all(
+      matchingThreads.map(async ({ key, otherUser }) => {
+        try {
+          const [msgs, otherUserEmail] = await Promise.all([
+            kv.get<Array<{ text?: string; timestamp?: number; from?: string }>>(key),
+            kv.get<string>(`owner:${otherUser.toLowerCase()}`),
+          ]);
+          if (!msgs || msgs.length === 0) return null;
+
+          const lastMsg = msgs[msgs.length - 1];
+          let otherUserProfileImage = '';
+          if (otherUserEmail) {
+            const img = await kv.get<string>(`user:${otherUserEmail}:profileImage`).catch(() => null);
+            if (img) otherUserProfileImage = img;
+          }
+
+          return {
+            with: otherUser,
+            lastMessage: lastMsg.text || '',
+            timestamp: lastMsg.timestamp || 0,
+            from: lastMsg.from || otherUser,
+            profileImage: otherUserProfileImage,
+          };
+        } catch (e) {
+          console.error('Error hydrating inbox thread:', e);
+          return null;
+        }
+      })
+    );
+
+    const conversations = resolved.filter((c): c is NonNullable<typeof c> => c !== null);
     conversations.sort((a, b) => b.timestamp - a.timestamp);
-    
+
     return NextResponse.json({ conversations });
   } catch (error) {
     console.error('[Inbox API] Error:', error);

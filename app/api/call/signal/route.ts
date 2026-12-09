@@ -80,7 +80,7 @@ export async function POST(req: NextRequest) {
           title: `Incoming ${callType === 'video' ? 'Video' : 'Audio'} Call`,
           body: `${fromName || from || 'Someone'} is calling you on Supertime`,
           channelName,
-          from: String(from || ''),
+          caller: String(from || ''),
           fromName: String(fromName || ''),
           fromAvatar,
           to: normalizedTo,

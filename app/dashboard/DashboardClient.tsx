@@ -62,12 +62,20 @@ export default function DashboardClient({ session, username: initialUsername, ro
   const [isClaiming, setIsClaiming] = useState(false);
   const [claimError, setClaimError] = useState('');
 
-  const [activeTab, setActiveTab] = useState<Tab>('overview');
+  const [activeTab, setActiveTab] = useState<Tab>(() => {
+    const tabParam = searchParams.get('tab');
+    const toParam = searchParams.get('to');
+    if (tabParam && ['overview', 'bookings', 'wallet', 'settings', 'inbox'].includes(tabParam)) {
+      return tabParam as Tab;
+    }
+    if (toParam) return 'inbox';
+    return 'overview';
+  });
   const [balance, setBalance] = useState(initialBalance);
   const [withdrawable, setWithdrawable] = useState(initialWithdrawable);
   const [copiedLink, setCopiedLink] = useState(false);
   const [showQRModal, setShowQRModal] = useState(false);
-  const [activeChatUser, setActiveChatUser] = useState<string | null>(null);
+  const [activeChatUser, setActiveChatUser] = useState<string | null>(() => searchParams.get('to'));
   const [unreadFrom, setUnreadFrom] = useState<Set<string>>(new Set());
   const [chatListRefreshKey, setChatListRefreshKey] = useState(0);
 
@@ -132,7 +140,7 @@ export default function DashboardClient({ session, username: initialUsername, ro
   // Chat view mode: split-screen when a chat is active
   const isChatSplitView = activeTab === 'inbox' && !!activeChatUser;
 
-  // Sync tab and active chat user from URL parameters
+  // Sync tab and active chat user from URL parameters when navigating via links/notifications
   useEffect(() => {
     const tabParam = searchParams.get('tab');
     const toParam = searchParams.get('to');
@@ -144,11 +152,19 @@ export default function DashboardClient({ session, username: initialUsername, ro
 
     if (toParam) {
       setActiveChatUser(toParam);
+    } else if (tabParam === 'inbox') {
+      setActiveChatUser(null);
     }
   }, [searchParams]);
 
-  // Sync state changes back to URL parameters dynamically
+  // Sync state changes back to URL parameters dynamically (skipping initial mount race)
+  const didMountUrlSyncRef = React.useRef(false);
   useEffect(() => {
+    if (!didMountUrlSyncRef.current) {
+      didMountUrlSyncRef.current = true;
+      return;
+    }
+
     const params = new URLSearchParams(window.location.search);
     let changed = false;
 
@@ -162,11 +178,9 @@ export default function DashboardClient({ session, username: initialUsername, ro
         params.set('to', activeChatUser);
         changed = true;
       }
-    } else {
-      if (params.has('to')) {
-        params.delete('to');
-        changed = true;
-      }
+    } else if (params.has('to')) {
+      params.delete('to');
+      changed = true;
     }
 
     if (changed) {

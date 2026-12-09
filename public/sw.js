@@ -165,78 +165,176 @@ firebase.initializeApp({
 
 const messaging = firebase.messaging();
 
+// Firebase's background callback handles data-only messages.
 messaging.onBackgroundMessage((payload) => {
-  console.log('[sw.js] Received background message ', payload);
-
+  // Notification messages (payload.notification) are displayed by the FCM SDK itself.
+  if (payload.notification) {
+    return;
+  }
   const data = payload.data || {};
+  return eventDispatchPush(data);
+});
 
+/* ------------------------------------------------------------------ */
+/* Push notifications (native Push API)                               */
+/* ------------------------------------------------------------------ */
+/*
+ * Native push handler. Receives the same FCM data messages and acts as a
+ * second path to display so pings & calls still pop up even when the PWA
+ * isn't open. Duplicates are collapsed by eventDispatchPush().
+ */
+
+let lastNotificationKey = '';
+let lastNotificationAt = 0;
+
+async function eventDispatchPush(data) {
   if (data.action === 'cancel-call') {
-    console.log('[sw.js] Dismissing active call notification');
-    return Promise.all([
-      self.registration.getNotifications({ tag: 'incoming-call' }).then((notifications) => {
-        notifications.forEach((notification) => notification.close());
-      }),
-      self.clients
-        .matchAll({ type: 'window', includeUncontrolled: true })
-        .then((clientsList) => {
-          clientsList.forEach((client) => {
-            client.postMessage({
-              type: 'SUPERTIME_CANCEL_CALL',
-              channelName: data.channelName || '',
-            });
-          });
-        }),
-    ]);
+    const notifications = await self.registration.getNotifications({ tag: 'incoming-call' });
+    notifications.forEach((notification) => notification.close());
+    const clientsList = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+    clientsList.forEach((client) => {
+      client.postMessage({
+        type: 'SUPERTIME_CANCEL_CALL',
+        channelName: data.channelName || '',
+      });
+    });
+    return;
   }
 
-  const type = data.type || data.action || 'incoming-call';
-  const notificationTitle = data.title || payload.notification?.title || 'Supertime';
-  const body = data.body || payload.notification?.body || 'You have a new notification';
+  const sender = data.caller || data.from || '';
+  const dedupeKey = [
+    data.action || data.type || '',
+    data.channelName || '',
+    sender,
+    data.to || '',
+    data.messageId || '',
+    data.body || '',
+  ].join('|');
+  const now = Date.now();
+  if (dedupeKey !== '|||||' && dedupeKey === lastNotificationKey && now - lastNotificationAt < 5000) {
+    return;
+  }
+  lastNotificationKey = dedupeKey;
+  lastNotificationAt = now;
+
+  const title = data.title || 'Supertime';
+  const body = data.body || 'You have a new notification';
+
+  const isCall =
+    data.action === 'incoming-call' ||
+    data.type === 'incoming-call' ||
+    Boolean(data.channelName);
+  const isChat = data.type === 'chat-message';
+  const isPing = data.type === 'ping';
+  const isBeliever = data.type === 'believer';
+
+  // If the app window is actively focused and visible, the in-app listener handles
+  // the message/buzz/believer UI. When closed or behind another app, fire the OS pop-up.
+  if (isChat || isPing || isBeliever) {
+    const windowClients = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+    if (windowClients.some((client) => client.focused && client.visibilityState === 'visible')) {
+      return;
+    }
+  }
 
   const notificationOptions = {
     body,
     icon: '/icon-192.png',
     badge: '/icon-192.png',
     data,
+    tag: isCall
+      ? 'incoming-call'
+      : isChat
+        ? `chat-message:${sender || 'unknown'}`
+        : isPing
+          ? `ping:${sender || 'unknown'}`
+          : isBeliever
+            ? `believer:${sender || 'unknown'}`
+            : 'supertime-notification',
     renotify: true,
-    requireInteraction: true,
+    requireInteraction: isCall || isPing,
   };
 
-  if (type === 'chat-message') {
-    notificationOptions.tag = 'chat-message';
-    notificationOptions.actions = [
-      {
-        action: 'reply',
-        title: 'Reply',
-      },
-    ];
-  } else {
-    // Incoming Call Default
-    notificationOptions.tag = 'incoming-call';
+  if (isCall) {
     notificationOptions.vibrate = [400, 200, 400, 200, 400, 200, 400];
     notificationOptions.actions = [
-      {
-        action: 'answer',
-        title: 'Answer',
-      },
-      {
-        action: 'reject',
-        title: 'Decline',
-      },
+      { action: 'answer', title: 'Answer' },
+      { action: 'reject', title: 'Decline' },
+    ];
+  } else if (isPing) {
+    notificationOptions.vibrate = [150, 50, 150, 50, 220, 50, 220];
+    notificationOptions.actions = [
+      { action: 'reply', title: 'Open Chat' },
+    ];
+  } else if (isBeliever) {
+    notificationOptions.actions = [
+      { action: 'view-profile', title: 'View Profile' },
+    ];
+  } else if (isChat) {
+    notificationOptions.actions = [
+      { action: 'reply', title: 'Reply' },
     ];
   }
 
-  return self.registration.showNotification(notificationTitle, notificationOptions);
+  await self.registration.showNotification(title, notificationOptions);
+}
+
+/** Focus an existing app window (navigating it if needed) or open a new one. */
+async function openOrFocus(urlToOpen) {
+  const windowClients = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+  for (const client of windowClients) {
+    if (client.url.startsWith(self.location.origin) && 'focus' in client) {
+      if ('navigate' in client) {
+        const navigated = await client.navigate(urlToOpen);
+        return navigated ? navigated.focus() : undefined;
+      }
+      return client.focus();
+    }
+  }
+  return self.clients.openWindow(urlToOpen);
+}
+
+self.addEventListener('push', (event) => {
+  let payload = {};
+  try {
+    if (event.data) {
+      payload = event.data.json() || {};
+    }
+  } catch {}
+
+  // Notification messages are displayed by the FCM SDK; don't duplicate.
+  if (payload.notification) {
+    return;
+  }
+
+  const data =
+    payload.data && typeof payload.data === 'object' && !Array.isArray(payload.data)
+      ? payload.data
+      : payload;
+
+  event.waitUntil(
+    (async () => {
+      await eventDispatchPush(data);
+    })()
+  );
 });
 
 self.addEventListener('notificationclick', (event) => {
   event.notification.close();
   const data = event.notification.data || {};
+  const sender = data.caller || data.from || '';
 
-  if (data.type === 'chat-message' || event.action === 'reply') {
-    const toUser = data.from ? `&to=${encodeURIComponent(data.from)}` : '';
-    const urlToOpen = new URL(`/dashboard?tab=inbox${toUser}`, self.location.origin).href;
-    event.waitUntil(clients.openWindow(urlToOpen));
+  if (data.type === 'believer' || event.action === 'view-profile') {
+    const profilePath = data.url || (sender ? `/${encodeURIComponent(sender)}` : '/dashboard');
+    const urlToOpen = new URL(profilePath, self.location.origin).href;
+    event.waitUntil(openOrFocus(urlToOpen));
+    return;
+  }
+
+  if (data.type === 'chat-message' || data.type === 'ping' || event.action === 'reply') {
+    const peer = sender ? `&to=${encodeURIComponent(sender)}` : '';
+    const urlToOpen = new URL(data.url || `/dashboard?tab=inbox${peer}`, self.location.origin).href;
+    event.waitUntil(openOrFocus(urlToOpen));
     return;
   }
 
@@ -248,7 +346,7 @@ self.addEventListener('notificationclick', (event) => {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           action: 'reject',
-          from: data.from || '',
+          from: sender,
           to: data.to || '',
         }),
       }).catch(() => {})
@@ -267,28 +365,16 @@ self.addEventListener('notificationclick', (event) => {
     const params = new URLSearchParams({
       call_channel: data.channelName,
       call_type: callType,
-      auto_answer: '1',
     });
-    if (data.from) params.set('call_from', data.from);
+    if (event.action === 'answer') params.set('auto_answer', '1');
+    if (sender) params.set('call_from', sender);
     if (data.fromName) params.set('call_from_name', data.fromName);
     if (data.fromAvatar) params.set('call_from_avatar', data.fromAvatar);
 
     const urlToOpen = new URL(`/studio?${params.toString()}`, self.location.origin).href;
-
-    event.waitUntil(
-      clients
-        .matchAll({ type: 'window', includeUncontrolled: true })
-        .then((windowClients) => {
-          for (const client of windowClients) {
-            if (client.url.startsWith(self.location.origin) && 'focus' in client) {
-              if ('navigate' in client) {
-                return client.navigate(urlToOpen).then((c) => (c ? c.focus() : undefined));
-              }
-              return client.focus();
-            }
-          }
-          return clients.openWindow(urlToOpen);
-        })
-    );
+    event.waitUntil(openOrFocus(urlToOpen));
+    return;
   }
+
+  event.waitUntil(openOrFocus(new URL('/', self.location.origin).href));
 });

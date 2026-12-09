@@ -417,6 +417,38 @@ nextjs-portal {
   border-left: 3px solid var(--foreground);
 }
 
+/* ── Yahoo-style Screen Buzz Shake ── */
+@keyframes supertime-yahoo-buzz {
+  0%, 100% { transform: translate3d(0, 0, 0) rotate(0deg); }
+  8% { transform: translate3d(-10px, -4px, 0) rotate(-0.6deg); }
+  16% { transform: translate3d(10px, 4px, 0) rotate(0.6deg); }
+  24% { transform: translate3d(-9px, 3px, 0) rotate(-0.5deg); }
+  32% { transform: translate3d(9px, -3px, 0) rotate(0.5deg); }
+  40% { transform: translate3d(-8px, -2px, 0) rotate(-0.4deg); }
+  48% { transform: translate3d(8px, 3px, 0) rotate(0.4deg); }
+  56% { transform: translate3d(-6px, 2px, 0) rotate(-0.3deg); }
+  64% { transform: translate3d(6px, -2px, 0) rotate(0.3deg); }
+  72% { transform: translate3d(-4px, 1px, 0) rotate(-0.2deg); }
+  80% { transform: translate3d(4px, -1px, 0) rotate(0.2deg); }
+  90% { transform: translate3d(-2px, 0, 0) rotate(0deg); }
+}
+
+@keyframes supertime-buzz-recoil {
+  0%, 100% { transform: translate3d(0, 0, 0); }
+  20% { transform: translate3d(-5px, -2px, 0); }
+  45% { transform: translate3d(5px, 2px, 0); }
+  70% { transform: translate3d(-3px, 0, 0); }
+  85% { transform: translate3d(2px, 0, 0); }
+}
+
+.supertime-buzz-shake {
+  animation: supertime-yahoo-buzz 0.88s cubic-bezier(0.36, 0.07, 0.19, 0.97) both;
+}
+
+.supertime-buzz-recoil {
+  animation: supertime-buzz-recoil 0.25s ease-out both;
+}
+
 /* ── Responsive: Mobile chat ── */
 @media (max-width: 1023px) {
   .chat-messages-panel {

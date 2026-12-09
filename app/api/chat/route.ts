@@ -4,6 +4,7 @@ import { getBotResponse } from '../../lib/bot-logic';
 import { chatRatelimit } from '../../lib/ratelimit';
 import { getIdentity, matchesIdentity } from '@/app/lib/identity';
 import { trackPlatformEvent } from '@/app/lib/analytics';
+import { sendDataPush } from '@/app/lib/push';
 
 // Team chat API — persistent messages in KV, realtime via Ably
 const TEAM_CHAT_KEY = 'team:chat:supertime';
@@ -78,36 +79,36 @@ export async function POST(req: NextRequest) {
             type: 'dm',
             ...newMessage
           });
-
-          // FIREBASE PUSH NOTIFICATION
-          try {
-            const pushToken = await kv.get(`fcm_token:${to.toLowerCase()}`);
-            if (pushToken) {
-              const { messaging } = await import('../../lib/firebase-admin');
-              if (messaging) {
-                await messaging.send({
-                  token: pushToken as string,
-                  notification: {
-                    title: `New message from @${from}`,
-                    body: message.length > 50 ? message.substring(0, 50) + '...' : message,
-                  },
-                  data: {
-                    type: 'chat-message',
-                    from,
-                  }
-                });
-                console.log(`[Chat API] Successfully pushed FCM to ${to}`);
-              } else {
-                console.warn('[Chat API] FCM push skipped: Firebase Admin is not initialized.');
-              }
-            }
-          } catch (fcmErr) {
-             console.error('[Chat API] FCM push failed:', fcmErr);
-          }
         }
       }
     } catch (e) {
       console.error('[Chat API] Ably publish failed:', e);
+    }
+
+    // Background push for DMs (data-only using `caller` rather than reserved FCM key `from`).
+    if (to) {
+      try {
+        const preview = message
+          ? (message.length > 100 ? `${message.slice(0, 97)}...` : message)
+          : 'Sent you a message';
+        const pushResult = await sendDataPush(
+          to,
+          {
+            type: 'chat-message',
+            title: `New message from @${from}`,
+            body: preview,
+            caller: String(from),
+            to: to.toLowerCase(),
+            messageId: String(newMessage.id),
+          },
+          { ttlSeconds: 3600 }
+        );
+        if (pushResult.sent === 0) {
+          console.warn(`[Chat API] Push not delivered for DM to @${to}:`, pushResult.errors);
+        }
+      } catch (fcmErr) {
+        console.error('[Chat API] FCM push failed:', fcmErr);
+      }
     }
 
     // --- Bot Hook ---

@@ -114,7 +114,146 @@ export function playRouteSwitchSound() {
 
 export function unlockSoundEffects(): boolean {
   const ctx = getAudioContext();
-  return Boolean(ctx);
+  if (!ctx) return false;
+  if (ctx.state === 'suspended') {
+    ctx.resume().catch(() => {});
+  }
+  return ctx.state === 'running';
+}
+
+/**
+ * Classic Yahoo Messenger-style electric BUZZ sound (3 rapid buzz pulses + bright attention ping).
+ * Returns true if AudioContext was running and scheduled the sound, false if blocked by browser autoplay policy.
+ */
+export function playYahooBuzzSound(): boolean {
+  try {
+    const ctx = getAudioContext();
+    if (!ctx) return false;
+    if (ctx.state === 'suspended') {
+      ctx.resume().catch(() => {});
+    }
+    if (ctx.state !== 'running') {
+      return false;
+    }
+
+    const now = ctx.currentTime;
+
+    // 3 rapid electric buzz pulses (Yahoo BUZZ cadence)
+    const buzzPulses = [0, 0.14, 0.28];
+    buzzPulses.forEach((offset) => {
+      const start = now + offset;
+      const dur = 0.095;
+
+      const osc1 = ctx.createOscillator();
+      const osc2 = ctx.createOscillator();
+      const filter = ctx.createBiquadFilter();
+      const gain = ctx.createGain();
+
+      osc1.type = 'sawtooth';
+      osc1.frequency.setValueAtTime(165, start);
+      osc1.frequency.linearRampToValueAtTime(215, start + dur);
+
+      osc2.type = 'square';
+      osc2.frequency.setValueAtTime(330, start);
+      osc2.frequency.linearRampToValueAtTime(410, start + dur);
+
+      filter.type = 'lowpass';
+      filter.frequency.setValueAtTime(1800, start);
+
+      gain.gain.setValueAtTime(0.001, start);
+      gain.gain.linearRampToValueAtTime(0.18, start + 0.012);
+      gain.gain.setValueAtTime(0.18, start + dur - 0.02);
+      gain.gain.exponentialRampToValueAtTime(0.001, start + dur);
+
+      osc1.connect(filter);
+      osc2.connect(filter);
+      filter.connect(gain);
+      gain.connect(ctx.destination);
+
+      osc1.start(start);
+      osc2.start(start);
+      osc1.stop(start + dur + 0.01);
+      osc2.stop(start + dur + 0.01);
+    });
+
+    // Bright electric attention chime right after the buzz
+    const dingNotes = [
+      { freq: 987.77, start: 0.42, dur: 0.25, vol: 0.22 },
+      { freq: 1318.51, start: 0.49, dur: 0.38, vol: 0.24 },
+    ];
+    dingNotes.forEach(({ freq, start, dur, vol }) => {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(freq, now + start);
+      gain.gain.setValueAtTime(0.001, now + start);
+      gain.gain.linearRampToValueAtTime(vol, now + start + 0.01);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + start + dur);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(now + start);
+      osc.stop(now + start + dur + 0.01);
+    });
+
+    return true;
+  } catch (err) {
+    console.warn('[Sound] playYahooBuzzSound error:', err);
+    return false;
+  }
+}
+
+/**
+ * Punchy sender-side recoil zap when firing a Ping / Buzz.
+ */
+export function playPingSentSound(): void {
+  try {
+    const ctx = getAudioContext();
+    if (!ctx) return;
+    if (ctx.state === 'suspended') {
+      ctx.resume().catch(() => {});
+    }
+    const now = ctx.currentTime;
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(420, now);
+    osc.frequency.exponentialRampToValueAtTime(1180, now + 0.14);
+    gain.gain.setValueAtTime(0.18, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.18);
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.start(now);
+    osc.stop(now + 0.19);
+  } catch {}
+}
+
+/**
+ * Triggers the Yahoo-style screen shake + haptic vibration + electric edge flash.
+ */
+export function triggerScreenBuzz(intensity: 'full' | 'recoil' = 'full'): void {
+  if (typeof window === 'undefined' || typeof document === 'undefined') return;
+
+  if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
+    try {
+      navigator.vibrate(
+        intensity === 'full' ? [120, 45, 120, 45, 180, 45, 240] : [55]
+      );
+    } catch {}
+  }
+
+  const className = intensity === 'full' ? 'supertime-buzz-shake' : 'supertime-buzz-recoil';
+  const durationMs = intensity === 'full' ? 920 : 280;
+
+  document.body.classList.remove('supertime-buzz-shake', 'supertime-buzz-recoil');
+  // Force reflow so rapid consecutive buzzes always re-trigger the animation
+  void document.body.offsetWidth;
+  document.body.classList.add(className);
+
+  window.dispatchEvent(new CustomEvent('supertime:buzz-flash', { detail: { intensity } }));
+
+  window.setTimeout(() => {
+    document.body.classList.remove(className);
+  }, durationMs);
 }
 
 export function playMoneyCameSound() {

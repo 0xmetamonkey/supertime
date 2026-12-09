@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState } from 'react';
-import { Play, Pause, Check, CheckCheck, Image as ImageIcon, Download, ExternalLink } from 'lucide-react';
+import { Play, Pause, Check, CheckCheck, Image as ImageIcon, Download, ExternalLink, Zap, Clock, Video, Mic, MessageSquare } from 'lucide-react';
 import Link from 'next/link';
 import { TEAM_MEMBERS } from '../../../config';
 import type { ChatMessage } from './useChatConnection';
@@ -10,6 +10,8 @@ interface MessageBubbleProps {
   message: ChatMessage;
   isMe: boolean;
   formatTime: (ts: number) => string;
+  onStartCall?: (type: 'audio' | 'video') => void;
+  onQuickReply?: (text: string) => void;
 }
 
 /** Simulated SVG waveform for audio messages */
@@ -131,9 +133,10 @@ function DeliveryTicks({ status = 'sent' }: DeliveryTicksProps) {
 /** Maximum characters before a message is truncated with "Read more" */
 const TEXT_TRUNCATE_LIMIT = 500;
 
-export default function MessageBubble({ message, isMe, formatTime }: MessageBubbleProps) {
+export default function MessageBubble({ message, isMe, formatTime, onStartCall, onQuickReply }: MessageBubbleProps) {
   const msgType = message.type || 'text';
   const [expanded, setExpanded] = useState(false);
+  const [repliedPing, setRepliedPing] = useState(false);
 
   // Parse mentions in text
   const renderText = (text: string) => {
@@ -195,6 +198,98 @@ export default function MessageBubble({ message, isMe, formatTime }: MessageBubb
         {(msgType === 'text' || !msgType) && (
           renderTruncatedText(message.text, "text-sm leading-relaxed break-words whitespace-pre-wrap")
         )}
+
+        {/* Yahoo-style Buzz / Ping Card */}
+        {msgType === 'ping' && (() => {
+          const isPaid = message.meta?.pingType === 'paid';
+          const mode: 'audio' | 'video' = message.meta?.callMode === 'audio' ? 'audio' : 'video';
+          const duration = Number(message.meta?.duration) || 15;
+          const rate = Number(message.meta?.rate) || 0;
+          const note =
+            (typeof message.meta?.note === 'string' && message.meta.note.trim()) ||
+            (typeof message.text === 'string' && !message.text.startsWith('⚡ BUZZ')
+              ? message.text
+              : '');
+
+          return (
+            <div className="space-y-2.5 py-0.5 min-w-[210px]">
+              {/* Top badge row */}
+              <div className="flex items-center justify-between gap-2 flex-wrap">
+                <span className="inline-flex items-center gap-1 text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-[#FACC15] text-zinc-950">
+                  <Zap className="w-3 h-3 fill-zinc-950" />
+                  BUZZ
+                </span>
+                <span
+                  className={`text-[11px] font-semibold px-2 py-0.5 rounded-full border ${
+                    isPaid
+                      ? 'bg-amber-500/15 text-amber-500 border-amber-500/25'
+                      : 'bg-emerald-500/15 text-emerald-500 border-emerald-500/25'
+                  }`}
+                >
+                  {isPaid ? `Paid Sesh${rate ? ` · ₹${rate}/m` : ''}` : 'Free Sesh'}
+                </span>
+              </div>
+
+              {/* Structured session details */}
+              <div className="flex items-center gap-2.5 text-xs opacity-85 flex-wrap">
+                <span className="inline-flex items-center gap-1 font-medium">
+                  {mode === 'video' ? <Video className="w-3.5 h-3.5" /> : <Mic className="w-3.5 h-3.5" />}
+                  {mode === 'video' ? 'Video' : 'Audio'}
+                </span>
+                <span className="opacity-40">·</span>
+                <span className="inline-flex items-center gap-1 font-medium">
+                  <Clock className="w-3.5 h-3.5" />
+                  {duration} mins
+                </span>
+                {isPaid && rate > 0 && (
+                  <>
+                    <span className="opacity-40">·</span>
+                    <span className="font-medium">Est. ₹{(rate * duration).toLocaleString()}</span>
+                  </>
+                )}
+              </div>
+
+              {/* Note / Pitch */}
+              <p className="text-sm leading-relaxed break-words whitespace-pre-wrap">
+                {note || (isPaid ? 'Requested a paid sesh right now.' : 'Pinged to grab your attention!')}
+              </p>
+
+              {/* Quick Response Actions */}
+              {!isMe && (onStartCall || onQuickReply) && (
+                <div className="pt-1 flex items-center gap-2 flex-wrap">
+                  {onQuickReply && (
+                    <button
+                      type="button"
+                      disabled={repliedPing}
+                      onClick={() => {
+                        setRepliedPing(true);
+                        onQuickReply(
+                          isPaid
+                            ? `⚡ Got your paid ${duration}m ${mode} sesh ping — I'm ready! Go ahead and ring me.`
+                            : `⚡ Got your free ${duration}m ${mode} sesh ping — I'm here!`
+                        );
+                      }}
+                      className="inline-flex items-center gap-1.5 text-xs font-semibold px-3 py-1.5 rounded-lg bg-[#FACC15] hover:bg-[#FDE047] text-zinc-950 transition-all active:scale-95 disabled:opacity-50 cursor-pointer"
+                    >
+                      <MessageSquare className="w-3.5 h-3.5" />
+                      <span>{repliedPing ? 'Replied ✓' : "I'm Ready"}</span>
+                    </button>
+                  )}
+                  {onStartCall && (
+                    <button
+                      type="button"
+                      onClick={() => onStartCall(mode)}
+                      className="inline-flex items-center gap-1.5 text-xs font-semibold px-3 py-1.5 rounded-lg bg-white/15 hover:bg-white/25 text-white transition-all active:scale-95 cursor-pointer"
+                    >
+                      {mode === 'video' ? <Video className="w-3.5 h-3.5" /> : <Mic className="w-3.5 h-3.5" />}
+                      <span>Start {mode === 'video' ? 'Video' : 'Audio'}</span>
+                    </button>
+                  )}
+                </div>
+              )}
+            </div>
+          );
+        })()}
 
         {/* Audio waveform */}
         {msgType === 'audio' && (

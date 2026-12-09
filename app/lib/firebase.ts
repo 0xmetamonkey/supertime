@@ -46,14 +46,17 @@ export const requestForToken = async () => {
       return null;
     }
 
-    let serviceWorkerRegistration: ServiceWorkerRegistration | undefined;
-    if (typeof navigator !== "undefined" && "serviceWorker" in navigator) {
-      try {
-        await navigator.serviceWorker.register("/sw.js", { scope: "/" });
-        serviceWorkerRegistration = await navigator.serviceWorker.ready;
-      } catch (swErr) {
-        console.warn("Service worker registration note:", swErr);
-      }
+    if (typeof navigator === "undefined" || !("serviceWorker" in navigator)) {
+      return null;
+    }
+
+    let serviceWorkerRegistration: ServiceWorkerRegistration;
+    try {
+      await navigator.serviceWorker.register("/sw.js", { scope: "/" });
+      serviceWorkerRegistration = await navigator.serviceWorker.ready;
+    } catch (swErr) {
+      console.warn("[Firebase] Service worker registration failed:", swErr);
+      return null;
     }
 
     const currentToken = await getToken(messaging, {

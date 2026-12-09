@@ -294,6 +294,9 @@ export default function ActiveChatWindow({ user, recipient, balance = 0, onBack,
           onAudioCall={() => handleStartCall('audio')}
           onVideoCall={() => handleStartCall('video')}
           onDeleteChat={() => setShowDeleteConfirm(true)}
+          onPingSent={(dmMessage) => {
+            if (dmMessage) chat.addMessage(dmMessage);
+          }}
           isCallActive={isCalling}
         />
 
@@ -350,8 +353,35 @@ export default function ActiveChatWindow({ user, recipient, balance = 0, onBack,
                       <MessageBubble
                         key={msg.id}
                         message={msg}
-                        isMe={msg.from === user.username}
+                        isMe={msg.from?.toLowerCase() === user.username?.toLowerCase()}
                         formatTime={chat.formatTime}
+                        onStartCall={handleStartCall}
+                        onQuickReply={async (replyText) => {
+                          const messageId = Math.random().toString(36).slice(2);
+                          const msgObj = {
+                            id: messageId,
+                            from: user.username,
+                            fromEmail: user.email,
+                            text: replyText,
+                            timestamp: Date.now(),
+                            status: (chat.recipientOnline ? 'opened' : 'sent') as 'opened' | 'sent',
+                          };
+                          chat.addMessage(msgObj);
+                          try {
+                            await fetch('/api/chat', {
+                              method: 'POST',
+                              headers: { 'Content-Type': 'application/json' },
+                              body: JSON.stringify({
+                                id: messageId,
+                                message: replyText,
+                                from: user.username,
+                                fromEmail: user.email,
+                                to: recipient,
+                                status: msgObj.status,
+                              }),
+                            });
+                          } catch {}
+                        }}
                       />
                     ))}
                   </div>

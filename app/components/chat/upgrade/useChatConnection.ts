@@ -11,7 +11,7 @@ export interface ChatMessage {
   text: string;
   timestamp: number;
   /** Rich message type — defaults to 'text' */
-  type?: 'text' | 'audio' | 'card' | 'gallery' | 'image';
+  type?: 'text' | 'audio' | 'card' | 'gallery' | 'image' | 'ping';
   /** Optional metadata for rich messages */
   meta?: Record<string, any>;
   /** Optional delivery/read status */
@@ -151,9 +151,11 @@ export function useChatConnection(user: ChatUser, recipient?: string) {
     channel.subscribe('message', (message) => {
       const msg = message.data as ChatMessage;
       addMessage(msg);
-      // Only play sound for messages from others (not own, not history)
+      // Only play sound for non-ping messages from others (pings trigger full Yahoo Buzz via GlobalChatListener)
       if (historyLoadedRef.current && msg.from !== user.username) {
-        playSound('receive');
+        if (msg.type !== 'ping') {
+          playSound('receive');
+        }
         // Let the sender know we read this message in real-time
         channel.publish('read', { reader: user.username, messageId: msg.id }).catch(() => {});
       }

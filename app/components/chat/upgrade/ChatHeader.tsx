@@ -4,6 +4,7 @@ import React, { useState, useRef, useEffect } from 'react';
 import { Phone, Video, MoreVertical, ArrowLeft, Trash2, Zap } from 'lucide-react';
 import Link from 'next/link';
 import PingModal from '../../PingModal';
+import type { ChatMessage } from './useChatConnection';
 
 interface ChatHeaderProps {
   recipientName: string;
@@ -13,10 +14,11 @@ interface ChatHeaderProps {
   onAudioCall?: () => void;
   onVideoCall?: () => void;
   onDeleteChat?: () => void;
+  onPingSent?: (dmMessage?: ChatMessage) => void;
   isCallActive?: boolean;
 }
 
-export default function ChatHeader({ recipientName, recipientImage, isOnline, onBack, onAudioCall, onVideoCall, onDeleteChat, isCallActive }: ChatHeaderProps) {
+export default function ChatHeader({ recipientName, recipientImage, isOnline, onBack, onAudioCall, onVideoCall, onDeleteChat, onPingSent, isCallActive }: ChatHeaderProps) {
   const initial = recipientName.charAt(0).toUpperCase();
   const [menuOpen, setMenuOpen] = useState(false);
   const [showPingModal, setShowPingModal] = useState(false);
@@ -81,20 +83,20 @@ export default function ChatHeader({ recipientName, recipientImage, isOnline, on
       <div className="flex items-center gap-1">
         <button
           onClick={() => setShowPingModal(true)}
-          className="w-9 h-9 rounded-full flex items-center justify-center transition-colors text-amber-500 hover:text-amber-600 hover:bg-amber-500/10"
-          title="Ping for Session"
-          aria-label="Ping for Session"
+          className="px-2.5 sm:px-3 py-1.5 mr-1 rounded-full flex items-center gap-1.5 text-xs font-semibold bg-[#FACC15] hover:bg-[#FDE047] text-zinc-950 shadow-sm active:scale-95 transition-all cursor-pointer"
+          title="Buzz for Sesh"
+          aria-label="Buzz for Sesh"
         >
-          <Zap className="w-4.5 h-4.5 fill-current" />
+          <Zap className="w-3.5 h-3.5 fill-zinc-950" />
+          <span>Ping</span>
         </button>
 
-        {showPingModal && (
-          <PingModal
-            isOpen={showPingModal}
-            onClose={() => setShowPingModal(false)}
-            targetUsername={recipientName}
-          />
-        )}
+        <PingModal
+          isOpen={showPingModal}
+          onClose={() => setShowPingModal(false)}
+          targetUsername={recipientName}
+          onSuccess={onPingSent}
+        />
 
         <button
           onClick={onAudioCall}

@@ -1356,15 +1356,16 @@ export default function CreatorClient({
           <div className="grid grid-cols-2 gap-3">
             <button
               onClick={() => {
-                if (isOwner) {
-                  showError("This is a preview! Fans will use this to ping you.");
+                if (!isLoggedIn && !isSimulated) {
+                  openSignIn({ forceRedirectUrl: window.location.pathname });
                   return;
                 }
                 setShowPingModal(true);
               }}
-              className="bg-amber-400 border border-black rounded-2xl py-3.5 flex items-center justify-center gap-2 hover:bg-amber-300 transition-colors font-black text-sm text-black shadow-[3px_3px_0px_0px_rgba(0,0,0,1)] active:translate-x-[1px] active:translate-y-[1px] active:shadow-none"
+              className="bg-[#FACC15] hover:bg-[#FDE047] text-zinc-950 rounded-2xl py-3.5 px-4 flex items-center justify-center gap-2 transition-all font-semibold text-sm shadow-[0_6px_20px_rgba(250,204,21,0.25)] active:scale-[0.98] cursor-pointer"
             >
-              <Zap className="w-4 h-4 fill-black" /> Ping for Sesh
+              <Zap className="w-4 h-4 fill-zinc-950" />
+              <span>Ping</span>
             </button>
 
             <button onClick={() => {
@@ -1373,18 +1374,21 @@ export default function CreatorClient({
                 return;
               }
               router.push(`/dashboard?tab=inbox&to=${username}`);
-            }} className="bg-surface border border-border rounded-2xl py-3.5 flex items-center justify-center gap-2 hover:bg-background transition-colors font-medium text-sm text-foreground shadow-sm">
-              <MessageSquare className="w-4 h-4" /> Message
+            }} className="bg-surface border border-border rounded-2xl py-3.5 px-4 flex items-center justify-center gap-2 hover:bg-background hover:border-foreground/30 transition-all font-semibold text-sm text-foreground shadow-sm active:scale-[0.98] cursor-pointer">
+              <MessageSquare className="w-4 h-4" />
+              <span>Message</span>
             </button>
           </div>
 
-          {showPingModal && (
-            <PingModal
-              isOpen={showPingModal}
-              onClose={() => setShowPingModal(false)}
-              targetUsername={username}
-            />
-          )}
+          <PingModal
+            isOpen={showPingModal}
+            onClose={() => setShowPingModal(false)}
+            targetUsername={username}
+            isPreview={isOwner}
+            videoRate={videoRate}
+            audioRate={audioRate}
+            onOpenChat={() => router.push(`/dashboard?tab=inbox&to=${encodeURIComponent(username)}`)}
+          />
 
           {/* Fundraiser Card */}
           {fundraiser && fundraiser.isActive && (
