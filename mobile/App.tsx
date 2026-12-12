@@ -36,7 +36,10 @@ const CLEAN_IOS_UA =
 const IN_APP_HOST_SUFFIXES = [
   'supertime.wtf',
   'clerk.accounts.dev',
+  'clerk.accounts.com',
   'accounts.google.com',
+  'appleid.apple.com',
+  'challenges.cloudflare.com',
   'checkout.razorpay.com',
   'api.razorpay.com',
   'localhost',
@@ -73,10 +76,20 @@ function mapDeepLinkToWebUrl(incomingUrl: string): string | null {
 
 export default function App() {
   const webViewRef = useRef<WebView>(null);
+  const hasBootstrappedRef = useRef(false);
   const [targetUrl, setTargetUrl] = useState<string>(BASE_APP_URL);
   const [canGoBack, setCanGoBack] = useState(false);
-  const [isLoading, setIsLoading] = useState(true);
+  const [showInitialSplash, setShowInitialSplash] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
+
+  // Never let the initial cold-boot splash linger beyond 4 seconds even if an async script is slow
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      hasBootstrappedRef.current = true;
+      setShowInitialSplash(false);
+    }, 4000);
+    return () => clearTimeout(timer);
+  }, []);
 
   const userAgent = useMemo(
     () => (Platform.OS === 'android' ? CLEAN_ANDROID_UA : CLEAN_IOS_UA),
@@ -182,6 +195,11 @@ export default function App() {
       return false;
     }
 
+    // Never hijack embedded subframes (Clerk, Turnstile, Razorpay, embeds) into an external browser
+    if (request.isTopFrame === false) {
+      return true;
+    }
+
     if (isAllowedInWebView(url)) {
       return true;
     }
@@ -194,9 +212,15 @@ export default function App() {
     setCanGoBack(Boolean(navState.canGoBack));
   }, []);
 
+  const dismissInitialSplash = useCallback(() => {
+    hasBootstrappedRef.current = true;
+    setShowInitialSplash(false);
+  }, []);
+
   const handleReload = useCallback(() => {
     setLoadError(null);
-    setIsLoading(true);
+    hasBootstrappedRef.current = false;
+    setShowInitialSplash(true);
     webViewRef.current?.reload();
   }, []);
 
@@ -233,16 +257,25 @@ export default function App() {
             onMessage={handleMessage}
             onNavigationStateChange={handleNavigationChange}
             onShouldStartLoadWithRequest={handleShouldStartLoad}
-            onLoadStart={() => setIsLoading(true)}
-            onLoadEnd={() => setIsLoading(false)}
-            onError={(e: { nativeEvent?: { description?: string } }) => {
-              setIsLoading(false);
+            onLoad={dismissInitialSplash}
+            onLoadEnd={dismissInitialSplash}
+            onLoadProgress={(e: { nativeEvent?: { progress?: number } }) => {
+              if ((e.nativeEvent?.progress ?? 0) >= 0.7) {
+                dismissInitialSplash();
+              }
+            }}
+            onError={(e: { nativeEvent?: { code?: number; description?: string } }) => {
+              dismissInitialSplash();
+              // Ignore cancelled/subresource aborts once the app shell is already active
+              if (hasBootstrappedRef.current || e.nativeEvent?.code === -1) {
+                return;
+              }
               setLoadError(e.nativeEvent?.description || 'Could not reach Supertime.');
             }}
           />
         )}
 
-        {isLoading && !loadError && (
+        {showInitialSplash && !loadError && (
           <View style={styles.loaderOverlay} pointerEvents="none">
             <ActivityIndicator size="small" color="#ffffff" />
           </View>
