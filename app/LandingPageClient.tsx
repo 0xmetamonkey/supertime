@@ -538,15 +538,14 @@ export default function LandingPageClient({
           </div>
         )}
 
-        {/* Always-Visible Foreground Text, CTA & Compact Device Icon */}
-        <main className="relative z-20 flex-1 flex flex-col justify-end w-full max-w-6xl mx-auto px-5 sm:px-8 md:px-12 pb-5 sm:pb-8">
-          {/* Top-Right: Compact Round Device Controls Button + Popover */}
-          <div
-            ref={deviceMenuRef}
-            onPointerDown={(e) => e.stopPropagation()}
-            onTouchStart={(e) => e.stopPropagation()}
-            className="absolute top-3 right-5 sm:top-5 sm:right-8 md:right-12 z-30 flex flex-col items-end"
-          >
+        {/* Full-Width Top-Right Corner: Compact Round Device Controls Button + Popover */}
+        <div
+          ref={deviceMenuRef}
+          onPointerDown={(e) => e.stopPropagation()}
+          onTouchStart={(e) => e.stopPropagation()}
+          className="relative z-30 shrink-0 w-full px-4 sm:px-6 pt-3 sm:pt-4 flex justify-end pointer-events-none"
+        >
+          <div className="relative pointer-events-auto">
             <button
               type="button"
               onClick={() => {
@@ -571,7 +570,7 @@ export default function LandingPageClient({
             </button>
 
             {showDeviceMenu && (
-              <div className="mt-2 w-72 max-w-[calc(100vw-2.5rem)] p-3.5 rounded-2xl bg-neutral-950/92 backdrop-blur-2xl border border-white/15 shadow-2xl text-white space-y-3">
+              <div className="absolute right-0 top-12 w-72 max-w-[calc(100vw-2rem)] p-3.5 rounded-2xl bg-neutral-950/92 backdrop-blur-2xl border border-white/15 shadow-2xl text-white space-y-3">
                 <div className="flex items-center justify-between">
                   <span className="text-[11px] font-semibold uppercase tracking-wider text-neutral-400">
                     Camera &amp; Mic
@@ -656,6 +655,10 @@ export default function LandingPageClient({
               </div>
             )}
           </div>
+        </div>
+
+        {/* Always-Visible Foreground Text & CTA */}
+        <main className="relative z-20 flex-1 flex flex-col justify-end w-full max-w-6xl mx-auto px-5 sm:px-8 md:px-12 pb-5 sm:pb-8">
 
           <div className="flex flex-col items-start gap-6">
             {/* Bottom-Left: Hero Text & Action Stack */}
