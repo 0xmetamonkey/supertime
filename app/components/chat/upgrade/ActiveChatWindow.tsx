@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useEffect, useState, useCallback, useRef } from 'react';
-import { Zap, MessageSquare, PhoneOff, Trash2 } from 'lucide-react';
+import { Zap, MessageSquare, Trash2, Video, Mic } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import ChatHeader from './ChatHeader';
 import MessageBubble from './MessageBubble';
@@ -32,6 +32,7 @@ export default function ActiveChatWindow({ user, recipient, balance = 0, onBack,
   const [requiredRate, setRequiredRate] = useState(0);
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
+  const [recipientRates, setRecipientRates] = useState<{ videoRate: number; audioRate: number } | null>(null);
   const SuperCallRef = useRef<any>(null);
   const callerRingbackRef = useRef<CallToneController | null>(null);
   const ringingCancelRef = useRef<{
@@ -65,12 +66,31 @@ export default function ActiveChatWindow({ user, recipient, balance = 0, onBack,
       });
   }, [recipient, user.username]);
 
-  // Lazy-load SuperCall component
+  // Preload SuperCall SDK chunk + recipient rates so 1:1 calls dial instantaneously
+  useEffect(() => {
+    if (!SuperCallRef.current) {
+      import('../../SuperCall').then((mod) => {
+        SuperCallRef.current = mod.default;
+      }).catch(() => {});
+    }
+    if (!recipient) return;
+    fetch(`/api/user/rates?username=${encodeURIComponent(recipient)}`)
+      .then((res) => (res.ok ? res.json() : null))
+      .then((rateData) => {
+        if (rateData && (typeof rateData.videoRate === 'number' || typeof rateData.audioRate === 'number')) {
+          setRecipientRates({
+            videoRate: rateData.videoRate ?? 100,
+            audioRate: rateData.audioRate ?? 50,
+          });
+        }
+      })
+      .catch(() => {});
+  }, [recipient]);
+
   useEffect(() => {
     if (isCalling && !SuperCallRef.current) {
       import('../../SuperCall').then((mod) => {
         SuperCallRef.current = mod.default;
-        // Force re-render
         setActiveChannelName((prev) => prev);
       });
     }
@@ -101,12 +121,14 @@ export default function ActiveChatWindow({ user, recipient, balance = 0, onBack,
     unlockSoundEffects();
 
     try {
-      // 1. Fetch recipient's rates
-      const rateRes = await fetch(`/api/user/rates?username=${recipient}`);
-      let reqRate = type === 'video' ? 100 : 50; // Fallback defaults
-      if (rateRes.ok) {
-        const rateData = await rateRes.json();
-        reqRate = type === 'video' ? rateData.videoRate : rateData.audioRate;
+      // 1. Check recipient rates (use prefetched value for instant dial when ready)
+      let reqRate = type === 'video' ? (recipientRates?.videoRate ?? 100) : (recipientRates?.audioRate ?? 50);
+      if (!recipientRates) {
+        const rateRes = await fetch(`/api/user/rates?username=${encodeURIComponent(recipient)}`);
+        if (rateRes.ok) {
+          const rateData = await rateRes.json();
+          reqRate = type === 'video' ? rateData.videoRate : rateData.audioRate;
+        }
       }
 
       // 2. Check balance
@@ -116,7 +138,14 @@ export default function ActiveChatWindow({ user, recipient, balance = 0, onBack,
         return;
       }
 
-      // Use the signal API to initiate the call (same as CreatorClient fallback path)
+      // 3. Pre-generate deterministic channelName so Agora starts joining immediately while push/Ably sends concurrently
+      const generatedChannel = `supertime-${recipient.toLowerCase()}-${Date.now()}`;
+      setCallType(type);
+      setActiveChannelName(generatedChannel);
+      setIsCalling(true);
+      setCallDuration(0);
+      setIsPeerConnected(false);
+
       const response = await fetch('/api/call/signal', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -126,24 +155,25 @@ export default function ActiveChatWindow({ user, recipient, balance = 0, onBack,
           fromName: user.username,
           to: recipient,
           type,
+          channelName: generatedChannel,
         }),
       });
       const data = await response.json();
 
-      if (data.success && data.channelName) {
-        setCallType(type);
-        setActiveChannelName(data.channelName);
-        setIsCalling(true);
-        setCallDuration(0);
-        setIsPeerConnected(false);
-      } else {
+      if (!data.success) {
+        setIsCalling(false);
+        setActiveChannelName(null);
+        setCallType(null);
         showCallError('Failed to connect. Please try again.');
       }
     } catch (e) {
       console.error('[Chat Call] Error initiating call:', e);
+      setIsCalling(false);
+      setActiveChannelName(null);
+      setCallType(null);
       showCallError('Connection error. Please try again.');
     }
-  }, [isCalling, user.username, recipient, balance]);
+  }, [isCalling, user.username, recipient, balance, recipientRates]);
 
   const handleEndCall = useCallback(async () => {
     const endedChannelName = activeChannelName;
@@ -414,33 +444,29 @@ export default function ActiveChatWindow({ user, recipient, balance = 0, onBack,
         />
       </div>
 
-      {/* ── SuperCall Overlay ── */}
+      {/* ── SuperCall Overlay (Obsidian Full-Screen HUD) ── */}
       {isCalling && activeChannelName && (
-        <div className="fixed inset-0 z-[500] bg-zinc-950">
-          {/* Call HUD */}
-          <div className="absolute top-6 left-6 right-6 z-[510] flex items-center justify-between">
-            <div className="flex items-center gap-2">
-              <div className="bg-black/40 backdrop-blur-xl border border-white/10 px-4 py-2 rounded-xl">
-                <span className="text-white text-sm font-black tabular-nums">
-                  {isPeerConnected ? formatCallTime(callDuration) : 'Calling...'}
-                </span>
+        <div className="fixed inset-0 z-[500] h-[100dvh] bg-[#060606]">
+          {/* Top-Left Obsidian Call HUD */}
+          <div className="absolute top-0 left-0 right-0 px-5 pt-[max(1.25rem,env(safe-area-inset-top))] z-[510] flex items-center justify-start pointer-events-none">
+            <div className="flex items-center gap-2 pointer-events-auto">
+              <div className="bg-black/45 backdrop-blur-xl border border-white/[0.10] px-3.5 py-1.5 rounded-full flex items-center gap-2">
+                {callType === 'video' ? (
+                  <Video className="w-3.5 h-3.5 text-zinc-300" />
+                ) : (
+                  <Mic className="w-3.5 h-3.5 text-zinc-300" />
+                )}
+                <span className="text-zinc-200 text-xs font-medium">@{recipient}</span>
               </div>
-              <div className="bg-black/40 backdrop-blur-xl border border-white/10 px-4 py-2 rounded-xl">
-                <span className="text-white/70 text-sm font-medium">
-                  {callType === 'video' ? '📹' : '🎙️'} @{recipient}
+              <div className="bg-black/45 backdrop-blur-xl border border-white/[0.10] px-3.5 py-1.5 rounded-full">
+                <span className="text-white font-mono text-xs tabular-nums">
+                  {isPeerConnected ? formatCallTime(callDuration) : 'Ringing...'}
                 </span>
               </div>
             </div>
-            <button
-              onClick={handleEndCall}
-              className="flex items-center gap-2 bg-red-500 hover:bg-red-600 text-white px-5 py-2.5 rounded-xl font-semibold text-sm transition-colors"
-            >
-              <PhoneOff className="w-4 h-4" />
-              End
-            </button>
           </div>
 
-          {/* Lazy-loaded SuperCall */}
+          {/* Preloaded SuperCall */}
           {SuperCallComponent ? (
             <SuperCallComponent
               key={activeChannelName}

@@ -7,8 +7,13 @@ import AgoraRTC, {
   IMicrophoneAudioTrack,
   IAgoraRTCRemoteUser
 } from 'agora-rtc-sdk-ng';
-import { Mic, MicOff, Video, VideoOff, X, Volume2, Phone, MonitorUp, SlidersHorizontal, PictureInPicture2 } from 'lucide-react';
+import { Mic, MicOff, Video, VideoOff, X, Volume2, Phone, MonitorUp, SlidersHorizontal, PictureInPicture2, WifiOff } from 'lucide-react';
 import { playRouteSwitchSound } from '@/app/utils/soundEffects';
+import {
+  type AudioOutputRoute,
+  applyAgoraAudioRoute,
+  getDefaultAudioOutputRoute,
+} from '@/app/utils/audioRouting';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useAlertDialog } from '../AlertDialog';
 import AcousticPresenceFace from './AcousticPresenceFace';
@@ -73,8 +78,6 @@ export default function CallStage({
   const [dragging, setDragging] = useState(false);
   const dragRef = useRef({ startX: 0, startY: 0, lastX: 0, lastY: 0 });
 
-  const [isSpeakerOff, setIsSpeakerOff] = useState(false);
-
   // Chat & Tipping State
   const [showChat, setShowChat] = useState(false);
   const [messages, setMessages] = useState<any[]>([]);
@@ -83,45 +86,32 @@ export default function CallStage({
   const [userBalance, setUserBalance] = useState<number>(0);
   const chatContainerRef = useRef<HTMLDivElement>(null);
 
-  const [audioOutputRoute, setAudioOutputRoute] = useState<'speaker' | 'earpiece'>('speaker');
+  const [audioOutputRoute, setAudioOutputRoute] = useState<AudioOutputRoute>(() =>
+    getDefaultAudioOutputRoute()
+  );
+  const audioOutputRouteRef = useRef<AudioOutputRoute>(audioOutputRoute);
+  audioOutputRouteRef.current = audioOutputRoute;
+  const [audioRouteToast, setAudioRouteToast] = useState<string | null>(null);
+  const audioToastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const showAudioToast = (label: string) => {
+    setAudioRouteToast(label);
+    if (audioToastTimerRef.current) clearTimeout(audioToastTimerRef.current);
+    audioToastTimerRef.current = setTimeout(() => setAudioRouteToast(null), 2500);
+  };
 
   const toggleSpeaker = async () => {
-    const nextRoute = audioOutputRoute === 'speaker' ? 'earpiece' : 'speaker';
+    const nextRoute: AudioOutputRoute = audioOutputRoute === 'speaker' ? 'earpiece' : 'speaker';
     setAudioOutputRoute(nextRoute);
+    audioOutputRouteRef.current = nextRoute;
     playRouteSwitchSound();
 
-    try {
-      const devices = await AgoraRTC.getPlaybackDevices();
-      if (nextRoute === 'earpiece') {
-        const earpiece = devices.find(d => {
-          const l = d.label.toLowerCase();
-          return l.includes('earpiece') || l.includes('receiver') || l.includes('phone') || l.includes('internal');
-        });
-        remoteUsers.forEach(user => {
-          if (earpiece) {
-            (user.audioTrack as any)?.setPlaybackDevice?.(earpiece.deviceId);
-          }
-          (user.audioTrack as any)?.setVolume?.(45);
-        });
-      } else {
-        const speaker = devices.find(d => d.label.toLowerCase().includes('speaker'));
-        const targetId = speaker ? speaker.deviceId : '';
-        remoteUsers.forEach(user => {
-          (user.audioTrack as any)?.setPlaybackDevice?.(targetId);
-          (user.audioTrack as any)?.setVolume?.(100);
-        });
-      }
-    } catch {
-      remoteUsers.forEach(user => {
-        (user.audioTrack as any)?.setVolume?.(nextRoute === 'earpiece' ? 45 : 100);
-      });
-    }
-
-    if (typeof window !== 'undefined' && (window as any).ReactNativeWebView) {
-      (window as any).ReactNativeWebView.postMessage(
-        JSON.stringify({ type: 'SET_AUDIO_OUTPUT', route: nextRoute })
-      );
-    }
+    const res = await applyAgoraAudioRoute(
+      nextRoute,
+      remoteUsers.map((u) => u.audioTrack as any),
+      () => AgoraRTC.getPlaybackDevices()
+    );
+    showAudioToast(res.label);
   };
 
   // Guard against concurrent connection attempts
@@ -241,8 +231,13 @@ export default function CallStage({
           return [...prev.filter(u => u.uid !== user.uid), user];
         });
 
-        if (mediaType === 'audio') {
-          user.audioTrack?.play();
+        if (mediaType === 'audio' && user.audioTrack) {
+          user.audioTrack.play();
+          void applyAgoraAudioRoute(
+            audioOutputRouteRef.current,
+            [user.audioTrack as any],
+            () => AgoraRTC.getPlaybackDevices()
+          );
         }
       } catch (err) {
         console.error(`[CALL] ❌ Subscription failed for ${user.uid}`, err);
@@ -317,29 +312,20 @@ export default function CallStage({
       setErrorMessage(null);
 
       try {
-        console.log(`[CALL] 1. Requesting token for ${channelName}...`);
-        const res = await fetch(`/api/agora/token?channelName=${encodeURIComponent(channelName)}&uid=${uid}`);
-
-        if (!res.ok) {
-          throw new Error(`Token server error: ${res.status}`);
-        }
-
-        const data = await res.json();
-
-        console.log(`[CALL] 2. Token received. UID from API: ${data.uid}, channel: ${data.channelName}`);
-
-        if (!data.token) throw new Error("Could not acquire token from server. Refresh?");
-        if (!active) return;
-
-        console.log(`[CALL] 3. Initializing media tracks...`);
+        console.log(`[CALL] 1. Loading token & opening media in parallel for ${channelName}...`);
         const audioConfig: any = { AEC: true, AGC: true, ANS: true };
 
-        let tracks: any[] = [];
-        try {
-          tracks = isVideo
-            ? await AgoraRTC.createMicrophoneAndCameraTracks(audioConfig, undefined)
-            : [await AgoraRTC.createMicrophoneAudioTrack(audioConfig)];
-        } catch (mediaError: any) {
+        const tokenPromise = fetch(`/api/agora/token?channelName=${encodeURIComponent(channelName)}&uid=${uid}`)
+          .then(async (res) => {
+            if (!res.ok) throw new Error(`Token server error: ${res.status}`);
+            return res.json();
+          });
+
+        const mediaPromise = (
+          isVideo
+            ? AgoraRTC.createMicrophoneAndCameraTracks(audioConfig, undefined)
+            : Promise.all([AgoraRTC.createMicrophoneAudioTrack(audioConfig)])
+        ).catch((mediaError: any) => {
           console.error("[CALL] Media Access Failed:", mediaError);
           if (mediaError.code === "PERMISSION_DENIED" || mediaError.name === "NotAllowedError") {
             throw new Error("Microphone/Camera access denied. Please allow permissions in your browser settings.");
@@ -348,20 +334,24 @@ export default function CallStage({
             throw new Error("No Microphone/Camera found. Please check your devices.");
           }
           throw new Error("Could not access media devices: " + (mediaError.message || "Unknown error"));
-        }
+        });
 
+        const [data, tracks] = await Promise.all([tokenPromise, mediaPromise]);
+
+        if (!data?.token) {
+          tracks.forEach((t) => t.close());
+          throw new Error("Could not acquire token from server. Refresh?");
+        }
         if (!active) {
-          tracks.forEach(t => t.close());
+          tracks.forEach((t) => t.close());
           return;
         }
 
         setLocalTracks(tracks);
         tracksRef.current = tracks;
 
-        // CRITICAL: Use the UID from the token API response, not our local uid
-        // This ensures the token was generated for the exact UID we're joining with
         const joinUid = data.uid;
-        console.log(`[CALL] 4. Joining Agora. AppId: ${data.appId}, Channel: ${channelName}, UID: ${joinUid}`);
+        console.log(`[CALL] 2. Joining Agora channel ${channelName} (UID: ${joinUid})`);
         await client.join(data.appId, channelName, data.token, joinUid);
         setIsConnected(true);
 
@@ -372,11 +362,8 @@ export default function CallStage({
           console.warn("[CALL] Failed to create data stream:", streamErr);
         }
 
-        console.log(`[CALL] 5. Publishing local tracks...`);
         await client.publish(tracks);
-        console.log(`[CALL] ✅ Local tracks published. You are now live in the channel.`);
-
-        console.log(`[CALL] ✅ Local tracks published. You are now live in the channel.`);
+        console.log(`[CALL] ✅ Connected & published local tracks.`);
 
       } catch (err: any) {
         console.error("[CALL] FATAL ERROR:", err);
@@ -735,14 +722,25 @@ export default function CallStage({
   const remoteVolume = volumes[remotePeer?.uid?.toString() || ''] || 0;
 
   const recoverAgoraMediaOnResume = async () => {
+    const activeAudioTracks: any[] = [];
     remoteUsers.forEach((user) => {
       const track = user.audioTrack as any;
-      if (track && !track.isPlaying) {
-        try {
-          track.play();
-        } catch {}
+      if (track) {
+        activeAudioTracks.push(track);
+        if (!track.isPlaying) {
+          try {
+            track.play();
+          } catch {}
+        }
       }
     });
+    if (activeAudioTracks.length > 0) {
+      void applyAgoraAudioRoute(
+        audioOutputRouteRef.current,
+        activeAudioTracks,
+        () => AgoraRTC.getPlaybackDevices()
+      );
+    }
 
     const micTrack = tracksRef.current?.[0];
     const underlyingTrack = micTrack?.getMediaStreamTrack?.() as MediaStreamTrack | undefined;
@@ -811,7 +809,7 @@ export default function CallStage({
       {errorMessage && (
         <div className="absolute inset-0 z-[1000] bg-[#060606]/95 backdrop-blur-2xl flex flex-col items-center justify-center p-8 text-center animate-in fade-in duration-300">
           <div className="w-16 h-16 bg-red-500/10 rounded-2xl flex items-center justify-center mb-6 border border-red-500/25">
-            <span className="text-2xl">⚠️</span>
+            <WifiOff className="w-6 h-6 text-red-400" />
           </div>
           <h3 className="text-white font-semibold text-2xl tracking-tight mb-3">Connection Interrupted</h3>
           <p className="text-zinc-400 mb-8 max-w-md text-sm border-l-2 border-red-500/70 pl-4 text-left bg-white/[0.03] p-4 rounded-r-xl">
@@ -937,11 +935,29 @@ export default function CallStage({
             </div>
           )}
           <div className={`absolute top-2.5 left-1/2 -translate-x-1/2 w-7 h-1 bg-white/20 rounded-full transition-opacity duration-300 ${isHudHidden ? 'opacity-0' : 'opacity-100'}`} />
+          {localTracks?.[0] && !localTracks[0].enabled && (
+            <div className={`absolute bottom-2.5 left-2.5 w-6 h-6 rounded-full bg-black/70 border border-white/15 flex items-center justify-center transition-opacity duration-300 ${isHudHidden ? 'opacity-0' : 'opacity-100'}`}>
+              <MicOff className="w-3 h-3 text-red-400" />
+            </div>
+          )}
         </div>
       )}
 
       {/* MINIMALIST OBSIDIAN GLASS DOCK */}
       <div className={`absolute bottom-0 left-0 right-0 flex flex-col items-center z-30 pointer-events-none px-4 pb-[max(1.5rem,env(safe-area-inset-bottom))] ${idleHudClass}`}>
+        <AnimatePresence>
+          {audioRouteToast && (
+            <motion.div
+              initial={{ opacity: 0, y: 8, scale: 0.95 }}
+              animate={{ opacity: 1, y: 0, scale: 1 }}
+              exit={{ opacity: 0, y: 6, scale: 0.95 }}
+              transition={{ duration: 0.16 }}
+              className="mb-3 px-3.5 py-1.5 rounded-full bg-[#0C0C0E]/90 backdrop-blur-xl border border-white/15 text-[11px] font-medium text-white shadow-xl"
+            >
+              {audioRouteToast}
+            </motion.div>
+          )}
+        </AnimatePresence>
         {isVideo && showFilterMenu && (
           <div ref={filterMenuRef} className="mb-3 pointer-events-auto">
             <CameraFilterPopover
@@ -950,11 +966,11 @@ export default function CallStage({
             />
           </div>
         )}
-        <div className="flex items-center gap-2.5 md:gap-3 p-2 md:p-2.5 bg-[#0C0C0E]/80 backdrop-blur-2xl border border-white/[0.12] rounded-full shadow-[0_24px_60px_rgba(0,0,0,0.85)] pointer-events-auto max-w-full overflow-x-auto no-scrollbar">
+        <div className="flex items-center gap-2 sm:gap-2.5 p-1.5 sm:p-2 bg-[#0C0C0E]/80 backdrop-blur-2xl border border-white/[0.12] rounded-full shadow-[0_24px_60px_rgba(0,0,0,0.85)] pointer-events-auto max-w-full overflow-x-auto no-scrollbar">
           <button
             onClick={toggleMic}
             aria-label={localTracks?.[0]?.enabled ? 'Mute microphone' : 'Unmute microphone'}
-            className={`flex-shrink-0 w-12 h-12 rounded-full flex items-center justify-center transition-all border cursor-pointer ${
+            className={`flex-shrink-0 w-11 h-11 sm:w-12 sm:h-12 rounded-full flex items-center justify-center transition-all border cursor-pointer ${
               localTracks?.[0]?.enabled
                 ? 'bg-white/[0.06] border-white/[0.10] text-white/85 hover:bg-white/[0.12]'
                 : 'bg-red-500/20 border-red-500/40 text-red-400'
@@ -968,7 +984,7 @@ export default function CallStage({
               <button
                 onClick={toggleCam}
                 aria-label={localTracks?.[1]?.enabled && !isScreenSharing ? 'Turn camera off' : 'Turn camera on'}
-                className={`flex-shrink-0 w-12 h-12 rounded-full flex items-center justify-center transition-all border cursor-pointer ${
+                className={`flex-shrink-0 w-11 h-11 sm:w-12 sm:h-12 rounded-full flex items-center justify-center transition-all border cursor-pointer ${
                   localTracks?.[1]?.enabled && !isScreenSharing
                     ? 'bg-white/[0.06] border-white/[0.10] text-white/85 hover:bg-white/[0.12]'
                     : 'bg-red-500/20 border-red-500/40 text-red-400'
@@ -980,7 +996,7 @@ export default function CallStage({
               <button
                 onClick={toggleScreenShare}
                 aria-label="Share screen"
-                className={`flex-shrink-0 w-12 h-12 rounded-full flex items-center justify-center transition-all border cursor-pointer ${
+                className={`flex-shrink-0 w-11 h-11 sm:w-12 sm:h-12 rounded-full flex items-center justify-center transition-all border cursor-pointer ${
                   isScreenSharing
                     ? 'bg-[#10B981]/20 border-[#10B981]/50 text-[#10B981]'
                     : 'bg-white/[0.06] border-white/[0.10] text-white/85 hover:bg-white/[0.12]'
@@ -995,7 +1011,7 @@ export default function CallStage({
                 disabled={isScreenSharing}
                 aria-label={`Film Look: ${getCameraFilterPreset(cameraFilter).label}`}
                 title={`Film Look: ${getCameraFilterPreset(cameraFilter).label}`}
-                className={`relative flex-shrink-0 w-12 h-12 rounded-full flex items-center justify-center transition-all border cursor-pointer disabled:opacity-40 ${
+                className={`relative flex-shrink-0 w-11 h-11 sm:w-12 sm:h-12 rounded-full flex items-center justify-center transition-all border cursor-pointer disabled:opacity-40 ${
                   cameraFilter !== 'natural' || showFilterMenu
                     ? 'bg-white text-black border-white'
                     : 'bg-white/[0.06] border-white/[0.10] text-white/85 hover:bg-white/[0.12]'
@@ -1014,7 +1030,7 @@ export default function CallStage({
                   aria-pressed={isPiPActive}
                   aria-label="Pop out mini call window"
                   title={isPiPActive ? 'Exit Floating Mini Window' : 'Pop Out Mini Window'}
-                  className={`flex-shrink-0 w-12 h-12 rounded-full flex items-center justify-center transition-all border cursor-pointer ${
+                  className={`flex-shrink-0 w-11 h-11 sm:w-12 sm:h-12 rounded-full flex items-center justify-center transition-all border cursor-pointer ${
                     isPiPActive
                       ? 'bg-white text-black border-white'
                       : 'bg-white/[0.06] border-white/[0.10] text-white/85 hover:bg-white/[0.12]'
@@ -1028,12 +1044,13 @@ export default function CallStage({
 
           <button
             onClick={toggleSpeaker}
-            className={`flex-shrink-0 w-12 h-12 rounded-full flex items-center justify-center transition-all border cursor-pointer ${
-              audioOutputRoute === 'earpiece'
+            aria-pressed={audioOutputRoute === 'speaker'}
+            className={`flex-shrink-0 w-11 h-11 sm:w-12 sm:h-12 rounded-full flex items-center justify-center transition-all border cursor-pointer ${
+              audioOutputRoute === 'speaker'
                 ? 'bg-white text-black border-white'
                 : 'bg-white/[0.06] border-white/[0.10] text-white/85 hover:bg-white/[0.12]'
             }`}
-            title={audioOutputRoute === 'earpiece' ? 'Audio: Earpiece (Click for Speaker)' : 'Audio: Speaker (Click for Earpiece)'}
+            title={audioOutputRoute === 'speaker' ? 'Loudspeaker On (Tap for Earpiece)' : 'Earpiece Active (Tap for Loudspeaker)'}
           >
             {audioOutputRoute === 'earpiece' ? (
               <Phone className="w-5 h-5" />
@@ -1046,7 +1063,7 @@ export default function CallStage({
             onClick={isRecording ? stopRecording : requestRecording}
             disabled={isUploading || consentState === 'requesting'}
             aria-label="Record call"
-            className={`flex-shrink-0 w-12 h-12 rounded-full flex items-center justify-center transition-all border cursor-pointer ${
+            className={`flex-shrink-0 w-11 h-11 sm:w-12 sm:h-12 rounded-full flex items-center justify-center transition-all border cursor-pointer ${
               isRecording
                 ? 'bg-red-500/20 border-red-500/50 scale-105'
                 : 'bg-white/[0.06] border-white/[0.10] hover:bg-white/[0.12]'
@@ -1062,7 +1079,7 @@ export default function CallStage({
           <button
             onClick={onDisconnect}
             aria-label="End call"
-            className="flex-shrink-0 w-14 h-12 rounded-full bg-red-600 text-white flex items-center justify-center hover:bg-red-500 transition-all active:scale-95 shadow-[0_0_24px_rgba(220,38,38,0.45)] cursor-pointer"
+            className="flex-shrink-0 w-13 h-11 sm:w-14 sm:h-12 rounded-full bg-red-600 text-white flex items-center justify-center hover:bg-red-500 transition-all active:scale-95 shadow-[0_0_24px_rgba(220,38,38,0.45)] cursor-pointer"
           >
             <X className="w-5 h-5" />
           </button>

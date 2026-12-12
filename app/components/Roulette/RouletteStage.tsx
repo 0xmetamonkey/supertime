@@ -57,6 +57,11 @@ import UpgradeModal from '@/app/components/UpgradeModal';
 import { useWebRTC } from '@/app/hooks/useWebRTC';
 import { useRouletteSocket, MatchedEvent, SignalEvent, PartnerMeta } from '@/app/hooks/useRouletteSocket';
 import { playTimeRequestSound, playTimeExtendedSound, playRouteSwitchSound } from '@/app/utils/soundEffects';
+import {
+  type AudioOutputRoute,
+  applyHtmlMediaAudioRoute,
+  getDefaultAudioOutputRoute,
+} from '@/app/utils/audioRouting';
 
 interface RouletteStageProps {
   onClose?: () => void;
@@ -318,87 +323,33 @@ export default function RouletteStage({
   const [isScreenSpotlight, setIsScreenSpotlight] = useState<boolean>(true);
   const isScreenSharingRef = useRef<boolean>(false);
 
-  // Audio Output Routing (Speaker vs Earpiece)
-  const [audioOutputRoute, setAudioOutputRoute] = useState<'speaker' | 'earpiece'>('speaker');
+  // Audio Output Routing (Phone defaults to Earpiece; Laptop/Desktop defaults to Speaker)
+  const [audioOutputRoute, setAudioOutputRoute] = useState<AudioOutputRoute>(() =>
+    getDefaultAudioOutputRoute()
+  );
+  const audioOutputRouteRef = useRef<AudioOutputRoute>(audioOutputRoute);
+  audioOutputRouteRef.current = audioOutputRoute;
   const [audioOutputToast, setAudioOutputToast] = useState<string | null>(null);
+  const audioToastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const showAudioToast = useCallback((label: string) => {
+    setAudioOutputToast(label);
+    if (audioToastTimerRef.current) clearTimeout(audioToastTimerRef.current);
+    audioToastTimerRef.current = setTimeout(() => setAudioOutputToast(null), 2500);
+  }, []);
 
   const toggleAudioOutput = useCallback(async () => {
-    const nextRoute = audioOutputRoute === 'speaker' ? 'earpiece' : 'speaker';
+    const nextRoute: AudioOutputRoute = audioOutputRoute === 'speaker' ? 'earpiece' : 'speaker';
     setAudioOutputRoute(nextRoute);
+    audioOutputRouteRef.current = nextRoute;
     playRouteSwitchSound();
 
-    const audioEl = remoteAudioRef.current;
-    const videoEl = remoteVideoRef.current;
-
-    // 1. Hardware Sink Selection (Chrome, Edge, Android Chrome, Safari 17.2+)
-    try {
-      if (audioEl && typeof (audioEl as any).setSinkId === 'function') {
-        const devices = await navigator.mediaDevices.enumerateDevices();
-        const outputs = devices.filter((d) => d.kind === 'audiooutput');
-
-        if (nextRoute === 'earpiece') {
-          const earpiece = outputs.find((d) => {
-            const l = d.label.toLowerCase();
-            return (
-              l.includes('earpiece') ||
-              l.includes('receiver') ||
-              l.includes('handset') ||
-              l.includes('phone') ||
-              l.includes('internal') ||
-              d.deviceId === 'communications'
-            );
-          });
-
-          if (earpiece) {
-            await (audioEl as any).setSinkId(earpiece.deviceId);
-            if (videoEl && typeof (videoEl as any).setSinkId === 'function') {
-              await (videoEl as any).setSinkId(earpiece.deviceId);
-            }
-          } else if (outputs.length > 1) {
-            const alt = outputs.find((d) => d.deviceId !== 'default');
-            if (alt) {
-              await (audioEl as any).setSinkId(alt.deviceId);
-            }
-          }
-        } else {
-          // Speaker
-          const speaker = outputs.find((d) => {
-            const l = d.label.toLowerCase();
-            return l.includes('speaker') || l.includes('loudspeaker');
-          });
-          const targetId = speaker ? speaker.deviceId : '';
-          await (audioEl as any).setSinkId(targetId);
-          if (videoEl && typeof (videoEl as any).setSinkId === 'function') {
-            await (videoEl as any).setSinkId(targetId);
-          }
-        }
-      }
-    } catch (err) {
-      console.warn('[AudioOutput] Error setting sink ID:', err);
-    }
-
-    // 2. Volume & Acoustic Curve:
-    // In earpiece mode, the device is held against the ear, so volume is set to 0.45.
-    // In speaker mode, volume is 1.0 (loudspeaker).
-    if (audioEl) {
-      audioEl.volume = nextRoute === 'earpiece' ? 0.45 : 1.0;
-    }
-    if (videoEl) {
-      videoEl.volume = nextRoute === 'earpiece' ? 0.45 : 1.0;
-    }
-
-    // 3. Inform React Native WebView shell if running in mobile app
-    if (typeof window !== 'undefined' && (window as any).ReactNativeWebView) {
-      (window as any).ReactNativeWebView.postMessage(
-        JSON.stringify({ type: 'SET_AUDIO_OUTPUT', route: nextRoute })
-      );
-    }
-
-    // 4. Show toast notification
-    const msg = nextRoute === 'earpiece' ? 'Audio: Earpiece 📞' : 'Audio: Speaker 🔊';
-    setAudioOutputToast(msg);
-    setTimeout(() => setAudioOutputToast(null), 2500);
-  }, [audioOutputRoute]);
+    const res = await applyHtmlMediaAudioRoute(nextRoute, [
+      remoteAudioRef.current,
+      remoteVideoRef.current,
+    ]);
+    showAudioToast(res.label);
+  }, [audioOutputRoute, showAudioToast]);
 
   // Fetch current user wallet balance on mount
   useEffect(() => {
@@ -980,9 +931,9 @@ export default function RouletteStage({
         }
 
         audio.muted = false;
-        audio.volume = audioOutputRoute === 'earpiece' ? 0.45 : 1.0;
         audio.setAttribute('playsinline', 'true');
         audio.setAttribute('webkit-playsinline', 'true');
+        void applyHtmlMediaAudioRoute(audioOutputRouteRef.current, [audio, video]);
         if (liveAudioTracks.length > 0 && (reassignedAudio || audio.paused)) {
           const audioPromise = audio.play();
           if (audioPromise !== undefined) {
@@ -1533,14 +1484,14 @@ export default function RouletteStage({
         socketReconnect();
       }
       const audioEl = remoteAudioRef.current;
+      const videoEl = remoteVideoRef.current;
       if (audioEl && audioEl.srcObject) {
         audioEl.muted = false;
-        audioEl.volume = audioOutputRoute === 'earpiece' ? 0.45 : 1.0;
+        void applyHtmlMediaAudioRoute(audioOutputRouteRef.current, [audioEl, videoEl]);
         if (audioEl.paused) {
           audioEl.play().then(() => setIsAudioLocked(false)).catch(() => setIsAudioLocked(true));
         }
       }
-      const videoEl = remoteVideoRef.current;
       if (videoEl && videoEl.srcObject && videoEl.paused) {
         videoEl.play().catch(() => {});
       }

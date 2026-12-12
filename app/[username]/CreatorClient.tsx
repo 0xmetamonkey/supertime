@@ -227,6 +227,8 @@ export default function CreatorClient({
   useEffect(() => {
     if (!isLoggedIn) return;
     refreshBalance();
+    // Eagerly warm SuperCall / Agora SDK chunk so tapping Call connects immediately
+    void import('../components/SuperCall').catch(() => {});
   }, [isLoggedIn, refreshBalance]);
 
   const [profileTab, setProfileTab] = useState<'sessions' | 'products' | 'feast' | 'about'>('sessions');
@@ -594,22 +596,43 @@ export default function CreatorClient({
           })
           .catch((err) => console.warn('[Caller] Background push signal failed:', err));
       } else {
-        // Fallback to signal API if Ably not connected
-        console.log('[Caller] Fallback: Using signal API');
-        const response = await fetch('/api/call/signal', {
+        // Fallback to signal API if Ably not connected — pre-generate channelName so Agora joins immediately
+        console.log('[Caller] Fallback: Using signal API with immediate join');
+        callChannelName = `supertime-${username.toLowerCase()}-${Date.now()}`;
+        setActiveChannelName(callChannelName);
+        setCallType(type);
+        setIsCalling(true);
+        setCallDuration(0);
+        setCreditsSpent(0);
+        lastDeductMinuteRef.current = -1;
+
+        fetch('/api/call/signal', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ action: 'call', from: uid, fromName, fromAvatar, to: username, type })
-        });
-        const data = await response.json();
-
-        if (data.success && data.channelName) {
-          callChannelName = data.channelName;
-          setActiveChannelName(data.channelName);
-        } else {
-          showError("Failed to connect. Please try again.");
-          return;
-        }
+          body: JSON.stringify({
+            action: 'call',
+            from: uid,
+            fromName,
+            fromAvatar,
+            to: username,
+            type,
+            channelName: callChannelName,
+          })
+        })
+          .then((res) => res.json())
+          .then((data) => {
+            if (!data.success) {
+              setIsCalling(false);
+              setActiveChannelName(null);
+              showError("Failed to connect. Please try again.");
+            }
+          })
+          .catch(() => {
+            setIsCalling(false);
+            setActiveChannelName(null);
+            showError("Connection error. Please try again.");
+          });
+        return;
       }
     } catch (e) {
       console.error('[Caller] Error initiating call:', e);
