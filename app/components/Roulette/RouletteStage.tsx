@@ -24,6 +24,7 @@ import {
   MessageCircle,
   Send,
   Infinity as InfinityIcon,
+  PictureInPicture2,
 } from 'lucide-react';
 import {
   CameraEffectToggles,
@@ -41,6 +42,7 @@ import {
 } from '@/app/utils/faceMaskRenderer';
 import { useSwipeFilmGesture } from '@/app/hooks/useSwipeFilmGesture';
 import { useIdleVisibility } from '@/app/hooks/useIdleVisibility';
+import { useCallKeepAlive } from '@/app/hooks/useCallKeepAlive';
 import CameraMicSettingsButton from '@/app/components/CameraMicSettingsButton';
 import Link from 'next/link';
 import AudioMeter from './AudioMeter';
@@ -702,6 +704,7 @@ export default function RouletteStage({
     stopScreenShare,
     toggleScreenShare,
     clearScreenShareError,
+    recoverMediaOnResume,
   } = useWebRTC({
     initialStream: initialLocalStream,
     mode: callMode,
@@ -1024,6 +1027,22 @@ export default function RouletteStage({
       window.removeEventListener('pointerup', handleDocumentInteraction);
     };
   }, [isAudioLocked]);
+
+  // If browser/OS pauses remote audio while connected & visible, resume immediately
+  useEffect(() => {
+    const audioEl = remoteAudioRef.current;
+    if (!audioEl || sessionState !== 'connected') return;
+    const handleUnexpectedPause = () => {
+      if (typeof document !== 'undefined' && document.hidden) return;
+      if (audioEl.srcObject) {
+        audioEl.play().then(() => setIsAudioLocked(false)).catch(() => setIsAudioLocked(true));
+      }
+    };
+    audioEl.addEventListener('pause', handleUnexpectedPause);
+    return () => {
+      audioEl.removeEventListener('pause', handleUnexpectedPause);
+    };
+  }, [sessionState]);
 
   // Audio unlocker function for mobile browsers
   const unlockAudio = useCallback(() => {
@@ -1493,6 +1512,41 @@ export default function RouletteStage({
     const s = seconds % 60;
     return `${m.toString().padStart(2, '0')}:${s.toString().padStart(2, '0')}`;
   };
+
+  const {
+    canPiP,
+    isPiPActive,
+    togglePiP,
+  } = useCallKeepAlive({
+    active: sessionState === 'connected' || sessionState === 'connecting',
+    title: partnerMeta?.isCreator ? (partnerMeta.displayName || partnerMeta.username) : 'Supertalks Live Call',
+    subtitle: callMode === 'audio' ? 'Audio Supertalk · Supertime' : 'Live Video Call · Supertime',
+    isMuted: isAudioMuted,
+    videoReady: callMode === 'video' && isRemoteVideoPlaying,
+    onToggleMute: toggleAudio,
+    onHangUp: () => {
+      triggerSkip(false);
+    },
+    getPiPVideoElement: () => (callMode === 'video' ? remoteVideoRef.current : null),
+    onResume: () => {
+      if (!isSocketConnected) {
+        socketReconnect();
+      }
+      const audioEl = remoteAudioRef.current;
+      if (audioEl && audioEl.srcObject) {
+        audioEl.muted = false;
+        audioEl.volume = audioOutputRoute === 'earpiece' ? 0.45 : 1.0;
+        if (audioEl.paused) {
+          audioEl.play().then(() => setIsAudioLocked(false)).catch(() => setIsAudioLocked(true));
+        }
+      }
+      const videoEl = remoteVideoRef.current;
+      if (videoEl && videoEl.srcObject && videoEl.paused) {
+        videoEl.play().catch(() => {});
+      }
+      void recoverMediaOnResume();
+    },
+  });
 
   const { isIdle: isHudHidden } = useIdleVisibility({
     enabled: callMode === 'video' && sessionState === 'connected',
@@ -2507,6 +2561,22 @@ export default function RouletteStage({
                 canScreenShare={canScreenShare}
                 onToggle={toggleScreenShare}
               />
+
+              {canPiP && isRemoteVideoPlaying && (
+                <button
+                  type="button"
+                  onClick={() => void togglePiP()}
+                  aria-pressed={isPiPActive}
+                  title={isPiPActive ? 'Exit Floating Mini Window' : 'Pop Out Mini Window (keeps visible across tabs)'}
+                  className={`p-2 sm:p-3 2xl:p-3.5 rounded-full transition-all active:scale-95 border cursor-pointer focus-visible:ring-2 focus-visible:ring-white focus-visible:outline-none ${
+                    isPiPActive
+                      ? 'bg-white text-black border-white'
+                      : 'bg-neutral-900/90 text-white border-white/10 hover:bg-neutral-800'
+                  }`}
+                >
+                  <PictureInPicture2 className="w-4 h-4 sm:w-5 sm:h-5 2xl:w-6 2xl:h-6" />
+                </button>
+              )}
             </>
           )}
 

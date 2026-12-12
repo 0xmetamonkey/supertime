@@ -7,6 +7,7 @@ import { Mic, MicOff, Video, VideoOff, Phone, MessageCircle, DollarSign, Users, 
 import { useBroadcastChat } from '@/app/lib/ably';
 import { useAgoraCameraFilter } from '@/app/hooks/useAgoraCameraFilter';
 import { useSwipeFilmGesture } from '@/app/hooks/useSwipeFilmGesture';
+import { useCallKeepAlive } from '@/app/hooks/useCallKeepAlive';
 import { getCameraFilterPreset, stepCameraFilter } from '@/app/utils/cameraFilters';
 import { CameraFilterPopover } from '../CameraFilterStrip';
 
@@ -227,6 +228,15 @@ export default function BroadcastHost({ channelName, uid, username, onEnd, onCal
       setIsMuted(!isMuted);
     }
   };
+
+  useCallKeepAlive({
+    active: isConnected,
+    title: `@${username} Live`,
+    subtitle: 'Live Broadcast · Supertime',
+    isMuted,
+    onToggleMute: toggleMute,
+    onHangUp: onEnd,
+  });
 
   // Toggle video
   const toggleVideo = () => {

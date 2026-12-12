@@ -7,7 +7,7 @@ import AgoraRTC, {
   IMicrophoneAudioTrack,
   IAgoraRTCRemoteUser
 } from 'agora-rtc-sdk-ng';
-import { Mic, MicOff, Video, VideoOff, X, Volume2, Phone, MonitorUp, SlidersHorizontal } from 'lucide-react';
+import { Mic, MicOff, Video, VideoOff, X, Volume2, Phone, MonitorUp, SlidersHorizontal, PictureInPicture2 } from 'lucide-react';
 import { playRouteSwitchSound } from '@/app/utils/soundEffects';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useAlertDialog } from '../AlertDialog';
@@ -16,6 +16,7 @@ import { SupertimeMark } from '../SupertimeLogo';
 import { useAgoraCameraFilter } from '@/app/hooks/useAgoraCameraFilter';
 import { useSwipeFilmGesture } from '@/app/hooks/useSwipeFilmGesture';
 import { useIdleVisibility } from '@/app/hooks/useIdleVisibility';
+import { useCallKeepAlive } from '@/app/hooks/useCallKeepAlive';
 import { getCameraFilterPreset, stepCameraFilter } from '@/app/utils/cameraFilters';
 import { CameraFilterPopover } from '../CameraFilterStrip';
 
@@ -152,6 +153,7 @@ export default function CallStage({
 
   const isVideo = type === 'video';
   const tracksRef = useRef<any[]>([]);
+  const remoteStageRef = useRef<HTMLDivElement | null>(null);
   const [isReconnecting, setIsReconnecting] = useState(false);
   const reconnectTimeoutRef = useRef<NodeJS.Timeout | null>(null);
 
@@ -732,6 +734,58 @@ export default function CallStage({
   const remotePeer = remoteUsers[0];
   const remoteVolume = volumes[remotePeer?.uid?.toString() || ''] || 0;
 
+  const recoverAgoraMediaOnResume = async () => {
+    remoteUsers.forEach((user) => {
+      const track = user.audioTrack as any;
+      if (track && !track.isPlaying) {
+        try {
+          track.play();
+        } catch {}
+      }
+    });
+
+    const micTrack = tracksRef.current?.[0];
+    const underlyingTrack = micTrack?.getMediaStreamTrack?.() as MediaStreamTrack | undefined;
+    if (client && micTrack && underlyingTrack && underlyingTrack.readyState === 'ended') {
+      try {
+        const wasEnabled = micTrack.enabled;
+        const freshMic = await AgoraRTC.createMicrophoneAudioTrack({ AEC: true, AGC: true, ANS: true });
+        await freshMic.setEnabled(wasEnabled);
+        await client.unpublish([micTrack]).catch(() => {});
+        try { micTrack.close(); } catch {}
+        await client.publish([freshMic]);
+        const nextTracks = [...tracksRef.current];
+        nextTracks[0] = freshMic;
+        tracksRef.current = nextTracks;
+        setLocalTracks(nextTracks);
+        console.log('[CALL] 🎙️ Recovered dead microphone track after background switch');
+      } catch (err) {
+        console.warn('[CALL] Could not recover microphone track on resume:', err);
+      }
+    }
+  };
+
+  const {
+    canPiP,
+    isPiPActive,
+    togglePiP,
+  } = useCallKeepAlive({
+    active: isConnected || remoteUsers.length > 0,
+    title: 'Supertime 1:1 Call',
+    subtitle: isVideo ? 'Live Video Call · Supertime' : 'Live Voice Call · Supertime',
+    isMuted: !(localTracks?.[0]?.enabled ?? true),
+    videoReady: Boolean(isVideo && remotePeer?.videoTrack),
+    onToggleMute: () => {
+      void toggleMic();
+    },
+    onHangUp: onDisconnect,
+    getPiPVideoElement: () =>
+      isVideo ? (remoteStageRef.current?.querySelector('video') as HTMLVideoElement | null) : null,
+    onResume: () => {
+      void recoverAgoraMediaOnResume();
+    },
+  });
+
   const { isIdle: isHudHidden } = useIdleVisibility({
     enabled: Boolean(isVideo && remotePeer && remotePeer.videoTrack),
     timeoutMs: 7000,
@@ -782,6 +836,7 @@ export default function CallStage({
 
       {/* IMMERSIVE FULL-SCREEN STAGE (REMOTE PEER) */}
       <div
+        ref={remoteStageRef}
         className="absolute inset-0 z-0 bg-[#060606] flex items-center justify-center touch-pan-y overscroll-x-none select-none"
         {...swipeFilmHandlers}
       >
@@ -951,6 +1006,23 @@ export default function CallStage({
                   <span className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-emerald-500 border border-black" />
                 )}
               </button>
+
+              {canPiP && Boolean(remotePeer?.videoTrack) && (
+                <button
+                  type="button"
+                  onClick={() => void togglePiP()}
+                  aria-pressed={isPiPActive}
+                  aria-label="Pop out mini call window"
+                  title={isPiPActive ? 'Exit Floating Mini Window' : 'Pop Out Mini Window'}
+                  className={`flex-shrink-0 w-12 h-12 rounded-full flex items-center justify-center transition-all border cursor-pointer ${
+                    isPiPActive
+                      ? 'bg-white text-black border-white'
+                      : 'bg-white/[0.06] border-white/[0.10] text-white/85 hover:bg-white/[0.12]'
+                  }`}
+                >
+                  <PictureInPicture2 className="w-5 h-5" />
+                </button>
+              )}
             </>
           )}
 

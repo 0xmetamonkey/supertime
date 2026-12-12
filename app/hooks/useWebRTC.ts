@@ -257,6 +257,11 @@ export function useWebRTC(options?: UseWebRTCOptions) {
   cameraFilterRef.current = cameraFilter;
   const faceMaskRef = useRef<FaceMaskId>(faceMask);
   faceMaskRef.current = faceMask;
+  const isAudioMutedRef = useRef<boolean>(isAudioMuted);
+  isAudioMutedRef.current = isAudioMuted;
+  const selectedMicIdRef = useRef<string>(selectedMicId);
+  selectedMicIdRef.current = selectedMicId;
+  const isRecoveringMediaRef = useRef<boolean>(false);
   const remoteStreamRef = useRef<MediaStream | null>(null);
   const pendingCandidatesRef = useRef<RTCIceCandidateInit[]>([]);
   const iceConfigRef = useRef<RTCConfiguration>(options?.iceServers || DEFAULT_ICE_SERVERS);
@@ -1398,6 +1403,76 @@ export function useWebRTC(options?: UseWebRTCOptions) {
     setScreenShareError(null);
   }, []);
 
+  // Recover audio context, killed microphone track, or stalled ICE after OS lock / app switch
+  const recoverMediaOnResume = useCallback(async () => {
+    if (mixedAudioCtxRef.current && mixedAudioCtxRef.current.state === 'suspended') {
+      mixedAudioCtxRef.current.resume().catch(() => {});
+    }
+
+    const stream = localStreamRef.current;
+    const pc = pcRef.current;
+
+    if (stream && !isRecoveringMediaRef.current) {
+      const liveAudioTracks = stream.getAudioTracks().filter((t) => t.readyState === 'live');
+      if (liveAudioTracks.length === 0 && typeof navigator !== 'undefined' && navigator.mediaDevices?.getUserMedia) {
+        isRecoveringMediaRef.current = true;
+        try {
+          const preferredMic = selectedMicIdRef.current || optionsRef.current?.preferredMicId || '';
+          const audioConstraints: MediaTrackConstraints = {
+            echoCancellation: true,
+            noiseSuppression: true,
+            autoGainControl: true,
+            ...(preferredMic ? { deviceId: { exact: preferredMic } } : {}),
+          };
+          const freshStream = await navigator.mediaDevices
+            .getUserMedia({ audio: audioConstraints, video: false })
+            .catch(() =>
+              navigator.mediaDevices.getUserMedia({
+                audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
+                video: false,
+              })
+            );
+          const freshMic = freshStream.getAudioTracks()[0];
+          if (freshMic) {
+            freshMic.enabled = !isAudioMutedRef.current;
+            stream.getAudioTracks().forEach((old) => {
+              stream.removeTrack(old);
+              try { old.stop(); } catch {}
+            });
+            stream.addTrack(freshMic);
+
+            if (pc && pc.signalingState !== 'closed') {
+              const audioSender = findSenderByKind(pc, 'audio');
+              if (audioSender) {
+                await audioSender.replaceTrack(freshMic).catch(() => {});
+              } else {
+                pc.addTrack(freshMic, stream);
+              }
+            }
+            setLocalStream(new MediaStream(stream.getTracks()));
+            console.log('[WebRTC] Recovered dead local mic track on foreground return');
+          }
+        } catch (err) {
+          console.warn('[WebRTC] Could not re-acquire local mic on resume:', err);
+        } finally {
+          isRecoveringMediaRef.current = false;
+        }
+      }
+    }
+
+    if (
+      pc &&
+      pc.signalingState !== 'closed' &&
+      (pc.iceConnectionState === 'disconnected' || pc.iceConnectionState === 'failed') &&
+      typeof pc.restartIce === 'function'
+    ) {
+      try {
+        console.log('[WebRTC] Restarting ICE on foreground resume (state:', pc.iceConnectionState, ')');
+        pc.restartIce();
+      } catch {}
+    }
+  }, []);
+
   // Total teardown on unmount
   useEffect(() => {
     return () => {
@@ -1472,5 +1547,6 @@ export function useWebRTC(options?: UseWebRTCOptions) {
     stopScreenShare,
     toggleScreenShare,
     clearScreenShareError,
+    recoverMediaOnResume,
   };
 }

@@ -4,6 +4,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import AgoraRTC, { IAgoraRTCClient, IRemoteVideoTrack, IRemoteAudioTrack } from 'agora-rtc-sdk-ng';
 import { MessageCircle, Send, DollarSign, Phone, Users, X, Volume2, VolumeX } from 'lucide-react';
 import { useBroadcastChat } from '@/app/lib/ably';
+import { useCallKeepAlive } from '@/app/hooks/useCallKeepAlive';
 
 interface BroadcastViewerProps {
   channelName: string;
@@ -88,6 +89,22 @@ export default function BroadcastViewer({
     });
     setIsSpeakerOff(!isSpeakerOff);
   };
+
+  useCallKeepAlive({
+    active: isConnected,
+    title: `@${creatorUsername} Live`,
+    subtitle: 'Watching Live · Supertime',
+    isMuted: isSpeakerOff,
+    onHangUp: onLeave,
+    onResume: () => {
+      if (isSpeakerOff) return;
+      remoteAudioTracks.forEach((track) => {
+        if (!(track as any).isPlaying) {
+          try { track.play(); } catch {}
+        }
+      });
+    },
+  });
 
   const videoRef = useRef<HTMLDivElement>(null);
   const chatContainerRef = useRef<HTMLDivElement>(null);
