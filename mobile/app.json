@@ -6,29 +6,38 @@
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
-    "userInterfaceStyle": "automatic",
+    "userInterfaceStyle": "dark",
     "splash": {
-      "backgroundColor": "#111111"
+      "image": "./assets/splash-icon.png",
+      "resizeMode": "contain",
+      "backgroundColor": "#060606"
     },
     "ios": {
       "bundleIdentifier": "com.supertime.app",
       "supportsTablet": true,
       "infoPlist": {
-        "NSCameraUsageDescription": "Supertime needs camera access for live video calls with creators.",
-        "NSMicrophoneUsageDescription": "Supertime needs microphone access for live audio and video calls."
+        "NSCameraUsageDescription": "Supertime needs camera access for live 1:1 and group video calls.",
+        "NSMicrophoneUsageDescription": "Supertime needs microphone access for live voice and video calls.",
+        "UIBackgroundModes": ["audio"]
       }
     },
     "android": {
       "package": "supertime.app",
       "versionCode": 1,
       "adaptiveIcon": {
-        "backgroundColor": "#111111",
-        "foregroundImage": "./assets/android-icon-foreground.png"
+        "backgroundColor": "#060606",
+        "foregroundImage": "./assets/android-icon-foreground.png",
+        "backgroundImage": "./assets/android-icon-background.png",
+        "monochromeImage": "./assets/android-icon-monochrome.png"
       },
       "permissions": [
         "android.permission.CAMERA",
         "android.permission.RECORD_AUDIO",
         "android.permission.MODIFY_AUDIO_SETTINGS",
+        "android.permission.WAKE_LOCK",
+        "android.permission.BLUETOOTH",
+        "android.permission.BLUETOOTH_CONNECT",
+        "android.permission.POST_NOTIFICATIONS",
         "android.permission.INTERNET"
       ]
     },

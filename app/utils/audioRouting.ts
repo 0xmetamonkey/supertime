@@ -3,11 +3,19 @@ export type AudioOutputRoute = 'speaker' | 'earpiece';
 export interface AudioRouteApplyResult {
   route: AudioOutputRoute;
   hardwareSwitched: boolean;
+  nativeBridged: boolean;
   label: string;
 }
 
 const EARPIECE_HINTS = ['earpiece', 'receiver', 'handset', 'phone', 'internal'];
 const SPEAKER_HINTS = ['speaker', 'loudspeaker'];
+
+export function isNativeWebView(): boolean {
+  if (typeof window === 'undefined') return false;
+  const rn = (window as unknown as { ReactNativeWebView?: { postMessage?: unknown } })
+    .ReactNativeWebView;
+  return typeof rn?.postMessage === 'function';
+}
 
 export function isPhoneDevice(): boolean {
   if (typeof window === 'undefined' || typeof navigator === 'undefined') return false;
@@ -27,7 +35,11 @@ export function isPhoneDevice(): boolean {
 }
 
 export function getDefaultAudioOutputRoute(): AudioOutputRoute {
-  return isPhoneDevice() ? 'earpiece' : 'speaker';
+  // Inside our native Android/iOS APK shell we control AudioManager / AVAudioSession
+  // directly, so calls on phones automatically start in the top earpiece.
+  // Mobile browsers (Chrome Android / Safari iOS) lock hardware output to speakerphone,
+  // so default web to 'speaker' rather than falsely playing quiet loudspeaker audio.
+  return isPhoneDevice() && isNativeWebView() ? 'earpiece' : 'speaker';
 }
 
 function findMatchingOutputDevice<T extends { deviceId: string; label?: string }>(
@@ -48,29 +60,52 @@ function findMatchingOutputDevice<T extends { deviceId: string; label?: string }
   });
 }
 
-function getCalibratedGain(route: AudioOutputRoute, hardwareSwitched: boolean): number {
+function getCalibratedGain(
+  route: AudioOutputRoute,
+  hardwareSwitched: boolean,
+  nativeBridged: boolean
+): number {
   if (route === 'speaker') return 1.0;
-  // Mobile browsers rarely expose hardware earpiece in enumerateDevices(); when stuck
-  // sharing the bottom speaker sink, step down closer to ear-level volume (~0.18).
-  return hardwareSwitched ? 0.72 : 0.18;
+  if (nativeBridged) return 0.92;
+  // Mobile browsers hide internal earpiece sinks in enumerateDevices(); when stuck
+  // sharing the bottom speaker sink, lower gain cleanly instead of blasting 100%.
+  return hardwareSwitched ? 0.72 : 0.15;
 }
 
-function notifyNativeAudioRoute(route: AudioOutputRoute): void {
-  if (typeof window === 'undefined') return;
+export function notifyNativeAudioRoute(route: AudioOutputRoute): boolean {
+  if (typeof window === 'undefined') return false;
   const rn = (window as unknown as { ReactNativeWebView?: { postMessage: (msg: string) => void } })
     .ReactNativeWebView;
   if (rn?.postMessage) {
     try {
       rn.postMessage(JSON.stringify({ type: 'SET_AUDIO_OUTPUT', route }));
+      return true;
     } catch {}
   }
+  return false;
 }
 
-function formatRouteToast(route: AudioOutputRoute, hardwareSwitched: boolean): string {
+export function notifyNativeCallState(active: boolean, isVideo: boolean): boolean {
+  if (typeof window === 'undefined') return false;
+  const rn = (window as unknown as { ReactNativeWebView?: { postMessage: (msg: string) => void } })
+    .ReactNativeWebView;
+  if (rn?.postMessage) {
+    try {
+      rn.postMessage(JSON.stringify({ type: 'SET_CALL_STATE', active, isVideo }));
+      return true;
+    } catch {}
+  }
+  return false;
+}
+
+function formatRouteToast(
+  route: AudioOutputRoute,
+  hardwareSwitched: boolean,
+  nativeBridged: boolean
+): string {
   if (route === 'speaker') return 'Audio: Speaker';
-  return hardwareSwitched || !isPhoneDevice()
-    ? 'Audio: Earpiece'
-    : 'Earpiece Mode (reduced speaker level)';
+  if (nativeBridged || hardwareSwitched || !isPhoneDevice()) return 'Audio: Earpiece';
+  return 'Quiet Speaker (browser locks top earpiece — use headphones or Supertime app)';
 }
 
 type MediaElementWithSink = HTMLMediaElement & {
@@ -82,44 +117,46 @@ export async function applyHtmlMediaAudioRoute(
   elements: Array<HTMLMediaElement | null | undefined>
 ): Promise<AudioRouteApplyResult> {
   const validEls = elements.filter(Boolean) as MediaElementWithSink[];
-  let hardwareSwitched = false;
+  const nativeBridged = notifyNativeAudioRoute(route);
+  let hardwareSwitched = nativeBridged;
 
-  try {
-    const sinkHost = validEls.find((el) => typeof el.setSinkId === 'function');
-    if (sinkHost && typeof navigator !== 'undefined' && navigator.mediaDevices?.enumerateDevices) {
-      const devices = await navigator.mediaDevices.enumerateDevices();
-      const outputs = devices.filter((d) => d.kind === 'audiooutput');
-      const matched = findMatchingOutputDevice(outputs, route);
-      const targetId = matched ? matched.deviceId : route === 'speaker' ? '' : null;
+  if (!nativeBridged) {
+    try {
+      const sinkHost = validEls.find((el) => typeof el.setSinkId === 'function');
+      if (sinkHost && typeof navigator !== 'undefined' && navigator.mediaDevices?.enumerateDevices) {
+        const devices = await navigator.mediaDevices.enumerateDevices();
+        const outputs = devices.filter((d) => d.kind === 'audiooutput');
+        const matched = findMatchingOutputDevice(outputs, route);
+        const targetId = matched ? matched.deviceId : route === 'speaker' ? '' : null;
 
-      if (targetId !== null) {
-        await Promise.all(
-          validEls.map(async (el) => {
-            if (typeof el.setSinkId === 'function') {
-              await el.setSinkId(targetId);
-            }
-          })
-        );
-        hardwareSwitched = Boolean(matched);
+        if (targetId !== null) {
+          await Promise.all(
+            validEls.map(async (el) => {
+              if (typeof el.setSinkId === 'function') {
+                await el.setSinkId(targetId);
+              }
+            })
+          );
+          hardwareSwitched = Boolean(matched);
+        }
       }
+    } catch (err) {
+      console.warn('[AudioRoute] HTMLMediaElement setSinkId failed:', err);
     }
-  } catch (err) {
-    console.warn('[AudioRoute] HTMLMediaElement setSinkId failed:', err);
   }
 
-  const volume = getCalibratedGain(route, hardwareSwitched);
+  const volume = getCalibratedGain(route, hardwareSwitched, nativeBridged);
   validEls.forEach((el) => {
     try {
       el.volume = volume;
     } catch {}
   });
 
-  notifyNativeAudioRoute(route);
-
   return {
     route,
     hardwareSwitched,
-    label: formatRouteToast(route, hardwareSwitched),
+    nativeBridged,
+    label: formatRouteToast(route, hardwareSwitched, nativeBridged),
   };
 }
 
@@ -134,39 +171,41 @@ export async function applyAgoraAudioRoute(
   getPlaybackDevices: () => Promise<Array<{ deviceId: string; label?: string }>>
 ): Promise<AudioRouteApplyResult> {
   const validTracks = tracks.filter(Boolean) as AgoraAudioTrackLike[];
-  let hardwareSwitched = false;
+  const nativeBridged = notifyNativeAudioRoute(route);
+  let hardwareSwitched = nativeBridged;
 
-  try {
-    const devices = await getPlaybackDevices();
-    const matched = findMatchingOutputDevice(devices, route);
-    const targetId = matched ? matched.deviceId : route === 'speaker' ? '' : null;
+  if (!nativeBridged) {
+    try {
+      const devices = await getPlaybackDevices();
+      const matched = findMatchingOutputDevice(devices, route);
+      const targetId = matched ? matched.deviceId : route === 'speaker' ? '' : null;
 
-    if (targetId !== null) {
-      await Promise.all(
-        validTracks.map(async (track) => {
-          if (typeof track.setPlaybackDevice === 'function') {
-            await track.setPlaybackDevice(targetId);
-          }
-        })
-      );
-      hardwareSwitched = Boolean(matched);
+      if (targetId !== null) {
+        await Promise.all(
+          validTracks.map(async (track) => {
+            if (typeof track.setPlaybackDevice === 'function') {
+              await track.setPlaybackDevice(targetId);
+            }
+          })
+        );
+        hardwareSwitched = Boolean(matched);
+      }
+    } catch (err) {
+      console.warn('[AudioRoute] Agora setPlaybackDevice failed:', err);
     }
-  } catch (err) {
-    console.warn('[AudioRoute] Agora setPlaybackDevice failed:', err);
   }
 
-  const volume = Math.round(getCalibratedGain(route, hardwareSwitched) * 100);
+  const volume = Math.round(getCalibratedGain(route, hardwareSwitched, nativeBridged) * 100);
   validTracks.forEach((track) => {
     try {
       track.setVolume?.(volume);
     } catch {}
   });
 
-  notifyNativeAudioRoute(route);
-
   return {
     route,
     hardwareSwitched,
-    label: formatRouteToast(route, hardwareSwitched),
+    nativeBridged,
+    label: formatRouteToast(route, hardwareSwitched, nativeBridged),
   };
 }

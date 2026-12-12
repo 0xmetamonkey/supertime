@@ -1,0 +1,9 @@
+{
+  "platforms": ["apple", "android"],
+  "apple": {
+    "modules": ["SupertimeAudioModule"]
+  },
+  "android": {
+    "modules": ["expo.modules.supertimeaudio.SupertimeAudioModule"]
+  }
+}

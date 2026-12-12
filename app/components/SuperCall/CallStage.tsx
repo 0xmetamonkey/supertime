@@ -13,6 +13,8 @@ import {
   type AudioOutputRoute,
   applyAgoraAudioRoute,
   getDefaultAudioOutputRoute,
+  notifyNativeAudioRoute,
+  notifyNativeCallState,
 } from '@/app/utils/audioRouting';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useAlertDialog } from '../AlertDialog';
@@ -720,6 +722,19 @@ export default function CallStage({
 
   const remotePeer = remoteUsers[0];
   const remoteVolume = volumes[remotePeer?.uid?.toString() || ''] || 0;
+  const isCallAlive = isConnected || remoteUsers.length > 0;
+
+  useEffect(() => {
+    notifyNativeCallState(isCallAlive, isVideo);
+    if (isCallAlive) {
+      notifyNativeAudioRoute(audioOutputRouteRef.current);
+    }
+    return () => {
+      if (isCallAlive) {
+        notifyNativeCallState(false, isVideo);
+      }
+    };
+  }, [isCallAlive, isVideo]);
 
   const recoverAgoraMediaOnResume = async () => {
     const activeAudioTracks: any[] = [];

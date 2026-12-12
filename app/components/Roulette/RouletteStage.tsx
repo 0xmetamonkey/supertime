@@ -61,6 +61,8 @@ import {
   type AudioOutputRoute,
   applyHtmlMediaAudioRoute,
   getDefaultAudioOutputRoute,
+  notifyNativeAudioRoute,
+  notifyNativeCallState,
 } from '@/app/utils/audioRouting';
 
 interface RouletteStageProps {
@@ -1464,12 +1466,26 @@ export default function RouletteStage({
     return `${m.toString().padStart(2, '0')}:${s.toString().padStart(2, '0')}`;
   };
 
+  const isRouletteCallActive = sessionState === 'connected' || sessionState === 'connecting';
+
+  useEffect(() => {
+    notifyNativeCallState(isRouletteCallActive, callMode === 'video');
+    if (isRouletteCallActive) {
+      notifyNativeAudioRoute(audioOutputRouteRef.current);
+    }
+    return () => {
+      if (isRouletteCallActive) {
+        notifyNativeCallState(false, callMode === 'video');
+      }
+    };
+  }, [isRouletteCallActive, callMode]);
+
   const {
     canPiP,
     isPiPActive,
     togglePiP,
   } = useCallKeepAlive({
-    active: sessionState === 'connected' || sessionState === 'connecting',
+    active: isRouletteCallActive,
     title: partnerMeta?.isCreator ? (partnerMeta.displayName || partnerMeta.username) : 'Supertalks Live Call',
     subtitle: callMode === 'audio' ? 'Audio Supertalk · Supertime' : 'Live Video Call · Supertime',
     isMuted: isAudioMuted,

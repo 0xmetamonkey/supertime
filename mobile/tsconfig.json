@@ -8,6 +8,7 @@
   },
   "include": [
     "App.tsx",
-    "index.ts"
+    "index.ts",
+    "modules/**/*.ts"
   ]
 }

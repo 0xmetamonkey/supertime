@@ -1,0 +1,7 @@
+{
+  "name": "supertime-audio",
+  "version": "1.0.0",
+  "description": "Native AudioManager and AVAudioSession earpiece/speaker routing module for Supertime",
+  "main": "src/index.ts",
+  "private": true
+}
