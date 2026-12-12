@@ -65,6 +65,7 @@ import GlobalChatListenerWrapper from "./components/GlobalChatListenerWrapper";
 import ServiceWorkerRegistrar from "./components/ServiceWorkerRegistrar";
 import BottomNav from "./components/BottomNav";
 import AnalyticsTracker from "./components/AnalyticsTracker";
+import DevElementInspector from "./components/DevElementInspector";
 
 export default function RootLayout({
   children,
@@ -237,6 +238,7 @@ export default function RootLayout({
               </Suspense>
               <ServiceWorkerRegistrar />
               <AnalyticsTracker />
+              {process.env.NODE_ENV === "development" && <DevElementInspector />}
             </LanguageProvider>
           </ThemeProvider>
         </body>

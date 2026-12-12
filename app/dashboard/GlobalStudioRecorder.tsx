@@ -3,7 +3,23 @@
 
 import React, { useState, useRef, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Mic, Square, Loader2, Camera, Image as ImageIcon, X, Send, ChevronDown, Sparkles, Pause, Play, Music, PenTool, Command } from 'lucide-react';
+import {
+  Mic,
+  Square,
+  Loader2,
+  Camera,
+  Image as ImageIcon,
+  X,
+  Send,
+  ChevronDown,
+  Sparkles,
+  Pause,
+  Play,
+  Music,
+  PenTool,
+  Command,
+  Shuffle,
+} from 'lucide-react';
 
 interface MediaBlock {
   id: string;
@@ -11,6 +27,33 @@ interface MediaBlock {
   url: string;
 }
 import { useAlertDialog } from '../components/AlertDialog';
+
+type ImagineMood = 'obsidian' | 'parchment' | 'nocturne';
+
+const IMAGINE_MOODS: Array<{ id: ImagineMood; label: string; dot: string }> = [
+  { id: 'obsidian', label: 'Obsidian', dot: '#18181b' },
+  { id: 'parchment', label: 'Parchment', dot: '#F1EBDD' },
+  { id: 'nocturne', label: 'Nocturne', dot: '#312e81' },
+];
+
+const BRAINSTORM_SPARKS = [
+  {
+    label: 'Conversation spark',
+    text: 'Imagine a 3-minute talk with someone from another city about ',
+  },
+  {
+    label: 'Studio note',
+    text: 'Late-night studio thought: what if Supertime felt more like ',
+  },
+  {
+    label: 'Visual concept',
+    text: 'Frame idea — Parchment backdrop, crisp monochrome light, ',
+  },
+  {
+    label: 'Sound & rhythm',
+    text: 'Tonight’s rhythm feels unhurried, minimal, and alive: ',
+  },
+];
 
 const SLASH_COMMANDS = [
   { id: 'flow', icon: PenTool, desc: 'Focus on writing', hotkey: 'f' },
@@ -24,6 +67,8 @@ const SLASH_COMMANDS = [
 export default function GlobalStudioRecorder({ username }: { username: string }) {
   // Pad States
   const [isExpanded, setIsExpanded] = useState(false);
+  const [imagineMood, setImagineMood] = useState<ImagineMood>('obsidian');
+  const [sparkIndex, setSparkIndex] = useState(0);
   const { alert: customAlert, AlertDialog } = useAlertDialog();
   const [draftText, setDraftText] = useState('');
   const [mediaBlocks, setMediaBlocks] = useState<MediaBlock[]>([]);
@@ -517,19 +562,39 @@ export default function GlobalStudioRecorder({ username }: { username: string })
     }
   };
 
+  const applyBrainstormSpark = (textToInsert?: string) => {
+    const nextIdx = (sparkIndex + 1) % BRAINSTORM_SPARKS.length;
+    const chosen = textToInsert ?? BRAINSTORM_SPARKS[sparkIndex].text;
+    if (!textToInsert) setSparkIndex(nextIdx);
+    setIsMusicMode(false);
+    setDraftText((prev) => {
+      if (!prev.trim()) return chosen;
+      return `${prev.trimEnd()}\n\n${chosen}`;
+    });
+    setTimeout(() => textareaRef.current?.focus(), 20);
+  };
+
+  const activeCanvasStyle = isMusicMode
+    ? 'bg-indigo-950/95 text-white'
+    : imagineMood === 'parchment'
+    ? 'bg-[#F1EBDD]/98 text-[#1D160B]'
+    : imagineMood === 'nocturne'
+    ? 'bg-[#11131d]/95 text-white'
+    : 'bg-[#09090b]/95 text-white';
+
+  const isLightPaper = !isMusicMode && imagineMood === 'parchment';
+
   return (
     <>
-      {/* Immersive Frictionless Canvas */}
+      {/* Immersive Frictionless Imagine Workspace */}
       <AnimatePresence>
         {isExpanded && (
           <motion.div
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            transition={{ duration: 0.4, ease: "easeInOut" }}
-            className={`fixed inset-0 z-[200] backdrop-blur-3xl flex flex-col justify-between overflow-hidden transition-colors duration-700 ${
-              isMusicMode ? 'bg-indigo-950/95' : 'bg-black/95'
-            }`}
+            transition={{ duration: 0.3, ease: "easeInOut" }}
+            className={`fixed inset-0 z-[200] backdrop-blur-3xl flex flex-col justify-between overflow-hidden transition-colors duration-500 ${activeCanvasStyle}`}
             onTouchStart={(e) => {
               (window as any).touchStartY = e.touches[0].clientY;
             }}
@@ -539,6 +604,82 @@ export default function GlobalStudioRecorder({ username }: { username: string })
               if (touchEndY - startY > 150) setIsExpanded(false);
             }}
           >
+            {/* Subtle Imagine Top Bar & Mood/Spark Controls */}
+            <div
+              className={`relative z-20 flex flex-wrap items-center justify-between gap-3 px-6 md:px-12 pt-5 pb-3 border-b ${
+                isLightPaper ? 'border-[#DBD5C7]' : 'border-white/10'
+              }`}
+            >
+              <div className="flex items-center gap-2.5">
+                <span className="w-2 h-2 rounded-full bg-emerald-500" />
+                <span className="text-xs font-semibold uppercase tracking-[0.14em] opacity-80">
+                  Imagine · @{username}
+                </span>
+                {isMusicMode && (
+                  <span className="px-2 py-0.5 rounded-full bg-indigo-500/20 text-indigo-300 text-xs font-medium">
+                    Strudel Beat Mode
+                  </span>
+                )}
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2">
+                {!isMusicMode && (
+                  <div
+                    className={`flex items-center gap-1 p-1 rounded-full border ${
+                      isLightPaper ? 'bg-[#E6DECB] border-[#DBD5C7]' : 'bg-white/5 border-white/10'
+                    }`}
+                  >
+                    {IMAGINE_MOODS.map((m) => (
+                      <button
+                        key={m.id}
+                        type="button"
+                        onClick={() => setImagineMood(m.id)}
+                        className={`px-2.5 py-1 rounded-full text-xs font-medium transition-all flex items-center gap-1.5 cursor-pointer ${
+                          imagineMood === m.id
+                            ? isLightPaper
+                              ? 'bg-[#1D160B] text-[#F1EBDD]'
+                              : 'bg-white text-black'
+                            : 'opacity-65 hover:opacity-100'
+                        }`}
+                      >
+                        <span
+                          className="w-2 h-2 rounded-full border border-black/20"
+                          style={{ backgroundColor: m.dot }}
+                        />
+                        <span>{m.label}</span>
+                      </button>
+                    ))}
+                  </div>
+                )}
+
+                <button
+                  type="button"
+                  onClick={() => applyBrainstormSpark()}
+                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium border transition-colors cursor-pointer ${
+                    isLightPaper
+                      ? 'bg-[#E6DECB] border-[#DBD5C7] text-[#1D160B] hover:bg-[#DBD5C7]'
+                      : 'bg-white/5 border-white/10 text-white/85 hover:bg-white/10'
+                  }`}
+                >
+                  <Shuffle className="w-3.5 h-3.5" />
+                  <span>Spark Idea</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setIsExpanded(false)}
+                  aria-label="Close Imagine"
+                  className={`w-8 h-8 rounded-full flex items-center justify-center border transition-colors cursor-pointer ${
+                    isLightPaper
+                      ? 'border-[#DBD5C7] text-[#1D160B] hover:bg-[#E6DECB]'
+                      : 'border-white/10 text-white/70 hover:text-white hover:bg-white/10'
+                  }`}
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+            </div>
+
             {/* Edge Glow for Background Audio Recording Time */}
             {isRecording && (
               <motion.div
@@ -550,8 +691,40 @@ export default function GlobalStudioRecorder({ username }: { username: string })
               </motion.div>
             )}
 
-            {/* Main Typographic Area */}
-            <div className="flex-1 w-full max-w-4xl mx-auto px-6 md:px-12 pt-32 pb-40 overflow-y-auto custom-scrollbar relative z-10 flex flex-col">
+            {/* Main Typographic Brainstorm Area */}
+            <div className="flex-1 w-full max-w-4xl mx-auto px-6 md:px-12 pt-10 pb-36 overflow-y-auto custom-scrollbar relative z-10 flex flex-col">
+              {/* Quick Brainstorm Chips */}
+              <div className="flex flex-wrap items-center gap-2 mb-6">
+                {BRAINSTORM_SPARKS.map((spark) => (
+                  <button
+                    key={spark.label}
+                    type="button"
+                    onClick={() => applyBrainstormSpark(spark.text)}
+                    className={`px-3 py-1.5 rounded-full text-xs font-medium border transition-colors cursor-pointer ${
+                      isLightPaper
+                        ? 'bg-[#E6DECB]/70 border-[#DBD5C7] text-[#6D6558] hover:text-[#1D160B] hover:border-[#9D3C23]'
+                        : 'bg-white/5 border-white/10 text-white/65 hover:text-white hover:bg-white/10'
+                    }`}
+                  >
+                    + {spark.label}
+                  </button>
+                ))}
+                <button
+                  type="button"
+                  onClick={() => executeSlashCommand(isMusicMode ? 'flow' : 'music')}
+                  className={`px-3 py-1.5 rounded-full text-xs font-medium border transition-colors cursor-pointer inline-flex items-center gap-1.5 ${
+                    isMusicMode
+                      ? 'bg-emerald-500/20 border-emerald-400/40 text-emerald-300'
+                      : isLightPaper
+                      ? 'bg-[#E6DECB]/70 border-[#DBD5C7] text-[#6D6558] hover:text-[#1D160B]'
+                      : 'bg-white/5 border-white/10 text-white/65 hover:text-white hover:bg-white/10'
+                  }`}
+                >
+                  <Music className="w-3 h-3" />
+                  <span>{isMusicMode ? 'Back to Writing' : 'Strudel Beat'}</span>
+                </button>
+              </div>
+
               <div className="relative w-full">
                 <textarea
                   ref={textareaRef}
@@ -603,13 +776,17 @@ export default function GlobalStudioRecorder({ username }: { username: string })
                        setActiveCommandQuery('');
                     }
                   }}
-                  placeholder={isMusicMode ? "Write your Strudel pattern here..." : "Type '/' or just write..."}
+                  placeholder={isMusicMode ? "Write your Strudel pattern here..." : "Imagine an idea, tap a spark, or type '/'..."}
                   autoFocus
-                  className="w-full bg-transparent border-none outline-none resize-none text-white/90 placeholder:text-white/20 text-3xl md:text-5xl lg:text-6xl font-medium leading-tight tracking-tight focus:ring-0 font-mono"
+                  className={`w-full bg-transparent border-none outline-none resize-none text-3xl md:text-5xl font-medium leading-tight tracking-tight focus:ring-0 font-mono ${
+                    isLightPaper
+                      ? 'text-[#1D160B] placeholder:text-[#6D6558]/40'
+                      : 'text-white/90 placeholder:text-white/25'
+                  }`}
                   style={{ minHeight: '60px' }}
                 />
                 {interimTranscript && (
-                  <div className="mt-2 text-white/40 text-3xl md:text-5xl lg:text-6xl font-medium leading-tight tracking-tight">
+                  <div className={`mt-2 text-3xl md:text-5xl font-medium leading-tight tracking-tight ${isLightPaper ? 'text-[#6D6558]' : 'text-white/40'}`}>
                     {interimTranscript}
                   </div>
                 )}
@@ -712,23 +889,41 @@ export default function GlobalStudioRecorder({ username }: { username: string })
               animate={{ y: 0, opacity: 1, x: '-50%' }}
               exit={{ y: 50, opacity: 0, x: '-50%' }}
               transition={{ delay: 0.1, type: "spring", damping: 25 }}
-              className="absolute bottom-8 left-1/2 z-20 flex items-center gap-2 px-3 py-2 bg-white/5 border border-white/10 rounded-full backdrop-blur-xl shadow-2xl"
+              className={`absolute bottom-8 left-1/2 z-20 flex items-center gap-2 px-3 py-2 border rounded-full backdrop-blur-xl shadow-2xl ${
+                isLightPaper
+                  ? 'bg-[#E6DECB]/90 border-[#DBD5C7] text-[#1D160B]'
+                  : 'bg-white/5 border-white/10 text-white'
+              }`}
             >
               {/* Media Tools */}
-              <button onClick={openCamera} className="w-10 h-10 rounded-full flex items-center justify-center text-white/60 hover:text-white hover:bg-white/10 transition-colors">
+              <button
+                type="button"
+                aria-label="Open camera"
+                onClick={openCamera}
+                className={`w-10 h-10 rounded-full flex items-center justify-center transition-colors cursor-pointer ${
+                  isLightPaper ? 'text-[#6D6558] hover:text-[#1D160B] hover:bg-[#DBD5C7]' : 'text-white/60 hover:text-white hover:bg-white/10'
+                }`}
+              >
                 <Camera className="w-5 h-5" />
               </button>
-              <label className="w-10 h-10 rounded-full flex items-center justify-center text-white/60 hover:text-white hover:bg-white/10 transition-colors cursor-pointer">
+              <label
+                aria-label="Upload media"
+                className={`w-10 h-10 rounded-full flex items-center justify-center transition-colors cursor-pointer ${
+                  isLightPaper ? 'text-[#6D6558] hover:text-[#1D160B] hover:bg-[#DBD5C7]' : 'text-white/60 hover:text-white hover:bg-white/10'
+                }`}
+              >
                 <ImageIcon className="w-5 h-5" />
                 <input ref={fileInputRef} type="file" accept="image/*,video/*,audio/*" className="hidden" onChange={handleFileUpload} />
               </label>
 
-              <div className="w-px h-6 bg-white/10 mx-2" />
+              <div className={`w-px h-6 mx-2 ${isLightPaper ? 'bg-[#DBD5C7]' : 'bg-white/10'}`} />
 
               {/* Strudel Music Controls */}
               {isMusicMode && (
                 <>
-                  <button 
+                  <button
+                    type="button"
+                    aria-label="Play Strudel pattern"
                     onClick={() => {
                       if (typeof window !== 'undefined') {
                         const win = window as any;
@@ -741,20 +936,22 @@ export default function GlobalStudioRecorder({ username }: { username: string })
                         }
                       }
                     }}
-                    className={`w-10 h-10 rounded-full flex items-center justify-center transition-all ${
+                    className={`w-10 h-10 rounded-full flex items-center justify-center transition-all cursor-pointer ${
                       isPlayingMusic ? 'bg-green-500/20 text-green-400 shadow-[0_0_15px_rgba(34,197,94,0.4)]' : 'text-white/60 hover:text-white hover:bg-white/10'
                     }`}
                   >
                     <Play className="w-5 h-5 fill-current" />
                   </button>
-                  <button 
+                  <button
+                    type="button"
+                    aria-label="Stop Strudel pattern"
                     onClick={() => {
                       if (typeof window !== 'undefined') {
                         (window as any).hush?.();
                         setIsPlayingMusic(false);
                       }
                     }}
-                    className="w-10 h-10 rounded-full flex items-center justify-center text-white/60 hover:text-white hover:bg-white/10 transition-colors"
+                    className="w-10 h-10 rounded-full flex items-center justify-center text-white/60 hover:text-white hover:bg-white/10 transition-colors cursor-pointer"
                   >
                     <Square className="w-4 h-4 fill-current" />
                   </button>
@@ -764,7 +961,7 @@ export default function GlobalStudioRecorder({ username }: { username: string })
 
               {/* Background Audio Flow (Mic) */}
               {isRecording && (
-                <div className="flex items-center gap-1 bg-white/10 px-3 py-1 rounded-full text-white font-medium text-sm tabular-nums mr-1">
+                <div className={`flex items-center gap-1 px-3 py-1 rounded-full font-medium text-sm tabular-nums mr-1 ${isLightPaper ? 'bg-[#DBD5C7] text-[#1D160B]' : 'bg-white/10 text-white'}`}>
                   <div className={`w-2 h-2 rounded-full ${isPaused ? 'bg-amber-500' : 'bg-red-500 animate-pulse'}`} />
                   {formatTime(recordingTime)}
                 </div>
@@ -772,42 +969,70 @@ export default function GlobalStudioRecorder({ username }: { username: string })
 
               {isRecording && (
                 <button
+                  type="button"
+                  aria-label={isPaused ? 'Resume recording' : 'Pause recording'}
                   onClick={isPaused ? resumeRecording : pauseRecording}
-                  className="w-10 h-10 rounded-full flex items-center justify-center text-white/60 hover:text-white hover:bg-white/10 transition-colors"
+                  className={`w-10 h-10 rounded-full flex items-center justify-center transition-colors cursor-pointer ${
+                    isLightPaper ? 'text-[#6D6558] hover:text-[#1D160B] hover:bg-[#DBD5C7]' : 'text-white/60 hover:text-white hover:bg-white/10'
+                  }`}
                 >
                   {isPaused ? <Play className="w-5 h-5 fill-current" /> : <Pause className="w-5 h-5 fill-current" />}
                 </button>
               )}
 
               <button
+                type="button"
+                aria-label={isRecording ? 'Stop voice capture' : 'Start voice capture'}
                 onClick={toggleRecording}
-                className={`w-10 h-10 rounded-full flex items-center justify-center transition-all ${isRecording
-                  ? 'bg-rose-500/20 text-rose-500 shadow-[0_0_15px_rgba(225,29,72,0.4)]'
-                  : 'text-white/60 hover:text-white hover:bg-white/10'
-                  }`}
+                className={`w-10 h-10 rounded-full flex items-center justify-center transition-all cursor-pointer ${
+                  isRecording
+                    ? 'bg-rose-500/20 text-rose-500 shadow-[0_0_15px_rgba(225,29,72,0.4)]'
+                    : isLightPaper
+                    ? 'text-[#6D6558] hover:text-[#1D160B] hover:bg-[#DBD5C7]'
+                    : 'text-white/60 hover:text-white hover:bg-white/10'
+                }`}
               >
                 {isRecording ? <Square className="w-4 h-4 fill-current" /> : <Mic className="w-5 h-5" />}
               </button>
 
-              <div className="w-px h-6 bg-white/10 mx-2" />
+              <div className={`w-px h-6 mx-2 ${isLightPaper ? 'bg-[#DBD5C7]' : 'bg-white/10'}`} />
 
               {/* Actions */}
-              <button 
-                onClick={() => setActiveCommandQuery(activeCommandQuery !== null ? null : '')} 
-                className={`w-10 h-10 rounded-full flex items-center justify-center transition-all ${
-                  activeCommandQuery !== null ? 'bg-white/20 text-white shadow-[0_0_15px_rgba(255,255,255,0.2)]' : 'text-white/60 hover:text-white hover:bg-white/10'
+              <button
+                type="button"
+                aria-label="Open slash commands"
+                onClick={() => setActiveCommandQuery(activeCommandQuery !== null ? null : '')}
+                className={`w-10 h-10 rounded-full flex items-center justify-center transition-all cursor-pointer ${
+                  activeCommandQuery !== null
+                    ? isLightPaper
+                      ? 'bg-[#1D160B] text-[#F1EBDD]'
+                      : 'bg-white/20 text-white shadow-[0_0_15px_rgba(255,255,255,0.2)]'
+                    : isLightPaper
+                    ? 'text-[#6D6558] hover:text-[#1D160B] hover:bg-[#DBD5C7]'
+                    : 'text-white/60 hover:text-white hover:bg-white/10'
                 }`}
                 title="Open Commands"
               >
                 <Command className="w-5 h-5" />
               </button>
-              <button onClick={() => setIsExpanded(false)} className="w-10 h-10 rounded-full flex items-center justify-center text-white/60 hover:text-white hover:bg-white/10 transition-colors">
+              <button
+                type="button"
+                aria-label="Collapse Imagine"
+                onClick={() => setIsExpanded(false)}
+                className={`w-10 h-10 rounded-full flex items-center justify-center transition-colors cursor-pointer ${
+                  isLightPaper ? 'text-[#6D6558] hover:text-[#1D160B] hover:bg-[#DBD5C7]' : 'text-white/60 hover:text-white hover:bg-white/10'
+                }`}
+              >
                 <ChevronDown className="w-5 h-5" />
               </button>
               <button
+                type="button"
+                aria-label="Publish draft to Feast"
                 onClick={handlePublish}
                 disabled={isSaving || (!draftText && mediaBlocks.length === 0 && !isRecording && audioChunksRef.current.length === 0)}
-                className="px-5 h-10 rounded-full bg-white text-black font-semibold text-sm hover:bg-white/90 transition-all disabled:opacity-30 flex items-center gap-2"
+                className={`px-5 h-10 rounded-full font-semibold text-sm transition-all disabled:opacity-30 flex items-center gap-2 cursor-pointer ${
+                  isLightPaper ? 'bg-[#1D160B] text-[#F1EBDD] hover:opacity-90' : 'bg-white text-black hover:bg-white/90'
+                }`}
               >
                 {isSaving ? <Loader2 className="w-4 h-4 animate-spin" /> : <Send className="w-4 h-4" />}
               </button>
@@ -867,27 +1092,26 @@ export default function GlobalStudioRecorder({ username }: { username: string })
         )}
       </AnimatePresence>
 
-      {/* The Floating Red Button (Trigger) */}
+      {/* Subtle Floating Imagine Pill Trigger */}
       <AnimatePresence>
         {!isExpanded && (
           <motion.button
-            initial={{ scale: 0, opacity: 0 }}
-            animate={{ scale: 1, opacity: 1 }}
-            exit={{ scale: 0, opacity: 0 }}
-            whileHover={{ scale: 1.05 }}
-            whileTap={{ scale: 0.95 }}
+            type="button"
+            initial={{ scale: 0.9, opacity: 0, y: 10 }}
+            animate={{ scale: 1, opacity: 1, y: 0 }}
+            exit={{ scale: 0.9, opacity: 0, y: 10 }}
+            whileHover={{ scale: 1.03 }}
+            whileTap={{ scale: 0.97 }}
             onClick={() => setIsExpanded(true)}
-            className="fixed bottom-6 right-6 z-[90] w-14 h-14 rounded-full bg-rose-500 flex items-center justify-center shadow-[0_8px_30px_rgba(225,29,72,0.4)] transition-shadow group"
+            aria-label="Open Imagine brainstorm pad"
+            className="fixed bottom-24 md:bottom-6 right-5 md:right-6 z-[90] h-11 px-4 rounded-full bg-neutral-950/90 text-white border border-white/15 backdrop-blur-xl shadow-2xl hover:border-emerald-400/50 transition-all flex items-center gap-2 cursor-pointer group"
           >
-            {/* Inner Ring */}
-            <div className="absolute inset-1 rounded-full border border-white/20 pointer-events-none group-hover:border-white/40 transition-colors" />
-
-            {/* Indicator */}
             {(draftText || mediaBlocks.length > 0 || isRecording) ? (
-              <div className="w-2.5 h-2.5 bg-white rounded-full shadow-[0_0_10px_rgba(255,255,255,0.8)] animate-pulse" />
+              <span className="w-2 h-2 rounded-full bg-emerald-400 shadow-[0_0_8px_rgba(52,211,153,0.85)] animate-pulse" />
             ) : (
-              <Sparkles className="w-5 h-5 text-white/90" />
+              <Sparkles className="w-4 h-4 text-emerald-400 group-hover:rotate-12 transition-transform" />
             )}
+            <span className="text-xs font-semibold tracking-tight">Imagine</span>
           </motion.button>
         )}
       </AnimatePresence>
