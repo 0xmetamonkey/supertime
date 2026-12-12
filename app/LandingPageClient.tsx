@@ -3,7 +3,7 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
-import { Video, Camera, Mic, ChevronDown, Sparkles } from 'lucide-react';
+import { Video, Camera, Mic, ChevronDown, Sparkles, SlidersHorizontal, X } from 'lucide-react';
 import { useUser } from "@clerk/nextjs";
 import { checkAvailability, completeOnboarding } from './actions';
 import Header from './components/Header';
@@ -74,6 +74,30 @@ export default function LandingPageClient({
   const [audioDevices, setAudioDevices] = useState<MediaDeviceInfo[]>([]);
   const [selectedVideoId, setSelectedVideoId] = useState<string>('');
   const [selectedAudioId, setSelectedAudioId] = useState<string>('');
+  const [showDeviceMenu, setShowDeviceMenu] = useState(false);
+  const deviceMenuRef = useRef<HTMLDivElement | null>(null);
+  const micUnlockAttemptedRef = useRef(false);
+  const micUnlockInFlightRef = useRef(false);
+
+  useEffect(() => {
+    if (!showDeviceMenu) return;
+    const handleOutside = (event: MouseEvent | TouchEvent) => {
+      if (deviceMenuRef.current && !deviceMenuRef.current.contains(event.target as Node)) {
+        setShowDeviceMenu(false);
+      }
+    };
+    const handleKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setShowDeviceMenu(false);
+    };
+    document.addEventListener('mousedown', handleOutside);
+    document.addEventListener('touchstart', handleOutside);
+    document.addEventListener('keydown', handleKey);
+    return () => {
+      document.removeEventListener('mousedown', handleOutside);
+      document.removeEventListener('touchstart', handleOutside);
+      document.removeEventListener('keydown', handleKey);
+    };
+  }, [showDeviceMenu]);
 
   const [cameraFilter, setCameraFilter] = useState<CameraFilterId>(() => readSavedCameraFilter());
   const [faceMask, setFaceMask] = useState<FaceMaskId>(() => readSavedFaceMask());
@@ -130,10 +154,12 @@ export default function LandingPageClient({
       .catch(() => { });
   }, []);
 
-  const refreshDevices = async () => {
+  const refreshDevices = useCallback(async () => {
     try {
       if (typeof navigator === 'undefined' || !navigator.mediaDevices?.enumerateDevices) return;
       const devices = await navigator.mediaDevices.enumerateDevices();
+      if (!mountedRef.current) return;
+
       const vInputs = devices.filter((d) => d.kind === 'videoinput');
       const aInputs = devices.filter((d) => d.kind === 'audioinput');
       setVideoDevices(vInputs);
@@ -158,7 +184,37 @@ export default function LandingPageClient({
     } catch (err) {
       console.warn('[Landing Hero Preview] enumerateDevices error:', err);
     }
-  };
+  }, []);
+
+  // Browsers hide extra microphones & labels behind a single anonymized "Mic 1" placeholder
+  // until microphone permission is granted for this origin. Probe once cleanly and stop
+  // the temporary track immediately so preview stays muted and never locks the device.
+  const unlockAudioDevices = useCallback(
+    async (forceRetry = false) => {
+      if (typeof navigator === 'undefined' || !navigator.mediaDevices?.getUserMedia) return;
+      if (micUnlockInFlightRef.current) return;
+      if (!forceRetry && micUnlockAttemptedRef.current) return;
+
+      micUnlockAttemptedRef.current = true;
+      micUnlockInFlightRef.current = true;
+      try {
+        const devices = await navigator.mediaDevices.enumerateDevices();
+        const aInputs = devices.filter((d) => d.kind === 'audioinput');
+        const alreadyUnlocked = aInputs.some((d) => Boolean(d.label) && Boolean(d.deviceId));
+        if (!alreadyUnlocked) {
+          const micStream = await navigator.mediaDevices.getUserMedia({ audio: true, video: false });
+          micStream.getTracks().forEach((track) => track.stop());
+        }
+        await refreshDevices();
+      } catch (err) {
+        console.warn('[Landing Hero Preview] Microphone unlock skipped/denied:', err);
+        await refreshDevices();
+      } finally {
+        micUnlockInFlightRef.current = false;
+      }
+    },
+    [refreshDevices]
+  );
 
   useEffect(() => {
     if (typeof navigator !== 'undefined' && navigator.mediaDevices?.addEventListener) {
@@ -167,7 +223,7 @@ export default function LandingPageClient({
         navigator.mediaDevices.removeEventListener('devicechange', refreshDevices);
       };
     }
-  }, []);
+  }, [refreshDevices]);
 
   useEffect(() => {
     mountedRef.current = true;
@@ -263,10 +319,32 @@ export default function LandingPageClient({
         ? { deviceId: { exact: targetVideoId }, width: { ideal: 640 }, height: { ideal: 480 } }
         : { facingMode: 'user', width: { ideal: 640 }, height: { ideal: 480 } };
 
-      const stream = await navigator.mediaDevices.getUserMedia({
-        video: videoConstraints,
-        audio: false, // muted self-preview
-      });
+      let stream: MediaStream;
+      if (!targetVideoId && !micUnlockAttemptedRef.current) {
+        micUnlockAttemptedRef.current = true;
+        try {
+          // Request camera + mic once together so live browsers reveal all connected
+          // microphones/labels immediately, then release the temporary audio track.
+          stream = await navigator.mediaDevices.getUserMedia({
+            video: videoConstraints,
+            audio: true,
+          });
+          stream.getAudioTracks().forEach((track) => {
+            track.stop();
+            stream.removeTrack(track);
+          });
+        } catch {
+          stream = await navigator.mediaDevices.getUserMedia({
+            video: videoConstraints,
+            audio: false,
+          });
+        }
+      } else {
+        stream = await navigator.mediaDevices.getUserMedia({
+          video: videoConstraints,
+          audio: false, // muted self-preview
+        });
+      }
 
       // The user may have navigated into the talk while we were waiting for
       // the camera. Release it so the talk can open the same device.
@@ -289,6 +367,8 @@ export default function LandingPageClient({
       if (!mountedRef.current) return;
       setCameraActive(false);
       setCameraError(err.message || 'Camera preview not available');
+      // Even if camera failed (e.g. desktop without webcam), still unlock mic options
+      await unlockAudioDevices(false);
     }
   };
 
@@ -303,8 +383,8 @@ export default function LandingPageClient({
         streamRef.current = null;
       }
       setCameraActive(false);
-      // Still refresh audio devices so mic can be selected
-      refreshDevices();
+      // Unlock & list all audio devices so mic can be selected
+      unlockAudioDevices(false);
       return;
     }
 
@@ -458,9 +538,126 @@ export default function LandingPageClient({
           </div>
         )}
 
-        {/* Always-Visible Foreground Text, CTA & Icons */}
+        {/* Always-Visible Foreground Text, CTA & Compact Device Icon */}
         <main className="relative z-20 flex-1 flex flex-col justify-end w-full max-w-6xl mx-auto px-5 sm:px-8 md:px-12 pb-5 sm:pb-8">
-          <div className="flex flex-col md:flex-row md:items-end justify-between gap-6">
+          {/* Top-Right: Compact Round Device Controls Button + Popover */}
+          <div
+            ref={deviceMenuRef}
+            onPointerDown={(e) => e.stopPropagation()}
+            onTouchStart={(e) => e.stopPropagation()}
+            className="absolute top-3 right-5 sm:top-5 sm:right-8 md:right-12 z-30 flex flex-col items-end"
+          >
+            <button
+              type="button"
+              onClick={() => {
+                const nextOpen = !showDeviceMenu;
+                setShowDeviceMenu(nextOpen);
+                if (nextOpen && audioDevices.every((d) => !d.label || !d.deviceId)) {
+                  void unlockAudioDevices(true);
+                } else if (nextOpen) {
+                  void refreshDevices();
+                }
+              }}
+              aria-label="Camera and microphone options"
+              aria-expanded={showDeviceMenu}
+              title="Camera & Microphone"
+              className={`w-10 h-10 rounded-full flex items-center justify-center backdrop-blur-xl border shadow-xl transition-all cursor-pointer active:scale-95 ${
+                showDeviceMenu
+                  ? 'bg-white text-black border-white'
+                  : 'bg-black/55 hover:bg-black/75 text-white border-white/20'
+              }`}
+            >
+              <SlidersHorizontal className="w-4 h-4" />
+            </button>
+
+            {showDeviceMenu && (
+              <div className="mt-2 w-72 max-w-[calc(100vw-2.5rem)] p-3.5 rounded-2xl bg-neutral-950/92 backdrop-blur-2xl border border-white/15 shadow-2xl text-white space-y-3">
+                <div className="flex items-center justify-between">
+                  <span className="text-[11px] font-semibold uppercase tracking-wider text-neutral-400">
+                    Camera &amp; Mic
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setShowDeviceMenu(false)}
+                    aria-label="Close device settings"
+                    className="w-6 h-6 rounded-full flex items-center justify-center text-neutral-400 hover:text-white hover:bg-white/10 transition-colors cursor-pointer"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+
+                {talkMode === 'video' && (
+                  <div className="space-y-1">
+                    <label className="text-[11px] text-neutral-400 font-medium block">Camera</label>
+                    <div className="relative flex items-center gap-2 px-3 py-2 rounded-xl bg-white/10 hover:bg-white/15 border border-white/10 transition-colors">
+                      <Camera className="w-3.5 h-3.5 text-neutral-300 shrink-0" />
+                      <select
+                        value={selectedVideoId}
+                        onChange={(e) => handleVideoChange(e.target.value)}
+                        className="bg-transparent text-white text-xs font-medium outline-none cursor-pointer w-full truncate appearance-none pr-4"
+                        title="Select Camera"
+                      >
+                        {videoDevices.length > 0 ? (
+                          videoDevices.map((d, i) => (
+                            <option key={d.deviceId || i} value={d.deviceId} className="bg-neutral-900 text-white text-xs">
+                              {d.label || `Camera ${i + 1}`}
+                            </option>
+                          ))
+                        ) : (
+                          <option value="" className="bg-neutral-900 text-white text-xs">
+                            {cameraActive ? 'Camera Connected' : 'Default Camera'}
+                          </option>
+                        )}
+                      </select>
+                      <ChevronDown className="w-3.5 h-3.5 text-neutral-400 absolute right-2.5 pointer-events-none shrink-0" />
+                    </div>
+                  </div>
+                )}
+
+                <div className="space-y-1">
+                  <label className="text-[11px] text-neutral-400 font-medium block">Microphone</label>
+                  <div className="relative flex items-center gap-2 px-3 py-2 rounded-xl bg-white/10 hover:bg-white/15 border border-white/10 transition-colors">
+                    <Mic className="w-3.5 h-3.5 text-neutral-300 shrink-0" />
+                    <select
+                      value={selectedAudioId}
+                      onChange={(e) => handleAudioChange(e.target.value)}
+                      onPointerDown={() => {
+                        if (audioDevices.every((d) => !d.label || !d.deviceId)) {
+                          void unlockAudioDevices(true);
+                        }
+                      }}
+                      onFocus={() => {
+                        if (audioDevices.every((d) => !d.label || !d.deviceId)) {
+                          void unlockAudioDevices(true);
+                        }
+                      }}
+                      className="bg-transparent text-white text-xs font-medium outline-none cursor-pointer w-full truncate appearance-none pr-4"
+                      title="Select Microphone"
+                    >
+                      {audioDevices.length > 0 ? (
+                        audioDevices.map((d, i) => (
+                          <option key={d.deviceId || i} value={d.deviceId} className="bg-neutral-900 text-white text-xs">
+                            {d.label || `Mic ${i + 1}`}
+                          </option>
+                        ))
+                      ) : (
+                        <option value="" className="bg-neutral-900 text-white text-xs">Default Mic</option>
+                      )}
+                    </select>
+                    <ChevronDown className="w-3.5 h-3.5 text-neutral-400 absolute right-2.5 pointer-events-none shrink-0" />
+                  </div>
+                </div>
+
+                {talkMode === 'video' && (
+                  <p className="text-[11px] text-neutral-400 pt-1 border-t border-white/10">
+                    Swipe or wave ↔ for film looks · ↕ for face masks
+                  </p>
+                )}
+              </div>
+            )}
+          </div>
+
+          <div className="flex flex-col items-start gap-6">
             {/* Bottom-Left: Hero Text & Action Stack */}
             <div className="space-y-3.5 max-w-md">
               <h1 className="text-3xl sm:text-4xl md:text-5xl font-bold tracking-tight text-white leading-[1.08] drop-shadow-lg">
@@ -509,68 +706,7 @@ export default function LandingPageClient({
                 </Link>
               </div>
             </div>
-
-            {/* Bottom-Right: Always-Visible Camera & Mic Hardware Selectors */}
-            <div className="flex flex-col items-start md:items-end gap-2 w-full sm:w-auto max-w-sm">
-              {talkMode === 'video' && (
-                <span className="text-[11px] text-neutral-300/75 px-1">
-                  Swipe screen or wave hand ↔ for film looks
-                </span>
-              )}
-
-              <div className="flex items-center gap-2 p-1.5 rounded-2xl bg-black/65 backdrop-blur-xl border border-white/15 shadow-xl w-full sm:w-auto">
-                {talkMode === 'video' && (
-                  <div className="flex-1 sm:w-40 relative min-w-0">
-                  <div className="flex items-center gap-1.5 px-2.5 py-2 rounded-xl bg-white/10 hover:bg-white/15 text-white text-[11px] font-medium transition-colors cursor-pointer min-w-0">
-                    <Camera className="w-3.5 h-3.5 text-neutral-300 shrink-0" />
-                    <select
-                      value={selectedVideoId}
-                      onChange={(e) => handleVideoChange(e.target.value)}
-                      className="bg-transparent text-white text-[11px] font-medium outline-none cursor-pointer w-full truncate appearance-none pr-3"
-                      title="Select Camera"
-                    >
-                      {videoDevices.length > 0 ? (
-                        videoDevices.map((d, i) => (
-                          <option key={d.deviceId || i} value={d.deviceId} className="bg-neutral-900 text-white text-xs">
-                            {d.label || `Camera ${i + 1}`}
-                          </option>
-                        ))
-                      ) : (
-                        <option value="" className="bg-neutral-900 text-white text-xs">
-                          {cameraActive ? 'Camera Connected' : 'Default Camera'}
-                        </option>
-                      )}
-                    </select>
-                    <ChevronDown className="w-3 h-3 text-neutral-400 absolute right-2 pointer-events-none shrink-0" />
-                  </div>
-                </div>
-              )}
-
-              <div className="flex-1 sm:w-40 relative min-w-0">
-                <div className="flex items-center gap-1.5 px-2.5 py-2 rounded-xl bg-white/10 hover:bg-white/15 text-white text-[11px] font-medium transition-colors cursor-pointer min-w-0">
-                  <Mic className="w-3.5 h-3.5 text-neutral-300 shrink-0" />
-                  <select
-                    value={selectedAudioId}
-                    onChange={(e) => handleAudioChange(e.target.value)}
-                    className="bg-transparent text-white text-[11px] font-medium outline-none cursor-pointer w-full truncate appearance-none pr-3"
-                    title="Select Microphone"
-                  >
-                    {audioDevices.length > 0 ? (
-                      audioDevices.map((d, i) => (
-                        <option key={d.deviceId || i} value={d.deviceId} className="bg-neutral-900 text-white text-xs">
-                          {d.label || `Mic ${i + 1}`}
-                        </option>
-                      ))
-                    ) : (
-                      <option value="" className="bg-neutral-900 text-white text-xs">Default Mic</option>
-                    )}
-                  </select>
-                  <ChevronDown className="w-3 h-3 text-neutral-400 absolute right-2 pointer-events-none shrink-0" />
-                </div>
-              </div>
-            </div>
           </div>
-        </div>
         </main>
 
         {/* Always-Visible Bottom Bar / Footer */}
