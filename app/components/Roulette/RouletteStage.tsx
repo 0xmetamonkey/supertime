@@ -26,17 +26,22 @@ import {
   Infinity as InfinityIcon,
 } from 'lucide-react';
 import {
+  CameraEffectToggles,
   attachHandSwipeDetector,
   getCameraFilterPreset,
+  persistCameraEffectToggle,
+  persistCameraFilter,
   readCameraEffectToggles,
   stepCameraFilter,
 } from '@/app/utils/cameraFilters';
 import {
   getFaceMaskPreset,
+  persistFaceMask,
   stepFaceMask,
 } from '@/app/utils/faceMaskRenderer';
 import { useSwipeFilmGesture } from '@/app/hooks/useSwipeFilmGesture';
 import { useIdleVisibility } from '@/app/hooks/useIdleVisibility';
+import CameraMicSettingsButton from '@/app/components/CameraMicSettingsButton';
 import Link from 'next/link';
 import AudioMeter from './AudioMeter';
 import {
@@ -750,11 +755,31 @@ export default function RouletteStage({
     socketSendSignal(roomId, 'screen_share', { active: isScreenSharing });
   }, [isScreenSharing, roomId, socketSendSignal]);
 
-  const [effectToggles] = useState(() => readCameraEffectToggles());
+  const [effectToggles, setEffectToggles] = useState<CameraEffectToggles>(() => readCameraEffectToggles());
+  const [showDeviceSettings, setShowDeviceSettings] = useState(false);
   const cameraFilterRef = useRef(cameraFilter);
   cameraFilterRef.current = cameraFilter;
   const faceMaskRef = useRef(faceMask);
   faceMaskRef.current = faceMask;
+
+  const toggleEffect = useCallback(
+    (key: keyof CameraEffectToggles) => {
+      setEffectToggles((prev) => {
+        const nextVal = !prev[key];
+        persistCameraEffectToggle(key, nextVal);
+        if (key === 'videoFilters' && !nextVal) {
+          setCameraFilter('natural');
+          persistCameraFilter('natural');
+        }
+        if (key === 'faceGestures' && !nextVal) {
+          setFaceMask('none');
+          persistFaceMask('none');
+        }
+        return { ...prev, [key]: nextVal };
+      });
+    },
+    [setCameraFilter, setFaceMask]
+  );
 
   useEffect(() => {
     if (!effectToggles.videoFilters && cameraFilter !== 'natural') {
@@ -1476,6 +1501,7 @@ export default function RouletteStage({
       showDurationMenu ||
       showActivityMenu ||
       showPartnerDossier ||
+      showDeviceSettings ||
       isChatOpen ||
       peerRequestedTime ||
       lowBalanceAlert ||
@@ -1716,6 +1742,27 @@ export default function RouletteStage({
         </AnimatePresence>
       </div>
 
+      {/* Top-Right Compact Round Device & Gesture Settings Button */}
+      <div
+        className={`absolute top-3 right-3 sm:top-4 sm:right-4 2xl:top-6 2xl:right-6 z-50 ${
+          showDeviceSettings ? 'opacity-100 pointer-events-auto transition-opacity duration-300' : idleHudClass
+        }`}
+      >
+        <CameraMicSettingsButton
+          mode={callMode}
+          videoDevices={cameraDevices}
+          audioDevices={micDevices}
+          selectedVideoId={cameraValue}
+          selectedAudioId={micValue}
+          onVideoChange={(id) => void switchDevice('video', id)}
+          onAudioChange={(id) => void switchDevice('audio', id)}
+          onOpenChange={setShowDeviceSettings}
+          isSwitchingDevice={isSwitchingDevice}
+          effectToggles={effectToggles}
+          onToggleEffect={toggleEffect}
+        />
+      </div>
+
       {/* Main Dual Video Canvas */}
       <div className="flex-1 min-h-0 flex flex-col md:flex-row w-full relative">
         {/* Remote Video (Stranger / Artist) */}
@@ -1953,53 +2000,6 @@ export default function RouletteStage({
               </motion.div>
             )}
           </AnimatePresence>
-
-          {/* In-Call Camera & Microphone Pickers (available to both parties) */}
-          {(cameraDevices.length > 0 || micDevices.length > 0) && (
-            <div className={`absolute top-3 right-3 z-40 flex flex-col sm:flex-row items-stretch gap-1.5 ${isHudHidden ? idleHudClass : 'pointer-events-auto transition-opacity duration-300'}`}>
-              {callMode === 'video' && cameraDevices.length > 0 && (
-                <label className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-full bg-black/65 backdrop-blur-xl border border-white/10 shadow-xl">
-                  <VideoIcon className="w-3.5 h-3.5 text-neutral-300 shrink-0" />
-                  <select
-                    value={cameraValue}
-                    onChange={(e) => switchDevice('video', e.target.value)}
-                    disabled={isSwitchingDevice}
-                    aria-label="Select camera"
-                    title="Switch camera"
-                    className="max-w-[100px] sm:max-w-[150px] bg-transparent text-[11px] text-white outline-none cursor-pointer disabled:opacity-50"
-                  >
-                    {cameraDevices.map((d, i) => (
-                      <option key={d.deviceId || `cam-${i}`} value={d.deviceId} className="bg-neutral-900 text-white">
-                        {d.label || `Camera ${i + 1}`}
-                      </option>
-                    ))}
-                  </select>
-                  {isSwitchingDevice && <Loader2 className="w-3 h-3 text-neutral-300 animate-spin shrink-0" />}
-                </label>
-              )}
-
-              {micDevices.length > 0 && (
-                <label className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-full bg-black/65 backdrop-blur-xl border border-white/10 shadow-xl">
-                  <Mic className="w-3.5 h-3.5 text-neutral-300 shrink-0" />
-                  <select
-                    value={micValue}
-                    onChange={(e) => switchDevice('audio', e.target.value)}
-                    disabled={isSwitchingDevice}
-                    aria-label="Select microphone"
-                    title="Switch microphone"
-                    className="max-w-[100px] sm:max-w-[150px] bg-transparent text-[11px] text-white outline-none cursor-pointer disabled:opacity-50"
-                  >
-                    {micDevices.map((d, i) => (
-                      <option key={d.deviceId || `mic-${i}`} value={d.deviceId} className="bg-neutral-900 text-white">
-                        {d.label || `Microphone ${i + 1}`}
-                      </option>
-                    ))}
-                  </select>
-                  {isSwitchingDevice && <Loader2 className="w-3 h-3 text-neutral-300 animate-spin shrink-0" />}
-                </label>
-              )}
-            </div>
-          )}
 
           {/* Audio-Only Mode Voice Stage for Local User */}
           {callMode === 'audio' && (

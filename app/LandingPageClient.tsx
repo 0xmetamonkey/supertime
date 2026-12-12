@@ -3,11 +3,12 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
-import { Video, Camera, Mic, ChevronDown, Sparkles, SlidersHorizontal, X } from 'lucide-react';
+import { Video, Camera, Mic, Sparkles } from 'lucide-react';
 import { useUser } from "@clerk/nextjs";
 import { checkAvailability, completeOnboarding } from './actions';
 import Header from './components/Header';
 import Footer from './components/Footer';
+import CameraMicSettingsButton from './components/CameraMicSettingsButton';
 import HowItWorks from './components/landing/HowItWorks';
 import EarningsCalculator from './components/landing/EarningsCalculator';
 import {
@@ -77,30 +78,8 @@ export default function LandingPageClient({
   const [audioDevices, setAudioDevices] = useState<MediaDeviceInfo[]>([]);
   const [selectedVideoId, setSelectedVideoId] = useState<string>('');
   const [selectedAudioId, setSelectedAudioId] = useState<string>('');
-  const [showDeviceMenu, setShowDeviceMenu] = useState(false);
-  const deviceMenuRef = useRef<HTMLDivElement | null>(null);
   const micUnlockAttemptedRef = useRef(false);
   const micUnlockInFlightRef = useRef(false);
-
-  useEffect(() => {
-    if (!showDeviceMenu) return;
-    const handleOutside = (event: MouseEvent | TouchEvent) => {
-      if (deviceMenuRef.current && !deviceMenuRef.current.contains(event.target as Node)) {
-        setShowDeviceMenu(false);
-      }
-    };
-    const handleKey = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') setShowDeviceMenu(false);
-    };
-    document.addEventListener('mousedown', handleOutside);
-    document.addEventListener('touchstart', handleOutside);
-    document.addEventListener('keydown', handleKey);
-    return () => {
-      document.removeEventListener('mousedown', handleOutside);
-      document.removeEventListener('touchstart', handleOutside);
-      document.removeEventListener('keydown', handleKey);
-    };
-  }, [showDeviceMenu]);
 
   const [effectToggles, setEffectToggles] = useState<CameraEffectToggles>(() => readCameraEffectToggles());
   const [cameraFilter, setCameraFilter] = useState<CameraFilterId>(() => readSavedCameraFilter());
@@ -597,172 +576,32 @@ export default function LandingPageClient({
         )}
 
         {/* Full-Width Top-Right Corner: Compact Round Device Controls Button + Popover */}
-        <div
-          ref={deviceMenuRef}
-          onPointerDown={(e) => e.stopPropagation()}
-          onTouchStart={(e) => e.stopPropagation()}
-          className="relative z-30 shrink-0 w-full px-4 sm:px-6 pt-3 sm:pt-4 flex justify-end pointer-events-none"
-        >
-          <div className="relative pointer-events-auto">
-            <button
-              type="button"
-              onClick={() => {
-                const nextOpen = !showDeviceMenu;
-                setShowDeviceMenu(nextOpen);
-                if (nextOpen && audioDevices.every((d) => !d.label || !d.deviceId)) {
+        <div className="relative z-30 shrink-0 w-full px-4 sm:px-6 pt-3 sm:pt-4 flex justify-end pointer-events-none">
+          <div className="pointer-events-auto">
+            <CameraMicSettingsButton
+              mode={talkMode}
+              videoDevices={videoDevices}
+              audioDevices={audioDevices}
+              selectedVideoId={selectedVideoId}
+              selectedAudioId={selectedAudioId}
+              onVideoChange={(id) => void handleVideoChange(id)}
+              onAudioChange={handleAudioChange}
+              onMicInteract={() => {
+                if (audioDevices.every((d) => !d.label || !d.deviceId)) {
                   void unlockAudioDevices(true);
-                } else if (nextOpen) {
+                }
+              }}
+              onMenuOpen={() => {
+                if (audioDevices.every((d) => !d.label || !d.deviceId)) {
+                  void unlockAudioDevices(true);
+                } else {
                   void refreshDevices();
                 }
               }}
-              aria-label="Camera and microphone options"
-              aria-expanded={showDeviceMenu}
-              title="Camera & Microphone"
-              className={`w-10 h-10 rounded-full flex items-center justify-center backdrop-blur-xl border shadow-xl transition-all cursor-pointer active:scale-95 ${
-                showDeviceMenu
-                  ? 'bg-white text-black border-white'
-                  : 'bg-black/55 hover:bg-black/75 text-white border-white/20'
-              }`}
-            >
-              <SlidersHorizontal className="w-4 h-4" />
-            </button>
-
-            {showDeviceMenu && (
-              <div className="absolute right-0 top-12 w-72 max-w-[calc(100vw-2rem)] p-3.5 rounded-2xl bg-neutral-950/92 backdrop-blur-2xl border border-white/15 shadow-2xl text-white space-y-3">
-                <div className="flex items-center justify-between">
-                  <span className="text-[11px] font-semibold uppercase tracking-wider text-neutral-400">
-                    Camera &amp; Mic
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => setShowDeviceMenu(false)}
-                    aria-label="Close device settings"
-                    className="w-6 h-6 rounded-full flex items-center justify-center text-neutral-400 hover:text-white hover:bg-white/10 transition-colors cursor-pointer"
-                  >
-                    <X className="w-3.5 h-3.5" />
-                  </button>
-                </div>
-
-                {talkMode === 'video' && (
-                  <div className="space-y-1">
-                    <label className="text-[11px] text-neutral-400 font-medium block">Camera</label>
-                    <div className="relative flex items-center gap-2 px-3 py-2 rounded-xl bg-white/10 hover:bg-white/15 border border-white/10 transition-colors">
-                      <Camera className="w-3.5 h-3.5 text-neutral-300 shrink-0" />
-                      <select
-                        value={selectedVideoId}
-                        onChange={(e) => handleVideoChange(e.target.value)}
-                        className="bg-transparent text-white text-xs font-medium outline-none cursor-pointer w-full truncate appearance-none pr-4"
-                        title="Select Camera"
-                      >
-                        {videoDevices.length > 0 ? (
-                          videoDevices.map((d, i) => (
-                            <option key={d.deviceId || i} value={d.deviceId} className="bg-neutral-900 text-white text-xs">
-                              {d.label || `Camera ${i + 1}`}
-                            </option>
-                          ))
-                        ) : (
-                          <option value="" className="bg-neutral-900 text-white text-xs">
-                            {cameraActive ? 'Camera Connected' : 'Default Camera'}
-                          </option>
-                        )}
-                      </select>
-                      <ChevronDown className="w-3.5 h-3.5 text-neutral-400 absolute right-2.5 pointer-events-none shrink-0" />
-                    </div>
-                  </div>
-                )}
-
-                <div className="space-y-1">
-                  <label className="text-[11px] text-neutral-400 font-medium block">Microphone</label>
-                  <div className="relative flex items-center gap-2 px-3 py-2 rounded-xl bg-white/10 hover:bg-white/15 border border-white/10 transition-colors">
-                    <Mic className="w-3.5 h-3.5 text-neutral-300 shrink-0" />
-                    <select
-                      value={selectedAudioId}
-                      onChange={(e) => handleAudioChange(e.target.value)}
-                      onPointerDown={() => {
-                        if (audioDevices.every((d) => !d.label || !d.deviceId)) {
-                          void unlockAudioDevices(true);
-                        }
-                      }}
-                      onFocus={() => {
-                        if (audioDevices.every((d) => !d.label || !d.deviceId)) {
-                          void unlockAudioDevices(true);
-                        }
-                      }}
-                      className="bg-transparent text-white text-xs font-medium outline-none cursor-pointer w-full truncate appearance-none pr-4"
-                      title="Select Microphone"
-                    >
-                      {audioDevices.length > 0 ? (
-                        audioDevices.map((d, i) => (
-                          <option key={d.deviceId || i} value={d.deviceId} className="bg-neutral-900 text-white text-xs">
-                            {d.label || `Mic ${i + 1}`}
-                          </option>
-                        ))
-                      ) : (
-                        <option value="" className="bg-neutral-900 text-white text-xs">Default Mic</option>
-                      )}
-                    </select>
-                    <ChevronDown className="w-3.5 h-3.5 text-neutral-400 absolute right-2.5 pointer-events-none shrink-0" />
-                  </div>
-                </div>
-
-                {talkMode === 'video' && (
-                  <div className="space-y-2 pt-2 border-t border-white/10">
-                    <span className="text-[11px] font-semibold uppercase tracking-wider text-neutral-400 block">
-                      Effects &amp; Gestures
-                    </span>
-                    <div className="space-y-1.5">
-                      {(
-                        [
-                          {
-                            key: 'faceGestures',
-                            label: 'Face Gestures',
-                            desc: 'Face masks & up/down swipe',
-                          },
-                          {
-                            key: 'videoFilters',
-                            label: 'Video Filters',
-                            desc: 'Film looks & left/right swipe',
-                          },
-                          {
-                            key: 'handGestures',
-                            label: 'Hand Gestures',
-                            desc: 'Wave hand to switch',
-                          },
-                        ] as const
-                      ).map((item) => {
-                        const enabled = effectToggles[item.key];
-                        return (
-                          <button
-                            key={item.key}
-                            type="button"
-                            role="switch"
-                            aria-checked={enabled}
-                            onClick={() => toggleEffect(item.key)}
-                            className="w-full flex items-center justify-between gap-2 px-2.5 py-2 rounded-xl bg-white/5 hover:bg-white/10 transition-colors text-left cursor-pointer"
-                          >
-                            <div className="min-w-0">
-                              <div className="text-xs font-medium text-white">{item.label}</div>
-                              <div className="text-[10px] text-neutral-400 truncate">{item.desc}</div>
-                            </div>
-                            <span
-                              className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors ${
-                                enabled ? 'bg-emerald-500' : 'bg-white/20'
-                              }`}
-                            >
-                              <span
-                                className={`inline-block h-3.5 w-3.5 transform rounded-full bg-white transition-transform ${
-                                  enabled ? 'translate-x-4.5' : 'translate-x-1'
-                                }`}
-                              />
-                            </span>
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </div>
-                )}
-              </div>
-            )}
+              cameraFallbackLabel={cameraActive ? 'Camera Connected' : 'Default Camera'}
+              effectToggles={effectToggles}
+              onToggleEffect={toggleEffect}
+            />
           </div>
         </div>
 
