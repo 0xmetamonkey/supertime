@@ -126,7 +126,8 @@ export async function getPushTokens(
     })
   );
 
-  return { tokens: Array.from(tokenSet), resolvedIds };
+  const finalTokens = Array.from(tokenSet);
+  return { tokens: finalTokens, resolvedIds };
 }
 
 async function pruneInvalidTokens(resolvedIds: string[], badTokens: string[]) {
@@ -160,6 +161,10 @@ async function pruneInvalidTokens(resolvedIds: string[], badTokens: string[]) {
  * Sends a high-urgency data-only Web Push / FCM message to every registered device for a user.
  * Data-only payloads ensure the Service Worker's onBackgroundMessage handler runs instead of
  * the browser showing a generic notification without Answer / Decline actions.
+ *
+ * FCM reserves several data keys and rejects the whole message if one is present:
+ * `from`, `message_type`, `collapse_key`, and any key starting with `google.` or `gcm.`.
+ * Use `caller` (not `from`) for the caller's identity.
  */
 export async function sendDataPush(
   identifiers: string | Array<string | null | undefined>,
@@ -216,6 +221,7 @@ export async function sendDataPush(
   );
 
   if (badTokens.length > 0) {
+    console.warn(`[Push] Pruning ${badTokens.length} invalid FCM token(s)`);
     await pruneInvalidTokens(resolvedIds, badTokens).catch(() => {});
   }
 

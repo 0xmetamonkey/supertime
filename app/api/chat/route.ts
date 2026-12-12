@@ -47,6 +47,22 @@ export async function POST(req: NextRequest) {
       ...(meta && { meta }),
     };
 
+    // Short human-readable summary used by both the in-app popup and the
+    // background push when a message has no text (photos, files, voice notes).
+    const messageText = typeof message === 'string' ? message.trim() : '';
+    const messagePreview = messageText
+      ? messageText.length > 120
+        ? `${messageText.slice(0, 117)}...`
+        : messageText
+      : type === 'image'
+        ? 'Sent a photo'
+        : type === 'file'
+          ? 'Sent a file'
+          : type === 'video'
+            ? 'Sent a video'
+            : type === 'audio'
+              ? 'Sent a voice message'
+              : 'New message';
 
     // Determine target key and channel
     let chatKey = TEAM_CHAT_KEY;
@@ -72,12 +88,15 @@ export async function POST(req: NextRequest) {
         const channel = ably.channels.get(channelName);
         await channel.publish('message', newMessage);
 
-        // If it's a DM, also publish a notification to the recipient's personal channel
+        // If it's a DM, also publish a notification to the recipient's personal channel.
+        // Keep type: 'dm' last so media messages (type: 'image') still trigger the
+        // in-app message popup and unread badge.
         if (to) {
           const notifyChannel = ably.channels.get(`user:${to.toLowerCase()}`);
           await notifyChannel.publish('notification', {
+            ...newMessage,
+            text: newMessage.text || messagePreview,
             type: 'dm',
-            ...newMessage
           });
         }
       }
@@ -88,15 +107,12 @@ export async function POST(req: NextRequest) {
     // Background push for DMs (data-only using `caller` rather than reserved FCM key `from`).
     if (to) {
       try {
-        const preview = message
-          ? (message.length > 100 ? `${message.slice(0, 97)}...` : message)
-          : 'Sent you a message';
         const pushResult = await sendDataPush(
           to,
           {
             type: 'chat-message',
             title: `New message from @${from}`,
-            body: preview,
+            body: messagePreview,
             caller: String(from),
             to: to.toLowerCase(),
             messageId: String(newMessage.id),

@@ -148,8 +148,16 @@ self.addEventListener('fetch', (event) => {
 });
 
 /* ------------------------------------------------------------------ */
-/* Firebase Cloud Messaging (unchanged behaviour)                      */
+/* Firebase Cloud Messaging                                             */
 /* ------------------------------------------------------------------ */
+/*
+ * Firebase compat SDK is initialized here so the client-side
+ * getToken() (in app/lib/firebase.ts) can register an FCM token.
+ *
+ * Background display is handled twice for data-only messages: by the
+ * Firebase onBackgroundMessage callback and by the native 'push' listener.
+ * eventDispatchPush() dedupes them so only one notification is shown.
+ */
 
 importScripts('https://www.gstatic.com/firebasejs/10.0.0/firebase-app-compat.js');
 importScripts('https://www.gstatic.com/firebasejs/10.0.0/firebase-messaging-compat.js');
@@ -167,7 +175,8 @@ const messaging = firebase.messaging();
 
 // Firebase's background callback handles data-only messages.
 messaging.onBackgroundMessage((payload) => {
-  // Notification messages (payload.notification) are displayed by the FCM SDK itself.
+  // Notification messages (payload.notification) are displayed by the FCM SDK
+  // itself. Only data-only messages need our custom display below.
   if (payload.notification) {
     return;
   }
@@ -188,6 +197,7 @@ let lastNotificationKey = '';
 let lastNotificationAt = 0;
 
 async function eventDispatchPush(data) {
+  // Dismiss any active incoming-call notification on cancel-call
   if (data.action === 'cancel-call') {
     const notifications = await self.registration.getNotifications({ tag: 'incoming-call' });
     notifications.forEach((notification) => notification.close());
@@ -201,6 +211,8 @@ async function eventDispatchPush(data) {
     return;
   }
 
+  // Both Firebase's onBackgroundMessage callback and the native push listener
+  // can run for the same FCM message. Collapse them into a single notification.
   const sender = data.caller || data.from || '';
   const dedupeKey = [
     data.action || data.type || '',
@@ -228,8 +240,9 @@ async function eventDispatchPush(data) {
   const isPing = data.type === 'ping';
   const isBeliever = data.type === 'believer';
 
-  // If the app window is actively focused and visible, the in-app listener handles
-  // the message/buzz/believer UI. When closed or behind another app, fire the OS pop-up.
+  // If the app is focused and visible, the in-app Ably/FCM listener handles
+  // the message/buzz/believer popup. When closed or behind another app, fire the OS pop-up.
+  // Calls skip this check on purpose so a ringing call is never missed.
   if (isChat || isPing || isBeliever) {
     const windowClients = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
     if (windowClients.some((client) => client.focused && client.visibilityState === 'visible')) {
@@ -242,6 +255,8 @@ async function eventDispatchPush(data) {
     icon: '/icon-192.png',
     badge: '/icon-192.png',
     data,
+    // A tag is always required so renotify works and related alerts replace
+    // each other. Chats, pings, and believer alerts are tagged per sender.
     tag: isCall
       ? 'incoming-call'
       : isChat
@@ -302,11 +317,16 @@ self.addEventListener('push', (event) => {
     }
   } catch {}
 
-  // Notification messages are displayed by the FCM SDK; don't duplicate.
+  // Notification messages are displayed by the FCM SDK; don't show a second,
+  // generic notification from this native handler.
   if (payload.notification) {
     return;
   }
 
+  // FCM delivers a data-only message wrapped in an envelope:
+  //   { data: { action, title, body, ... }, messageId, ... }
+  // Firebase's onBackgroundMessage receives the inner object, so unwrap it
+  // here too or the native handler would show a generic duplicate.
   const data =
     payload.data && typeof payload.data === 'object' && !Array.isArray(payload.data)
       ? payload.data
@@ -331,6 +351,7 @@ self.addEventListener('notificationclick', (event) => {
     return;
   }
 
+  // Chat or ping notification (or the Reply action): open that conversation.
   if (data.type === 'chat-message' || data.type === 'ping' || event.action === 'reply') {
     const peer = sender ? `&to=${encodeURIComponent(sender)}` : '';
     const urlToOpen = new URL(data.url || `/dashboard?tab=inbox${peer}`, self.location.origin).href;
@@ -366,6 +387,8 @@ self.addEventListener('notificationclick', (event) => {
       call_channel: data.channelName,
       call_type: callType,
     });
+    // Only the explicit Answer action joins immediately. Tapping the
+    // notification body opens Studio with the normal incoming-call ring.
     if (event.action === 'answer') params.set('auto_answer', '1');
     if (sender) params.set('call_from', sender);
     if (data.fromName) params.set('call_from_name', data.fromName);
@@ -376,5 +399,6 @@ self.addEventListener('notificationclick', (event) => {
     return;
   }
 
+  // Unknown notification type: at least bring the user into the app.
   event.waitUntil(openOrFocus(new URL('/', self.location.origin).href));
 });

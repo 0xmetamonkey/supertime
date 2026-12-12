@@ -36,13 +36,12 @@ export const requestForToken = async () => {
           ? "granted"
           : await Notification.requestPermission();
       if (permission !== "granted") {
-        console.log("Notification permission not granted.");
         return null;
       }
     }
 
     if (!messaging) {
-      console.warn("Firebase messaging is not initialized (missing config).");
+      console.warn("[Firebase] Messaging is not initialized (missing config).");
       return null;
     }
 
@@ -59,19 +58,12 @@ export const requestForToken = async () => {
       return null;
     }
 
-    const currentToken = await getToken(messaging, {
+    return await getToken(messaging, {
       vapidKey: process.env.NEXT_PUBLIC_FIREBASE_VAPID_KEY,
       serviceWorkerRegistration,
     });
-
-    if (currentToken) {
-      return currentToken;
-    } else {
-      console.log('No registration token available. Request permission to generate one.');
-      return null;
-    }
-  } catch (err) {
-    console.log('An error occurred while retrieving token. ', err);
+  } catch (err: unknown) {
+    console.warn("[Firebase] Could not obtain an FCM token:", err);
     return null;
   }
 };

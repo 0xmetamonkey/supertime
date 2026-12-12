@@ -74,6 +74,7 @@ export default function RootLayout({
 }>) {
   return (
     <ClerkProvider
+      dynamic
       afterSignOutUrl="/"
       signInFallbackRedirectUrl="/dashboard"
       signUpFallbackRedirectUrl="/dashboard"

@@ -171,7 +171,10 @@ export function PushNotificationManager({ userId }: PushNotificationManagerProps
         .catch(() => {});
     }
 
-    // Re-sync FCM token on focus, reconnect, or service-worker updates so background pushes stay deliverable
+    // Refresh the FCM token after the browser's push service reconnects, the
+    // app regains focus, or a new service worker takes control. Tokens can be
+    // invalidated when a worker is unregistered or site data is cleared, and a
+    // stale token makes real calls fail with registration-token-not-registered.
     const maybeSync = () => {
       if (!('Notification' in window) || Notification.permission !== 'granted') return;
       if (lastSyncRef.current && Date.now() - lastSyncRef.current < 5 * 60 * 1000) return;
