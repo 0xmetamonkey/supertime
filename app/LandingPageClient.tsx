@@ -11,10 +11,13 @@ import Footer from './components/Footer';
 import HowItWorks from './components/landing/HowItWorks';
 import EarningsCalculator from './components/landing/EarningsCalculator';
 import {
+  CameraEffectToggles,
   CameraFilterId,
   attachHandSwipeDetector,
   getCameraFilterPreset,
+  persistCameraEffectToggle,
   persistCameraFilter,
+  readCameraEffectToggles,
   readSavedCameraFilter,
   stepCameraFilter,
 } from './utils/cameraFilters';
@@ -99,15 +102,38 @@ export default function LandingPageClient({
     };
   }, [showDeviceMenu]);
 
+  const [effectToggles, setEffectToggles] = useState<CameraEffectToggles>(() => readCameraEffectToggles());
   const [cameraFilter, setCameraFilter] = useState<CameraFilterId>(() => readSavedCameraFilter());
   const [faceMask, setFaceMask] = useState<FaceMaskId>(() => readSavedFaceMask());
   const [filterToast, setFilterToast] = useState<{ label: string; desc: string; byHand?: boolean } | null>(null);
   const toastTimerRef = useRef<NodeJS.Timeout | null>(null);
+  const effectTogglesRef = useRef<CameraEffectToggles>(effectToggles);
+  effectTogglesRef.current = effectToggles;
   const cameraFilterRef = useRef<CameraFilterId>(cameraFilter);
   cameraFilterRef.current = cameraFilter;
   const faceMaskRef = useRef<FaceMaskId>(faceMask);
   faceMaskRef.current = faceMask;
   const maskOverlayRef = useRef<HTMLCanvasElement | null>(null);
+
+  const toggleEffect = useCallback((key: keyof CameraEffectToggles) => {
+    setEffectToggles((prev) => {
+      const nextVal = !prev[key];
+      const next = { ...prev, [key]: nextVal };
+      effectTogglesRef.current = next;
+      persistCameraEffectToggle(key, nextVal);
+      if (key === 'videoFilters' && !nextVal) {
+        setCameraFilter('natural');
+        cameraFilterRef.current = 'natural';
+        persistCameraFilter('natural');
+      }
+      if (key === 'faceGestures' && !nextVal) {
+        setFaceMask('none');
+        faceMaskRef.current = 'none';
+        persistFaceMask('none');
+      }
+      return next;
+    });
+  }, []);
 
   const selectFilmFilter = useCallback((nextId: CameraFilterId, byHand = false, showFeedback = true) => {
     setCameraFilter(nextId);
@@ -134,11 +160,16 @@ export default function LandingPageClient({
   }, []);
 
   const swipeGestureHandlers = useSwipeFilmGesture({
-    enabled: isLoggedIn && talkMode === 'video',
+    enabled:
+      isLoggedIn &&
+      talkMode === 'video' &&
+      (effectToggles.videoFilters || effectToggles.faceGestures),
     onStep: (dir) => {
+      if (!effectTogglesRef.current.videoFilters) return;
       selectFilmFilter(stepCameraFilter(cameraFilterRef.current, dir), false, true);
     },
     onVerticalStep: (dir) => {
+      if (!effectTogglesRef.current.faceGestures) return;
       selectFaceMask(stepFaceMask(faceMaskRef.current, dir), false, true);
     },
   });
@@ -235,27 +266,52 @@ export default function LandingPageClient({
 
   // Hand-wave swipe detection on Landing camera mirror before starting Supertalk
   useEffect(() => {
-    if (!isLoggedIn || talkMode !== 'video' || !cameraActive) return;
+    if (
+      !isLoggedIn ||
+      talkMode !== 'video' ||
+      !cameraActive ||
+      !effectToggles.handGestures ||
+      (!effectToggles.videoFilters && !effectToggles.faceGestures)
+    ) {
+      return;
+    }
     const detector = attachHandSwipeDetector(
       () => videoRef.current,
       (dir) => {
+        if (!effectTogglesRef.current.videoFilters) return;
         const nextId = stepCameraFilter(cameraFilterRef.current, dir);
         selectFilmFilter(nextId, true, true);
       },
       {
         mirrored: true,
         onVerticalSwipe: (dir) => {
+          if (!effectTogglesRef.current.faceGestures) return;
           const nextMask = stepFaceMask(faceMaskRef.current, dir);
           selectFaceMask(nextMask, true, true);
         },
       }
     );
     return () => detector.stop();
-  }, [isLoggedIn, talkMode, cameraActive, selectFilmFilter, selectFaceMask]);
+  }, [
+    isLoggedIn,
+    talkMode,
+    cameraActive,
+    effectToggles.handGestures,
+    effectToggles.videoFilters,
+    effectToggles.faceGestures,
+    selectFilmFilter,
+    selectFaceMask,
+  ]);
 
   // Real-time tracked Face-Lab Laughs mask overlay on the pre-call camera mirror
   useEffect(() => {
-    if (!isLoggedIn || talkMode !== 'video' || !cameraActive || faceMask === 'none') {
+    if (
+      !isLoggedIn ||
+      talkMode !== 'video' ||
+      !cameraActive ||
+      !effectToggles.faceGestures ||
+      faceMask === 'none'
+    ) {
       const canvas = maskOverlayRef.current;
       const ctx = canvas?.getContext('2d');
       if (canvas && ctx) ctx.clearRect(0, 0, canvas.width, canvas.height);
@@ -445,7 +501,9 @@ export default function LandingPageClient({
   const supertalksHref = `/supertalks?mode=${talkMode}${
     selectedVideoId ? `&cam=${encodeURIComponent(selectedVideoId)}` : ''
   }${selectedAudioId ? `&mic=${encodeURIComponent(selectedAudioId)}` : ''}`;
-  const activeFilmPreset = getCameraFilterPreset(cameraFilter);
+  const activeFilmPreset = getCameraFilterPreset(
+    effectToggles.videoFilters ? cameraFilter : 'natural'
+  );
 
   if (isLoggedIn) {
     return (
@@ -495,7 +553,7 @@ export default function LandingPageClient({
                   }}
                 />
               )}
-              {cameraActive && faceMask !== 'none' && (
+              {cameraActive && effectToggles.faceGestures && faceMask !== 'none' && (
                 <canvas
                   ref={maskOverlayRef}
                   className="absolute inset-0 w-full h-full pointer-events-none z-[5]"
@@ -648,9 +706,60 @@ export default function LandingPageClient({
                 </div>
 
                 {talkMode === 'video' && (
-                  <p className="text-[11px] text-neutral-400 pt-1 border-t border-white/10">
-                    Swipe or wave ↔ for film looks · ↕ for face masks
-                  </p>
+                  <div className="space-y-2 pt-2 border-t border-white/10">
+                    <span className="text-[11px] font-semibold uppercase tracking-wider text-neutral-400 block">
+                      Effects &amp; Gestures
+                    </span>
+                    <div className="space-y-1.5">
+                      {(
+                        [
+                          {
+                            key: 'faceGestures',
+                            label: 'Face Gestures',
+                            desc: 'Face masks & up/down swipe',
+                          },
+                          {
+                            key: 'videoFilters',
+                            label: 'Video Filters',
+                            desc: 'Film looks & left/right swipe',
+                          },
+                          {
+                            key: 'handGestures',
+                            label: 'Hand Gestures',
+                            desc: 'Wave hand to switch',
+                          },
+                        ] as const
+                      ).map((item) => {
+                        const enabled = effectToggles[item.key];
+                        return (
+                          <button
+                            key={item.key}
+                            type="button"
+                            role="switch"
+                            aria-checked={enabled}
+                            onClick={() => toggleEffect(item.key)}
+                            className="w-full flex items-center justify-between gap-2 px-2.5 py-2 rounded-xl bg-white/5 hover:bg-white/10 transition-colors text-left cursor-pointer"
+                          >
+                            <div className="min-w-0">
+                              <div className="text-xs font-medium text-white">{item.label}</div>
+                              <div className="text-[10px] text-neutral-400 truncate">{item.desc}</div>
+                            </div>
+                            <span
+                              className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors ${
+                                enabled ? 'bg-emerald-500' : 'bg-white/20'
+                              }`}
+                            >
+                              <span
+                                className={`inline-block h-3.5 w-3.5 transform rounded-full bg-white transition-transform ${
+                                  enabled ? 'translate-x-4.5' : 'translate-x-1'
+                                }`}
+                              />
+                            </span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
                 )}
               </div>
             )}

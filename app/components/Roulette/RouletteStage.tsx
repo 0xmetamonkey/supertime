@@ -28,6 +28,7 @@ import {
 import {
   attachHandSwipeDetector,
   getCameraFilterPreset,
+  readCameraEffectToggles,
   stepCameraFilter,
 } from '@/app/utils/cameraFilters';
 import {
@@ -748,59 +749,98 @@ export default function RouletteStage({
     socketSendSignal(roomId, 'screen_share', { active: isScreenSharing });
   }, [isScreenSharing, roomId, socketSendSignal]);
 
+  const [effectToggles] = useState(() => readCameraEffectToggles());
   const cameraFilterRef = useRef(cameraFilter);
   cameraFilterRef.current = cameraFilter;
   const faceMaskRef = useRef(faceMask);
   faceMaskRef.current = faceMask;
 
+  useEffect(() => {
+    if (!effectToggles.videoFilters && cameraFilter !== 'natural') {
+      setCameraFilter('natural');
+    }
+    if (!effectToggles.faceGestures && faceMask !== 'none') {
+      setFaceMask('none');
+    }
+  }, [effectToggles.videoFilters, effectToggles.faceGestures, cameraFilter, faceMask, setCameraFilter, setFaceMask]);
+
   const triggerFilterChange = useCallback(
     (nextId: ReturnType<typeof stepCameraFilter>, source: 'hand' | 'swipe' | 'pick') => {
+      if (!effectToggles.videoFilters && nextId !== 'natural') return;
       setCameraFilter(nextId);
       const preset = getCameraFilterPreset(nextId);
       setFilterToast({ label: preset.label, desc: preset.desc, source });
       if (filterToastTimerRef.current) clearTimeout(filterToastTimerRef.current);
       filterToastTimerRef.current = setTimeout(() => setFilterToast(null), 1350);
     },
-    [setCameraFilter]
+    [setCameraFilter, effectToggles.videoFilters]
   );
 
   const triggerMaskChange = useCallback(
     (nextMaskId: ReturnType<typeof stepFaceMask>, source: 'hand' | 'swipe' | 'pick') => {
+      if (!effectToggles.faceGestures && nextMaskId !== 'none') return;
       setFaceMask(nextMaskId);
       const preset = getFaceMaskPreset(nextMaskId);
       setFilterToast({ label: preset.label, desc: preset.desc, source });
       if (filterToastTimerRef.current) clearTimeout(filterToastTimerRef.current);
       filterToastTimerRef.current = setTimeout(() => setFilterToast(null), 1350);
     },
-    [setFaceMask]
+    [setFaceMask, effectToggles.faceGestures]
   );
 
   // Hand-wave swipe detector on local Supertalks video preview
   useEffect(() => {
-    if (callMode !== 'video' || isVideoMuted || isScreenSharing || !localStream) return;
+    if (
+      callMode !== 'video' ||
+      isVideoMuted ||
+      isScreenSharing ||
+      !localStream ||
+      !effectToggles.handGestures ||
+      (!effectToggles.videoFilters && !effectToggles.faceGestures)
+    ) {
+      return;
+    }
     const detector = attachHandSwipeDetector(
       () => localVideoRef.current,
       (dir) => {
+        if (!effectToggles.videoFilters) return;
         const nextId = stepCameraFilter(cameraFilterRef.current, dir);
         triggerFilterChange(nextId, 'hand');
       },
       {
         mirrored: facingMode === 'user',
         onVerticalSwipe: (dir) => {
+          if (!effectToggles.faceGestures) return;
           const nextMask = stepFaceMask(faceMaskRef.current, dir);
           triggerMaskChange(nextMask, 'hand');
         },
       }
     );
     return () => detector.stop();
-  }, [callMode, isVideoMuted, isScreenSharing, localStream, facingMode, triggerFilterChange, triggerMaskChange]);
+  }, [
+    callMode,
+    isVideoMuted,
+    isScreenSharing,
+    localStream,
+    facingMode,
+    effectToggles.handGestures,
+    effectToggles.videoFilters,
+    effectToggles.faceGestures,
+    triggerFilterChange,
+    triggerMaskChange,
+  ]);
 
   const swipeFilmHandlers = useSwipeFilmGesture({
-    enabled: callMode === 'video' && !isScreenSharing,
+    enabled:
+      callMode === 'video' &&
+      !isScreenSharing &&
+      (effectToggles.videoFilters || effectToggles.faceGestures),
     onStep: (dir) => {
+      if (!effectToggles.videoFilters) return;
       triggerFilterChange(stepCameraFilter(cameraFilterRef.current, dir), 'swipe');
     },
     onVerticalStep: (dir) => {
+      if (!effectToggles.faceGestures) return;
       triggerMaskChange(stepFaceMask(faceMaskRef.current, dir), 'swipe');
     },
   });

@@ -184,6 +184,47 @@ export function persistCameraFilter(id: CameraFilterId): void {
   } catch {}
 }
 
+export interface CameraEffectToggles {
+  handGestures: boolean;
+  faceGestures: boolean;
+  videoFilters: boolean;
+}
+
+const CAMERA_EFFECT_TOGGLE_KEYS: Record<keyof CameraEffectToggles, string> = {
+  handGestures: 'supertime_enable_hand_gestures',
+  faceGestures: 'supertime_enable_face_gestures',
+  videoFilters: 'supertime_enable_video_filters',
+};
+
+export function readCameraEffectToggles(): CameraEffectToggles {
+  if (typeof window === 'undefined') {
+    return { handGestures: true, faceGestures: true, videoFilters: true };
+  }
+  const readFlag = (key: string) => {
+    try {
+      const val = localStorage.getItem(key);
+      return val === null ? true : val !== 'false';
+    } catch {
+      return true;
+    }
+  };
+  return {
+    handGestures: readFlag(CAMERA_EFFECT_TOGGLE_KEYS.handGestures),
+    faceGestures: readFlag(CAMERA_EFFECT_TOGGLE_KEYS.faceGestures),
+    videoFilters: readFlag(CAMERA_EFFECT_TOGGLE_KEYS.videoFilters),
+  };
+}
+
+export function persistCameraEffectToggle(
+  key: keyof CameraEffectToggles,
+  enabled: boolean
+): void {
+  if (typeof window === 'undefined') return;
+  try {
+    localStorage.setItem(CAMERA_EFFECT_TOGGLE_KEYS[key], String(enabled));
+  } catch {}
+}
+
 let cachedGrainPatternCanvas: HTMLCanvasElement | null = null;
 function getGrainTileCanvas(): HTMLCanvasElement | null {
   if (typeof document === 'undefined') return null;
