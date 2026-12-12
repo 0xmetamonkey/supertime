@@ -456,14 +456,22 @@ export default function CreatorClient({
     recording: { icon: Video, label: 'Video Recording', color: 'neo-yellow' },
   };
 
+  const isFallbackCallRef = useRef(false);
+
   // Reactive sync with unified signaling
   useEffect(() => {
     if (_ablySignaling?.activeCall) {
+      isFallbackCallRef.current = false;
       console.log('[CreatorClient] 📞 Active call detected via signaling:', _ablySignaling.activeCall);
       setIsCalling(true);
       setCallType(_ablySignaling.activeCall.type);
       setActiveChannelName(_ablySignaling.activeCall.channelName);
-    } else if (isCalling && !_ablySignaling?.activeCall && !activeChannelName?.startsWith('room-')) {
+    } else if (
+      isCalling &&
+      !_ablySignaling?.activeCall &&
+      !activeChannelName?.startsWith('room-') &&
+      !isFallbackCallRef.current
+    ) {
       console.log('[CreatorClient] 👋 Call ended via signaling. Resetting session.');
       setIsCalling(false);
       setActiveChannelName(null);
@@ -598,6 +606,7 @@ export default function CreatorClient({
       } else {
         // Fallback to signal API if Ably not connected — pre-generate channelName so Agora joins immediately
         console.log('[Caller] Fallback: Using signal API with immediate join');
+        isFallbackCallRef.current = true;
         callChannelName = `supertime-${username.toLowerCase()}-${Date.now()}`;
         setActiveChannelName(callChannelName);
         setCallType(type);
@@ -706,22 +715,24 @@ export default function CreatorClient({
 
   // Caller Ringer Logic (instant Web Audio telephone ringback tone)
   const callerRingbackRef = useRef<CallToneController | null>(null);
+  const ablySignalingRef = useRef(_ablySignaling);
+  ablySignalingRef.current = _ablySignaling;
+
+  const shouldRing = isCalling && !isPeerConnected && !_ablySignaling?.isAccepted;
   const ringingCancelRef = useRef<{
     shouldCancelOnExit: boolean;
     uid: string;
     username: string;
     channelName: string | null;
   }>({ shouldCancelOnExit: false, uid, username, channelName: null });
+  ringingCancelRef.current = {
+    shouldCancelOnExit: shouldRing,
+    uid,
+    username,
+    channelName: activeChannelName,
+  };
 
   useEffect(() => {
-    const shouldRing = isCalling && !isPeerConnected && !_ablySignaling?.isAccepted;
-    ringingCancelRef.current = {
-      shouldCancelOnExit: shouldRing,
-      uid,
-      username,
-      channelName: activeChannelName,
-    };
-
     if (shouldRing) {
       if (!callerRingbackRef.current) {
         callerRingbackRef.current = startRingbackTone();
@@ -739,9 +750,9 @@ export default function CreatorClient({
         callerRingbackRef.current = null;
       }
     };
-  }, [isCalling, isPeerConnected, _ablySignaling?.isAccepted, uid, username, activeChannelName]);
+  }, [shouldRing]);
 
-  // If the caller closes/navigates away while the phone is still ringing, cancel the remote ring
+  // Only cancel remote ring when caller genuinely closes/leaves the page while still ringing
   useEffect(() => {
     const cancelIfStillRinging = () => {
       const state = ringingCancelRef.current;
@@ -760,7 +771,7 @@ export default function CreatorClient({
         }),
       }).catch(() => {});
 
-      _ablySignaling?.cancelCall?.(state.username, state.channelName || undefined).catch?.(() => {});
+      ablySignalingRef.current?.cancelCall?.(state.username, state.channelName || undefined).catch?.(() => {});
     };
 
     window.addEventListener('pagehide', cancelIfStillRinging);
@@ -768,7 +779,7 @@ export default function CreatorClient({
       window.removeEventListener('pagehide', cancelIfStillRinging);
       cancelIfStillRinging();
     };
-  }, [_ablySignaling]);
+  }, []);
 
 
   const handleAcceptCall = (type: 'audio' | 'video') => {
@@ -791,6 +802,7 @@ export default function CreatorClient({
   const handleEndCall = async () => {
     console.log('[Caller] 👋 Ending Call Session');
     const endedChannelName = activeChannelName;
+    isFallbackCallRef.current = false;
     ringingCancelRef.current.shouldCancelOnExit = false;
 
     // 1. Immediately clear local UI state
