@@ -36,6 +36,7 @@ import {
   stepFaceMask,
 } from '@/app/utils/faceMaskRenderer';
 import { useSwipeFilmGesture } from '@/app/hooks/useSwipeFilmGesture';
+import { useIdleVisibility } from '@/app/hooks/useIdleVisibility';
 import Link from 'next/link';
 import AudioMeter from './AudioMeter';
 import {
@@ -1468,11 +1469,31 @@ export default function RouletteStage({
     return `${m.toString().padStart(2, '0')}:${s.toString().padStart(2, '0')}`;
   };
 
+  const { isIdle: isHudHidden } = useIdleVisibility({
+    enabled: callMode === 'video' && sessionState === 'connected',
+    timeoutMs: 7000,
+    paused:
+      showDurationMenu ||
+      showActivityMenu ||
+      showPartnerDossier ||
+      isChatOpen ||
+      peerRequestedTime ||
+      lowBalanceAlert ||
+      showBackUpgradeModal ||
+      isUpgradeCheckoutOpen ||
+      isAudioLocked ||
+      isSwitchingDevice,
+  });
+
+  const idleHudClass = isHudHidden
+    ? 'opacity-0 pointer-events-none [&_*]:pointer-events-none transition-opacity duration-300'
+    : 'transition-opacity duration-300';
+
   return (
     <div className="fixed inset-0 z-50 flex flex-col bg-neutral-950 text-white select-none overflow-hidden h-[100dvh]">
       {/* Real-time Honest Online Count Indicator (shown only when real count > 0) */}
       {onlineCount > 0 && (
-        <div className="absolute top-3 left-3 sm:top-4 sm:left-4 2xl:top-6 2xl:left-6 z-40 hidden sm:flex items-center gap-2 px-3 py-1.5 2xl:px-4 2xl:py-2 rounded-full bg-black/70 border border-white/10 backdrop-blur-md text-xs 2xl:text-sm text-neutral-300 pointer-events-none">
+        <div className={`absolute top-3 left-3 sm:top-4 sm:left-4 2xl:top-6 2xl:left-6 z-40 hidden sm:flex items-center gap-2 px-3 py-1.5 2xl:px-4 2xl:py-2 rounded-full bg-black/70 border border-white/10 backdrop-blur-md text-xs 2xl:text-sm text-neutral-300 pointer-events-none ${idleHudClass}`}>
           <span className="relative flex h-1.5 w-1.5 2xl:h-2 2xl:w-2">
             <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-white opacity-60" />
             <span className="relative inline-flex rounded-full h-1.5 w-1.5 2xl:h-2 2xl:w-2 bg-white" />
@@ -1485,7 +1506,7 @@ export default function RouletteStage({
       {/* Unified Top-Center Time Capsule: Live Clock + +Time Duration Selector */}
       <div
         ref={durationMenuRef}
-        className="absolute top-3 left-3 sm:top-4 sm:left-1/2 sm:-translate-x-1/2 2xl:top-6 z-50"
+        className={`absolute top-3 left-3 sm:top-4 sm:left-1/2 sm:-translate-x-1/2 2xl:top-6 z-50 ${idleHudClass}`}
       >
         <div
           className={`inline-flex items-center rounded-full border backdrop-blur-md shadow-xl transition-all ${
@@ -1841,7 +1862,7 @@ export default function RouletteStage({
           )}
 
           {/* Partner Status Overlay Tag (Below top bar row on all viewports so there is zero overlap) */}
-          <div className="absolute top-14 left-3 sm:top-16 sm:left-4 2xl:top-20 2xl:left-6 z-20 flex items-center gap-2 bg-black/70 backdrop-blur-md px-3 py-1.5 2xl:px-4 2xl:py-2 rounded-full border border-white/10 text-xs 2xl:text-sm text-left max-w-[calc(100%-2rem)] sm:max-w-[calc(100%-6rem)]">
+          <div className={`absolute top-14 left-3 sm:top-16 sm:left-4 2xl:top-20 2xl:left-6 z-20 flex items-center gap-2 bg-black/70 backdrop-blur-md px-3 py-1.5 2xl:px-4 2xl:py-2 rounded-full border border-white/10 text-xs 2xl:text-sm text-left max-w-[calc(100%-2rem)] sm:max-w-[calc(100%-6rem)] ${idleHudClass}`}>
             <span
               className={`w-1.5 h-1.5 shrink-0 rounded-full ${
                 sessionState === 'connected'
@@ -1866,19 +1887,21 @@ export default function RouletteStage({
             )}
           </div>
 
-          <PartnerScreenSharePill
-            isSharing={isPartnerScreenSharing}
-            isSpotlight={isScreenSpotlight}
-            onToggleSpotlight={() => setIsScreenSpotlight((prev) => !prev)}
-          />
-
-          {/* Remote Audio Meter */}
-          {remoteStream && (
-            <AudioMeter
-              stream={remoteStream}
-              className="absolute bottom-3 md:bottom-24 2xl:bottom-28 right-4 2xl:right-6 z-20"
+          <div className={`absolute inset-0 pointer-events-none ${idleHudClass}`}>
+            <PartnerScreenSharePill
+              isSharing={isPartnerScreenSharing}
+              isSpotlight={isScreenSpotlight}
+              onToggleSpotlight={() => setIsScreenSpotlight((prev) => !prev)}
             />
-          )}
+
+            {/* Remote Audio Meter */}
+            {remoteStream && (
+              <AudioMeter
+                stream={remoteStream}
+                className="absolute bottom-3 md:bottom-24 2xl:bottom-28 right-4 2xl:right-6 z-20"
+              />
+            )}
+          </div>
         </div>
 
         {/* Local Video (Self Preview — Horizontal swipe = film look, Vertical swipe = Laughs face mask) */}
@@ -1902,11 +1925,13 @@ export default function RouletteStage({
             }
           />
 
-          <LocalScreenSharePill
-            isSharing={isScreenSharing}
-            onStop={stopScreenShare}
-            onSwitch={startScreenShare}
-          />
+          <div className={`absolute inset-0 pointer-events-none ${idleHudClass}`}>
+            <LocalScreenSharePill
+              isSharing={isScreenSharing}
+              onStop={stopScreenShare}
+              onSwitch={startScreenShare}
+            />
+          </div>
 
           <AnimatePresence>
             {filterToast && (
@@ -1931,7 +1956,7 @@ export default function RouletteStage({
 
           {/* In-Call Camera & Microphone Pickers (available to both parties) */}
           {(cameraDevices.length > 0 || micDevices.length > 0) && (
-            <div className="absolute top-3 right-3 z-40 flex flex-col sm:flex-row items-stretch gap-1.5 pointer-events-auto">
+            <div className={`absolute top-3 right-3 z-40 flex flex-col sm:flex-row items-stretch gap-1.5 ${isHudHidden ? idleHudClass : 'pointer-events-auto transition-opacity duration-300'}`}>
               {callMode === 'video' && cameraDevices.length > 0 && (
                 <label className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-full bg-black/65 backdrop-blur-xl border border-white/10 shadow-xl">
                   <VideoIcon className="w-3.5 h-3.5 text-neutral-300 shrink-0" />
@@ -2051,7 +2076,7 @@ export default function RouletteStage({
           )}
 
           {/* Local User Tag & Interactive "-ing" Activity Status */}
-          <div ref={activityMenuRef} className="absolute bottom-20 sm:bottom-24 2xl:bottom-28 left-3 sm:left-4 2xl:left-6 z-30">
+          <div ref={activityMenuRef} className={`absolute bottom-20 sm:bottom-24 2xl:bottom-28 left-3 sm:left-4 2xl:left-6 z-30 ${idleHudClass}`}>
             <AnimatePresence>
               {showActivityMenu && (
                 <motion.div
@@ -2167,7 +2192,7 @@ export default function RouletteStage({
 
           {/* Local Audio Meter */}
           {localStream && (
-            <div className="absolute bottom-20 sm:bottom-24 2xl:bottom-28 right-3 sm:right-4 2xl:right-6 z-20 flex items-center pointer-events-none select-none">
+            <div className={`absolute bottom-20 sm:bottom-24 2xl:bottom-28 right-3 sm:right-4 2xl:right-6 z-20 flex items-center pointer-events-none select-none ${idleHudClass}`}>
               <AudioMeter
                 stream={localStream}
                 isMuted={isAudioMuted}
@@ -2417,7 +2442,7 @@ export default function RouletteStage({
       </AnimatePresence>
 
       {/* Floating Edge-to-Edge Bottom Controls (No Solid Strip) */}
-      <div className="pointer-events-none absolute bottom-3 inset-x-2 sm:bottom-4 sm:inset-x-4 2xl:bottom-6 2xl:inset-x-8 z-40 flex items-center justify-between gap-1.5 sm:gap-2">
+      <div className={`pointer-events-none absolute bottom-3 inset-x-2 sm:bottom-4 sm:inset-x-4 2xl:bottom-6 2xl:inset-x-8 z-40 flex items-center justify-between gap-1.5 sm:gap-2 ${idleHudClass}`}>
         {/* Left: Media & Chat Toggles */}
         <div className="pointer-events-auto flex items-center gap-1 sm:gap-2 p-1 rounded-full bg-black/55 backdrop-blur-xl border border-white/10 shadow-2xl shrink-0">
           <button
@@ -2552,7 +2577,7 @@ export default function RouletteStage({
       </div>
 
       {/* Bottom-Center Hover Pop-Out Exit (X) & Reactions */}
-      <div className="pointer-events-auto fixed bottom-0 left-1/2 -translate-x-1/2 z-40 pb-3 sm:pb-4 2xl:pb-6 pt-5 px-5 flex flex-col items-center gap-2 group">
+      <div className={`fixed bottom-0 left-1/2 -translate-x-1/2 z-40 pb-3 sm:pb-4 2xl:pb-6 pt-5 px-5 flex flex-col items-center gap-2 group ${isHudHidden ? idleHudClass : 'pointer-events-auto transition-opacity duration-300'}`}>
         {onClose && (
           <button
             type="button"

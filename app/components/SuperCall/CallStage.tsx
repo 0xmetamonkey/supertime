@@ -15,6 +15,7 @@ import AcousticPresenceFace from './AcousticPresenceFace';
 import { SupertimeMark } from '../SupertimeLogo';
 import { useAgoraCameraFilter } from '@/app/hooks/useAgoraCameraFilter';
 import { useSwipeFilmGesture } from '@/app/hooks/useSwipeFilmGesture';
+import { useIdleVisibility } from '@/app/hooks/useIdleVisibility';
 import { getCameraFilterPreset, stepCameraFilter } from '@/app/utils/cameraFilters';
 import { CameraFilterPopover } from '../CameraFilterStrip';
 
@@ -731,6 +732,25 @@ export default function CallStage({
   const remotePeer = remoteUsers[0];
   const remoteVolume = volumes[remotePeer?.uid?.toString() || ''] || 0;
 
+  const { isIdle: isHudHidden } = useIdleVisibility({
+    enabled: Boolean(isVideo && remotePeer && remotePeer.videoTrack),
+    timeoutMs: 7000,
+    paused: Boolean(
+      errorMessage ||
+        isReconnecting ||
+        showFilterMenu ||
+        showChat ||
+        showTipModal ||
+        dragging ||
+        consentState === 'pending_approval' ||
+        consentState === 'requesting'
+    ),
+  });
+
+  const idleHudClass = isHudHidden
+    ? 'opacity-0 pointer-events-none [&_*]:pointer-events-none transition-opacity duration-300'
+    : 'transition-opacity duration-300';
+
   return (
     <div className="fixed inset-0 z-[500] h-[100dvh] w-full bg-[#060606] text-white overflow-hidden select-none">
       {/* ERROR OVERLAY - PREVENTS CRASHES BY SHOWING UI INSTEAD */}
@@ -770,8 +790,8 @@ export default function CallStage({
             <div className="relative w-full h-full">
               <VideoPlayer track={remotePeer.videoTrack} />
               {/* Subtle cinematic edge scrims so controls & status remain legible */}
-              <div className="pointer-events-none absolute inset-x-0 top-0 h-32 bg-gradient-to-b from-black/65 to-transparent" />
-              <div className="pointer-events-none absolute inset-x-0 bottom-0 h-44 bg-gradient-to-t from-black/75 to-transparent" />
+              <div className={`pointer-events-none absolute inset-x-0 top-0 h-32 bg-gradient-to-b from-black/65 to-transparent transition-opacity duration-300 ${isHudHidden ? 'opacity-0' : 'opacity-100'}`} />
+              <div className={`pointer-events-none absolute inset-x-0 bottom-0 h-44 bg-gradient-to-t from-black/75 to-transparent transition-opacity duration-300 ${isHudHidden ? 'opacity-0' : 'opacity-100'}`} />
             </div>
           ) : (
             <div className="relative w-full h-full flex flex-col items-center justify-center bg-[#060606]">
@@ -806,7 +826,7 @@ export default function CallStage({
       {/* TOP STATUS OVERLAYS (LIVE / REC / RECONNECTING) */}
       <div className="absolute top-0 left-0 right-0 px-5 pt-[max(1.25rem,env(safe-area-inset-top))] flex flex-col items-end gap-2 z-50 pointer-events-none">
         {remotePeer && (
-          <div className="pointer-events-auto px-3 py-1.5 rounded-full bg-black/45 backdrop-blur-xl border border-white/[0.10] flex items-center gap-2">
+          <div className={`px-3 py-1.5 rounded-full bg-black/45 backdrop-blur-xl border border-white/[0.10] flex items-center gap-2 ${isHudHidden ? idleHudClass : 'pointer-events-auto transition-opacity duration-300'}`}>
             <span className="w-1.5 h-1.5 rounded-full bg-[#10B981] shadow-[0_0_8px_#10B981]" />
             <span className="font-mono text-[10px] uppercase tracking-[0.2em] text-zinc-200">
               Live
@@ -861,12 +881,12 @@ export default function CallStage({
               <SupertimeMark size={30} className="text-zinc-500" />
             </div>
           )}
-          <div className="absolute top-2.5 left-1/2 -translate-x-1/2 w-7 h-1 bg-white/20 rounded-full" />
+          <div className={`absolute top-2.5 left-1/2 -translate-x-1/2 w-7 h-1 bg-white/20 rounded-full transition-opacity duration-300 ${isHudHidden ? 'opacity-0' : 'opacity-100'}`} />
         </div>
       )}
 
       {/* MINIMALIST OBSIDIAN GLASS DOCK */}
-      <div className="absolute bottom-0 left-0 right-0 flex flex-col items-center z-30 pointer-events-none px-4 pb-[max(1.5rem,env(safe-area-inset-bottom))]">
+      <div className={`absolute bottom-0 left-0 right-0 flex flex-col items-center z-30 pointer-events-none px-4 pb-[max(1.5rem,env(safe-area-inset-bottom))] ${idleHudClass}`}>
         {isVideo && showFilterMenu && (
           <div ref={filterMenuRef} className="mb-3 pointer-events-auto">
             <CameraFilterPopover
