@@ -98,6 +98,19 @@ export function notifyNativeCallState(active: boolean, isVideo: boolean): boolea
   return false;
 }
 
+export function notifyNativeBluetoothWarmup(): boolean {
+  if (typeof window === 'undefined') return false;
+  const rn = (window as unknown as { ReactNativeWebView?: { postMessage: (msg: string) => void } })
+    .ReactNativeWebView;
+  if (rn?.postMessage) {
+    try {
+      rn.postMessage(JSON.stringify({ type: 'WARMUP_BLUETOOTH' }));
+      return true;
+    } catch {}
+  }
+  return false;
+}
+
 function formatRouteToast(
   route: AudioOutputRoute,
   hardwareSwitched: boolean,

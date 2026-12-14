@@ -9,6 +9,7 @@ import { checkAvailability, completeOnboarding } from './actions';
 import Header from './components/Header';
 import Footer from './components/Footer';
 import CameraMicSettingsButton from './components/CameraMicSettingsButton';
+import { notifyNativeBluetoothWarmup } from './utils/audioRouting';
 import HowItWorks from './components/landing/HowItWorks';
 import EarningsCalculator from './components/landing/EarningsCalculator';
 import {
@@ -590,11 +591,15 @@ export default function LandingPageClient({
               onVideoChange={(id) => void handleVideoChange(id)}
               onAudioChange={handleAudioChange}
               onMicInteract={() => {
+                notifyNativeBluetoothWarmup();
                 if (audioDevices.every((d) => !d.label || !d.deviceId)) {
                   void unlockAudioDevices(true);
+                } else {
+                  void refreshDevices();
                 }
               }}
               onMenuOpen={() => {
+                notifyNativeBluetoothWarmup();
                 if (audioDevices.every((d) => !d.label || !d.deviceId)) {
                   void unlockAudioDevices(true);
                 } else {

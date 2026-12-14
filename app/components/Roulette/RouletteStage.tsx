@@ -62,6 +62,7 @@ import {
   applyHtmlMediaAudioRoute,
   getDefaultAudioOutputRoute,
   notifyNativeAudioRoute,
+  notifyNativeBluetoothWarmup,
   notifyNativeCallState,
 } from '@/app/utils/audioRouting';
 
@@ -1777,6 +1778,8 @@ export default function RouletteStage({
           selectedAudioId={micValue}
           onVideoChange={(id) => void switchDevice('video', id)}
           onAudioChange={(id) => void switchDevice('audio', id)}
+          onMenuOpen={() => void notifyNativeBluetoothWarmup()}
+          onMicInteract={() => void notifyNativeBluetoothWarmup()}
           onOpenChange={setShowDeviceSettings}
           isSwitchingDevice={isSwitchingDevice}
           effectToggles={effectToggles}

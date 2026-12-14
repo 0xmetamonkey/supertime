@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useState, useRef } from 'react';
+import React, { useCallback, useEffect, useState, useRef } from 'react';
 import AgoraRTC, {
   IAgoraRTCClient,
   ICameraVideoTrack,
@@ -14,6 +14,7 @@ import {
   applyAgoraAudioRoute,
   getDefaultAudioOutputRoute,
   notifyNativeAudioRoute,
+  notifyNativeBluetoothWarmup,
   notifyNativeCallState,
 } from '@/app/utils/audioRouting';
 import { motion, AnimatePresence } from 'framer-motion';
@@ -26,6 +27,7 @@ import { useIdleVisibility } from '@/app/hooks/useIdleVisibility';
 import { useCallKeepAlive } from '@/app/hooks/useCallKeepAlive';
 import { getCameraFilterPreset, stepCameraFilter } from '@/app/utils/cameraFilters';
 import { CameraFilterPopover } from '../CameraFilterStrip';
+import CameraMicSettingsButton from '../CameraMicSettingsButton';
 
 interface CallStageProps {
   channelName: string;
@@ -95,6 +97,14 @@ export default function CallStage({
   audioOutputRouteRef.current = audioOutputRoute;
   const [audioRouteToast, setAudioRouteToast] = useState<string | null>(null);
   const audioToastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  // Camera & Mic device picker state (supports Bluetooth headsets, USB mics, multiple cams)
+  const [videoDevices, setVideoDevices] = useState<MediaDeviceInfo[]>([]);
+  const [audioDevices, setAudioDevices] = useState<MediaDeviceInfo[]>([]);
+  const [selectedVideoId, setSelectedVideoId] = useState<string>('');
+  const [selectedAudioId, setSelectedAudioId] = useState<string>('');
+  const [showDeviceSettings, setShowDeviceSettings] = useState<boolean>(false);
+  const [isSwitchingDevice, setIsSwitchingDevice] = useState<boolean>(false);
 
   const showAudioToast = (label: string) => {
     setAudioRouteToast(label);
@@ -315,7 +325,11 @@ export default function CallStage({
 
       try {
         console.log(`[CALL] 1. Loading token & opening media in parallel for ${channelName}...`);
-        const audioConfig: any = { AEC: true, AGC: true, ANS: true };
+        const baseAudioConfig: any = { AEC: true, AGC: true, ANS: true };
+        const savedMic =
+          typeof window !== 'undefined' ? localStorage.getItem('supertime_selected_mic') : null;
+        const savedCam =
+          typeof window !== 'undefined' ? localStorage.getItem('supertime_selected_cam') : null;
 
         const tokenPromise = fetch(`/api/agora/token?channelName=${encodeURIComponent(channelName)}&uid=${uid}`)
           .then(async (res) => {
@@ -323,11 +337,25 @@ export default function CallStage({
             return res.json();
           });
 
-        const mediaPromise = (
-          isVideo
-            ? AgoraRTC.createMicrophoneAndCameraTracks(audioConfig, undefined)
-            : Promise.all([AgoraRTC.createMicrophoneAudioTrack(audioConfig)])
-        ).catch((mediaError: any) => {
+        const createWithOptionalDevices = async () => {
+          const preferredAudioConfig = savedMic
+            ? { ...baseAudioConfig, microphoneId: savedMic }
+            : baseAudioConfig;
+          const preferredVideoConfig = savedCam ? { cameraId: savedCam } : undefined;
+          try {
+            return isVideo
+              ? await AgoraRTC.createMicrophoneAndCameraTracks(preferredAudioConfig, preferredVideoConfig)
+              : await Promise.all([AgoraRTC.createMicrophoneAudioTrack(preferredAudioConfig)]);
+          } catch (prefErr) {
+            if (!savedMic && !savedCam) throw prefErr;
+            // Fallback cleanly if previously saved USB/Bluetooth headset was disconnected
+            return isVideo
+              ? await AgoraRTC.createMicrophoneAndCameraTracks(baseAudioConfig, undefined)
+              : await Promise.all([AgoraRTC.createMicrophoneAudioTrack(baseAudioConfig)]);
+          }
+        };
+
+        const mediaPromise = createWithOptionalDevices().catch((mediaError: any) => {
           console.error("[CALL] Media Access Failed:", mediaError);
           if (mediaError.code === "PERMISSION_DENIED" || mediaError.name === "NotAllowedError") {
             throw new Error("Microphone/Camera access denied. Please allow permissions in your browser settings.");
@@ -351,6 +379,7 @@ export default function CallStage({
 
         setLocalTracks(tracks);
         tracksRef.current = tracks;
+        void refreshMediaDevices();
 
         const joinUid = data.uid;
         console.log(`[CALL] 2. Joining Agora channel ${channelName} (UID: ${joinUid})`);
@@ -517,6 +546,123 @@ export default function CallStage({
       console.log(`[CALL] 📷 Toggling Cam: ${newState ? 'ON' : 'OFF'}`);
       await track.setEnabled(newState);
       setLocalTracks([...localTracks]);
+    }
+  };
+
+  const refreshMediaDevices = useCallback(async () => {
+    if (typeof navigator === 'undefined' || !navigator.mediaDevices?.enumerateDevices) return;
+    try {
+      const devices = await navigator.mediaDevices.enumerateDevices();
+      const vInputs = devices.filter((d) => d.kind === 'videoinput');
+      const aInputs = devices.filter((d) => d.kind === 'audioinput');
+      setVideoDevices(vInputs);
+      setAudioDevices(aInputs);
+
+      const activeMicId =
+        tracksRef.current?.[0]?.getMediaStreamTrack?.()?.getSettings?.()?.deviceId || '';
+      const activeCamId =
+        tracksRef.current?.[1]?.getMediaStreamTrack?.()?.getSettings?.()?.deviceId || '';
+
+      setSelectedAudioId((prev) => {
+        for (const candidate of [activeMicId, prev]) {
+          if (candidate && aInputs.some((d) => d.deviceId === candidate)) return candidate;
+        }
+        return aInputs[0]?.deviceId || '';
+      });
+      setSelectedVideoId((prev) => {
+        for (const candidate of [activeCamId, prev]) {
+          if (candidate && vInputs.some((d) => d.deviceId === candidate)) return candidate;
+        }
+        return vInputs[0]?.deviceId || '';
+      });
+    } catch (err) {
+      console.warn('[CALL] enumerateDevices failed:', err);
+    }
+  }, []);
+
+  useEffect(() => {
+    void refreshMediaDevices();
+    if (typeof navigator === 'undefined' || !navigator.mediaDevices?.addEventListener) return;
+    const onChange = () => {
+      void refreshMediaDevices();
+    };
+    navigator.mediaDevices.addEventListener('devicechange', onChange);
+    return () => {
+      navigator.mediaDevices.removeEventListener('devicechange', onChange);
+    };
+  }, [refreshMediaDevices]);
+
+  const handleSelectAudioDevice = async (deviceId: string) => {
+    setSelectedAudioId(deviceId);
+    try {
+      localStorage.setItem('supertime_selected_mic', deviceId);
+    } catch {}
+    const micTrack = tracksRef.current?.[0] as (IMicrophoneAudioTrack & { setDevice?: (id: string) => Promise<void> }) | undefined;
+    if (!micTrack) return;
+
+    setIsSwitchingDevice(true);
+    try {
+      if (micTrack.enabled && typeof micTrack.setDevice === 'function') {
+        await micTrack.setDevice(deviceId);
+      } else if (client) {
+        const wasEnabled = micTrack.enabled;
+        const nextMic = await AgoraRTC.createMicrophoneAudioTrack({
+          AEC: true,
+          AGC: true,
+          ANS: true,
+          microphoneId: deviceId,
+        } as any);
+        await nextMic.setEnabled(wasEnabled);
+        await client.unpublish([micTrack]).catch(() => {});
+        try { micTrack.close(); } catch {}
+        await client.publish([nextMic]);
+        const nextTracks = [...tracksRef.current];
+        nextTracks[0] = nextMic;
+        tracksRef.current = nextTracks;
+        setLocalTracks(nextTracks);
+      }
+      const matched = audioDevices.find((d) => d.deviceId === deviceId);
+      showAudioToast(`Mic: ${matched?.label || 'Updated'}`);
+    } catch (err) {
+      console.warn('[CALL] Failed to switch microphone:', err);
+      showAudioToast('Could not switch mic');
+    } finally {
+      setIsSwitchingDevice(false);
+    }
+  };
+
+  const handleSelectVideoDevice = async (deviceId: string) => {
+    if (!isVideo) return;
+    setSelectedVideoId(deviceId);
+    try {
+      localStorage.setItem('supertime_selected_cam', deviceId);
+    } catch {}
+    const camTrack = tracksRef.current?.[1] as (ICameraVideoTrack & { setDevice?: (id: string) => Promise<void> }) | undefined;
+    if (!camTrack) return;
+
+    setIsSwitchingDevice(true);
+    try {
+      if (camTrack.enabled && typeof camTrack.setDevice === 'function') {
+        await camTrack.setDevice(deviceId);
+      } else if (client) {
+        const wasEnabled = camTrack.enabled;
+        const nextCam = await AgoraRTC.createCameraVideoTrack({ cameraId: deviceId });
+        await nextCam.setEnabled(wasEnabled);
+        await client.unpublish([camTrack]).catch(() => {});
+        try { camTrack.close(); } catch {}
+        await client.publish([nextCam]);
+        const nextTracks = [...tracksRef.current];
+        nextTracks[1] = nextCam;
+        tracksRef.current = nextTracks;
+        setLocalTracks(nextTracks);
+      }
+      const matched = videoDevices.find((d) => d.deviceId === deviceId);
+      showAudioToast(`Camera: ${matched?.label || 'Updated'}`);
+    } catch (err) {
+      console.warn('[CALL] Failed to switch camera:', err);
+      showAudioToast('Could not switch camera');
+    } finally {
+      setIsSwitchingDevice(false);
     }
   };
 
@@ -805,6 +951,7 @@ export default function CallStage({
     paused: Boolean(
       errorMessage ||
         isReconnecting ||
+        showDeviceSettings ||
         showFilterMenu ||
         showChat ||
         showTipModal ||
@@ -891,16 +1038,40 @@ export default function CallStage({
         )}
       </div>
 
-      {/* TOP STATUS OVERLAYS (LIVE / REC / RECONNECTING) */}
-      <div className="absolute top-0 left-0 right-0 px-5 pt-[max(1.25rem,env(safe-area-inset-top))] flex flex-col items-end gap-2 z-50 pointer-events-none">
-        {remotePeer && (
-          <div className={`px-3 py-1.5 rounded-full bg-black/45 backdrop-blur-xl border border-white/[0.10] flex items-center gap-2 ${isHudHidden ? idleHudClass : 'pointer-events-auto transition-opacity duration-300'}`}>
-            <span className="w-1.5 h-1.5 rounded-full bg-[#10B981] shadow-[0_0_8px_#10B981]" />
-            <span className="font-mono text-[10px] uppercase tracking-[0.2em] text-zinc-200">
-              Live
-            </span>
+      {/* TOP-RIGHT OVERLAYS (DEVICE SETTINGS + LIVE / REC / RECONNECTING) */}
+      <div className="absolute top-0 left-0 right-0 px-5 pt-[max(1.25rem,env(safe-area-inset-top))] flex flex-col items-end gap-2 z-[520] pointer-events-none">
+        <div className="flex items-center gap-2">
+          {remotePeer && (
+            <div className={`px-3 py-1.5 rounded-full bg-black/45 backdrop-blur-xl border border-white/[0.10] flex items-center gap-2 ${isHudHidden ? idleHudClass : 'pointer-events-auto transition-opacity duration-300'}`}>
+              <span className="w-1.5 h-1.5 rounded-full bg-[#10B981] shadow-[0_0_8px_#10B981]" />
+              <span className="font-mono text-[10px] uppercase tracking-[0.2em] text-zinc-200">
+                Live
+              </span>
+            </div>
+          )}
+          <div className={showDeviceSettings || !isHudHidden ? 'pointer-events-auto opacity-100 transition-opacity duration-300' : idleHudClass}>
+            <CameraMicSettingsButton
+              mode={isVideo ? 'video' : 'audio'}
+              videoDevices={videoDevices}
+              audioDevices={audioDevices}
+              selectedVideoId={selectedVideoId}
+              selectedAudioId={selectedAudioId}
+              onVideoChange={(id) => void handleSelectVideoDevice(id)}
+              onAudioChange={(id) => void handleSelectAudioDevice(id)}
+              onMenuOpen={() => {
+                notifyNativeBluetoothWarmup();
+                void refreshMediaDevices();
+              }}
+              onMicInteract={() => {
+                notifyNativeBluetoothWarmup();
+                void refreshMediaDevices();
+              }}
+              onOpenChange={setShowDeviceSettings}
+              isSwitchingDevice={isSwitchingDevice}
+              buttonSizeClass="w-9 h-9"
+            />
           </div>
-        )}
+        </div>
         {isRecording && (
           <div className="pointer-events-auto bg-red-600/90 backdrop-blur-md px-3 py-1 rounded-full border border-white/20 flex items-center gap-2 shadow-xl">
             <div className="w-1.5 h-1.5 rounded-full bg-white animate-ping" />

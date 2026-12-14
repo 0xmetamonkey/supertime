@@ -19,6 +19,7 @@ import {
   type NativeAudioRoute,
   setNativeAudioRoute,
   setNativeCallState,
+  warmUpNativeBluetooth,
 } from './modules/supertime-audio/src';
 
 const SupertimeWebView = WebView as unknown as React.ComponentType<
@@ -177,6 +178,8 @@ export default function App() {
         void setNativeAudioRoute(payload.route);
       } else if (payload.type === 'SET_CALL_STATE') {
         void setNativeCallState(Boolean(payload.active), Boolean(payload.isVideo));
+      } else if (payload.type === 'WARMUP_BLUETOOTH') {
+        void warmUpNativeBluetooth();
       }
     } catch {
       // Ignore non-JSON messages posted by embedded widgets

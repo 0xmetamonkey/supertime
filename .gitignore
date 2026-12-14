@@ -66,11 +66,16 @@ public/uploads/*.webm
 dump.rdb
 
 # Mobile native & gradle
+# Only the GENERATED Expo projects are ignored here. Native Expo-module source under
+# mobile/modules/*/ios and mobile/modules/*/android must stay in git, otherwise a fresh
+# clone silently loses the SupertimeAudio bridge (requireOptionalNativeModule -> null).
 mobile/android/
 mobile/ios/
 .gradle/
-android/
-ios/
+mobile/modules/*/android/build/
+mobile/modules/*/android/.gradle/
+mobile/modules/*/android/.kotlin/
+mobile/modules/*/ios/build/
 
 *.secret*
 *monkey-keys*
