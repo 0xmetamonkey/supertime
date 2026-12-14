@@ -9,7 +9,7 @@ import { checkAvailability, completeOnboarding } from './actions';
 import Header from './components/Header';
 import Footer from './components/Footer';
 import CameraMicSettingsButton from './components/CameraMicSettingsButton';
-import { notifyNativeBluetoothWarmup } from './utils/audioRouting';
+import { getSavedSpeakerDeviceId, notifyNativeBluetoothWarmup, saveSpeakerDeviceId } from './utils/audioRouting';
 import HowItWorks from './components/landing/HowItWorks';
 import EarningsCalculator from './components/landing/EarningsCalculator';
 import {
@@ -77,11 +77,13 @@ export default function LandingPageClient({
   const [cameraActive, setCameraActive] = useState(false);
   const [cameraError, setCameraError] = useState<string | null>(null);
 
-  // Hardware device selection (Camera & Mic) + Pre-Call Film Looks
+  // Hardware device selection (Camera, Mic, Speaker) + Pre-Call Film Looks
   const [videoDevices, setVideoDevices] = useState<MediaDeviceInfo[]>([]);
   const [audioDevices, setAudioDevices] = useState<MediaDeviceInfo[]>([]);
+  const [speakerDevices, setSpeakerDevices] = useState<MediaDeviceInfo[]>([]);
   const [selectedVideoId, setSelectedVideoId] = useState<string>('');
   const [selectedAudioId, setSelectedAudioId] = useState<string>('');
+  const [selectedSpeakerId, setSelectedSpeakerId] = useState<string>(() => getSavedSpeakerDeviceId());
   const micUnlockAttemptedRef = useRef(false);
   const micUnlockInFlightRef = useRef(false);
 
@@ -176,8 +178,10 @@ export default function LandingPageClient({
 
       const vInputs = devices.filter((d) => d.kind === 'videoinput');
       const aInputs = devices.filter((d) => d.kind === 'audioinput');
+      const aOutputs = devices.filter((d) => d.kind === 'audiooutput');
       setVideoDevices(vInputs);
       setAudioDevices(aInputs);
+      setSpeakerDevices(aOutputs);
 
       if (vInputs.length > 0) {
         setSelectedVideoId((prev) => {
@@ -193,6 +197,14 @@ export default function LandingPageClient({
           const saved = typeof window !== 'undefined' ? localStorage.getItem('supertime_selected_mic') : null;
           const matching = aInputs.find((d) => d.deviceId === saved);
           return matching ? matching.deviceId : aInputs[0].deviceId;
+        });
+      }
+      if (aOutputs.length > 0) {
+        setSelectedSpeakerId((prev) => {
+          if (prev && aOutputs.some((d) => d.deviceId === prev)) return prev;
+          const saved = getSavedSpeakerDeviceId();
+          const matching = aOutputs.find((d) => d.deviceId === saved);
+          return matching ? matching.deviceId : aOutputs[0].deviceId;
         });
       }
     } catch (err) {
@@ -454,6 +466,11 @@ export default function LandingPageClient({
     } catch {}
   };
 
+  const handleSpeakerChange = (newDeviceId: string) => {
+    setSelectedSpeakerId(newDeviceId);
+    saveSpeakerDeviceId(newDeviceId);
+  };
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!username) return;
@@ -586,10 +603,13 @@ export default function LandingPageClient({
               mode={talkMode}
               videoDevices={videoDevices}
               audioDevices={audioDevices}
+              speakerDevices={speakerDevices}
               selectedVideoId={selectedVideoId}
               selectedAudioId={selectedAudioId}
+              selectedSpeakerId={selectedSpeakerId}
               onVideoChange={(id) => void handleVideoChange(id)}
               onAudioChange={handleAudioChange}
+              onSpeakerChange={handleSpeakerChange}
               onMicInteract={() => {
                 notifyNativeBluetoothWarmup();
                 if (audioDevices.every((d) => !d.label || !d.deviceId)) {

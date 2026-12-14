@@ -375,7 +375,9 @@ export function useWebRTC(options?: UseWebRTCOptions) {
     if (typeof navigator === 'undefined' || !navigator.mediaDevices?.enumerateDevices) return;
     try {
       const devices = await navigator.mediaDevices.enumerateDevices();
-      const inputs = devices.filter((d) => d.kind === 'videoinput' || d.kind === 'audioinput');
+      const inputs = devices.filter(
+        (d) => d.kind === 'videoinput' || d.kind === 'audioinput' || d.kind === 'audiooutput'
+      );
       setMediaDevices(inputs);
 
       const stream = localStreamRef.current;

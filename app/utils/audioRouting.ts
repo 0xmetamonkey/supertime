@@ -9,6 +9,27 @@ export interface AudioRouteApplyResult {
 
 const EARPIECE_HINTS = ['earpiece', 'receiver', 'handset', 'phone', 'internal'];
 const SPEAKER_HINTS = ['speaker', 'loudspeaker'];
+export const SELECTED_SPEAKER_STORAGE_KEY = 'supertime_selected_speaker';
+
+export function getSavedSpeakerDeviceId(): string {
+  if (typeof window === 'undefined') return '';
+  try {
+    return localStorage.getItem(SELECTED_SPEAKER_STORAGE_KEY) || '';
+  } catch {
+    return '';
+  }
+}
+
+export function saveSpeakerDeviceId(deviceId: string): void {
+  if (typeof window === 'undefined') return;
+  try {
+    if (deviceId) {
+      localStorage.setItem(SELECTED_SPEAKER_STORAGE_KEY, deviceId);
+    } else {
+      localStorage.removeItem(SELECTED_SPEAKER_STORAGE_KEY);
+    }
+  } catch {}
+}
 
 export function isNativeWebView(): boolean {
   if (typeof window === 'undefined') return false;
@@ -44,7 +65,8 @@ export function getDefaultAudioOutputRoute(): AudioOutputRoute {
 
 function findMatchingOutputDevice<T extends { deviceId: string; label?: string }>(
   devices: T[],
-  route: AudioOutputRoute
+  route: AudioOutputRoute,
+  preferredSpeakerId?: string
 ): T | undefined {
   if (route === 'earpiece') {
     return (
@@ -53,6 +75,11 @@ function findMatchingOutputDevice<T extends { deviceId: string; label?: string }
         return EARPIECE_HINTS.some((hint) => label.includes(hint)) || d.deviceId === 'communications';
       }) || (devices.length > 1 ? devices.find((d) => d.deviceId !== 'default') : undefined)
     );
+  }
+  const preferredId = preferredSpeakerId || getSavedSpeakerDeviceId();
+  if (preferredId) {
+    const preferred = devices.find((d) => d.deviceId === preferredId);
+    if (preferred) return preferred;
   }
   return devices.find((d) => {
     const label = (d.label || '').toLowerCase();
@@ -127,7 +154,8 @@ type MediaElementWithSink = HTMLMediaElement & {
 
 export async function applyHtmlMediaAudioRoute(
   route: AudioOutputRoute,
-  elements: Array<HTMLMediaElement | null | undefined>
+  elements: Array<HTMLMediaElement | null | undefined>,
+  preferredSpeakerId?: string
 ): Promise<AudioRouteApplyResult> {
   const validEls = elements.filter(Boolean) as MediaElementWithSink[];
   const nativeBridged = notifyNativeAudioRoute(route);
@@ -139,7 +167,7 @@ export async function applyHtmlMediaAudioRoute(
       if (sinkHost && typeof navigator !== 'undefined' && navigator.mediaDevices?.enumerateDevices) {
         const devices = await navigator.mediaDevices.enumerateDevices();
         const outputs = devices.filter((d) => d.kind === 'audiooutput');
-        const matched = findMatchingOutputDevice(outputs, route);
+        const matched = findMatchingOutputDevice(outputs, route, preferredSpeakerId);
         const targetId = matched ? matched.deviceId : route === 'speaker' ? '' : null;
 
         if (targetId !== null) {
@@ -181,7 +209,8 @@ interface AgoraAudioTrackLike {
 export async function applyAgoraAudioRoute(
   route: AudioOutputRoute,
   tracks: Array<AgoraAudioTrackLike | null | undefined>,
-  getPlaybackDevices: () => Promise<Array<{ deviceId: string; label?: string }>>
+  getPlaybackDevices: () => Promise<Array<{ deviceId: string; label?: string }>>,
+  preferredSpeakerId?: string
 ): Promise<AudioRouteApplyResult> {
   const validTracks = tracks.filter(Boolean) as AgoraAudioTrackLike[];
   const nativeBridged = notifyNativeAudioRoute(route);
@@ -190,7 +219,7 @@ export async function applyAgoraAudioRoute(
   if (!nativeBridged) {
     try {
       const devices = await getPlaybackDevices();
-      const matched = findMatchingOutputDevice(devices, route);
+      const matched = findMatchingOutputDevice(devices, route, preferredSpeakerId);
       const targetId = matched ? matched.deviceId : route === 'speaker' ? '' : null;
 
       if (targetId !== null) {

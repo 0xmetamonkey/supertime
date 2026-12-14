@@ -61,9 +61,11 @@ import {
   type AudioOutputRoute,
   applyHtmlMediaAudioRoute,
   getDefaultAudioOutputRoute,
+  getSavedSpeakerDeviceId,
   notifyNativeAudioRoute,
   notifyNativeBluetoothWarmup,
   notifyNativeCallState,
+  saveSpeakerDeviceId,
 } from '@/app/utils/audioRouting';
 
 interface RouletteStageProps {
@@ -832,6 +834,27 @@ export default function RouletteStage({
   // point during the talk, without dropping the connection.
   const cameraDevices = mediaDevices.filter((d) => d.kind === 'videoinput');
   const micDevices = mediaDevices.filter((d) => d.kind === 'audioinput');
+  const speakerDevices = mediaDevices.filter((d) => d.kind === 'audiooutput');
+  const [selectedSpeakerId, setSelectedSpeakerId] = useState<string>(() => getSavedSpeakerDeviceId());
+  const speakerValue = speakerDevices.some((d) => d.deviceId === selectedSpeakerId)
+    ? selectedSpeakerId
+    : speakerDevices[0]?.deviceId || '';
+  const handleSpeakerChange = useCallback(
+    async (deviceId: string) => {
+      setSelectedSpeakerId(deviceId);
+      saveSpeakerDeviceId(deviceId);
+      setAudioOutputRoute('speaker');
+      audioOutputRouteRef.current = 'speaker';
+      const res = await applyHtmlMediaAudioRoute(
+        'speaker',
+        [remoteAudioRef.current, remoteVideoRef.current],
+        deviceId
+      );
+      const matched = speakerDevices.find((d) => d.deviceId === deviceId);
+      showAudioToast(matched?.label ? `Speaker: ${matched.label}` : res.label);
+    },
+    [speakerDevices, showAudioToast]
+  );
   const activeCameraId = localStream?.getVideoTracks()[0]?.getSettings?.().deviceId || '';
   const activeMicId = localStream?.getAudioTracks()[0]?.getSettings?.().deviceId || '';
   const cameraValue = cameraDevices.some((d) => d.deviceId === selectedCameraId)
@@ -1774,10 +1797,13 @@ export default function RouletteStage({
           mode={callMode}
           videoDevices={cameraDevices}
           audioDevices={micDevices}
+          speakerDevices={speakerDevices}
           selectedVideoId={cameraValue}
           selectedAudioId={micValue}
+          selectedSpeakerId={speakerValue}
           onVideoChange={(id) => void switchDevice('video', id)}
           onAudioChange={(id) => void switchDevice('audio', id)}
+          onSpeakerChange={(id) => void handleSpeakerChange(id)}
           onMenuOpen={() => void notifyNativeBluetoothWarmup()}
           onMicInteract={() => void notifyNativeBluetoothWarmup()}
           onOpenChange={setShowDeviceSettings}

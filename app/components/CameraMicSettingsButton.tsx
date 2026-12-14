@@ -1,17 +1,20 @@
 'use client';
 
 import React, { useEffect, useRef, useState } from 'react';
-import { Camera, ChevronDown, Loader2, Mic, SlidersHorizontal, X } from 'lucide-react';
+import { Camera, ChevronDown, Loader2, Mic, SlidersHorizontal, Volume2, X } from 'lucide-react';
 import type { CameraEffectToggles } from '@/app/utils/cameraFilters';
 
 interface CameraMicSettingsButtonProps {
   mode: 'video' | 'audio';
   videoDevices: MediaDeviceInfo[];
   audioDevices: MediaDeviceInfo[];
+  speakerDevices?: MediaDeviceInfo[];
   selectedVideoId: string;
   selectedAudioId: string;
+  selectedSpeakerId?: string;
   onVideoChange: (deviceId: string) => void;
   onAudioChange: (deviceId: string) => void;
+  onSpeakerChange?: (deviceId: string) => void;
   onMicInteract?: () => void;
   onMenuOpen?: () => void;
   onOpenChange?: (isOpen: boolean) => void;
@@ -40,10 +43,13 @@ export default function CameraMicSettingsButton({
   mode,
   videoDevices,
   audioDevices,
+  speakerDevices = [],
   selectedVideoId,
   selectedAudioId,
+  selectedSpeakerId = '',
   onVideoChange,
   onAudioChange,
+  onSpeakerChange,
   onMicInteract,
   onMenuOpen,
   onOpenChange,
@@ -194,6 +200,35 @@ export default function CameraMicSettingsButton({
               <ChevronDown className="w-3.5 h-3.5 text-neutral-400 absolute right-2.5 pointer-events-none shrink-0" />
             </div>
           </div>
+
+          {onSpeakerChange && (speakerDevices.length > 1 || speakerDevices.some((d) => Boolean(d.label))) && (
+            <div className="space-y-1">
+              <label className="text-[11px] text-neutral-400 font-medium block">Speaker</label>
+              <div className="relative flex items-center gap-2 px-3 py-2 rounded-xl bg-white/10 hover:bg-white/15 border border-white/10 transition-colors">
+                <Volume2 className="w-3.5 h-3.5 text-neutral-300 shrink-0" />
+                <select
+                  value={selectedSpeakerId}
+                  onChange={(e) => onSpeakerChange(e.target.value)}
+                  onPointerDown={() => onMicInteract?.()}
+                  onFocus={() => onMicInteract?.()}
+                  disabled={isSwitchingDevice}
+                  className="bg-transparent text-white text-xs font-medium outline-none cursor-pointer w-full truncate appearance-none pr-4 disabled:opacity-50"
+                  title="Select Speaker / Output"
+                >
+                  {speakerDevices.map((d, i) => (
+                    <option
+                      key={d.deviceId || `spk-${i}`}
+                      value={d.deviceId}
+                      className="bg-neutral-900 text-white text-xs"
+                    >
+                      {d.label || `Speaker ${i + 1}`}
+                    </option>
+                  ))}
+                </select>
+                <ChevronDown className="w-3.5 h-3.5 text-neutral-400 absolute right-2.5 pointer-events-none shrink-0" />
+              </div>
+            </div>
+          )}
 
           {mode === 'video' && effectToggles && onToggleEffect && (
             <div className="space-y-2 pt-2 border-t border-white/10">

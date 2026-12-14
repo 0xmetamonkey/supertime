@@ -13,9 +13,11 @@ import {
   type AudioOutputRoute,
   applyAgoraAudioRoute,
   getDefaultAudioOutputRoute,
+  getSavedSpeakerDeviceId,
   notifyNativeAudioRoute,
   notifyNativeBluetoothWarmup,
   notifyNativeCallState,
+  saveSpeakerDeviceId,
 } from '@/app/utils/audioRouting';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useAlertDialog } from '../AlertDialog';
@@ -98,11 +100,13 @@ export default function CallStage({
   const [audioRouteToast, setAudioRouteToast] = useState<string | null>(null);
   const audioToastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  // Camera & Mic device picker state (supports Bluetooth headsets, USB mics, multiple cams)
+  // Camera, Mic & Speaker device picker state (supports Bluetooth headsets, USB mics, multiple cams)
   const [videoDevices, setVideoDevices] = useState<MediaDeviceInfo[]>([]);
   const [audioDevices, setAudioDevices] = useState<MediaDeviceInfo[]>([]);
+  const [speakerDevices, setSpeakerDevices] = useState<MediaDeviceInfo[]>([]);
   const [selectedVideoId, setSelectedVideoId] = useState<string>('');
   const [selectedAudioId, setSelectedAudioId] = useState<string>('');
+  const [selectedSpeakerId, setSelectedSpeakerId] = useState<string>(() => getSavedSpeakerDeviceId());
   const [showDeviceSettings, setShowDeviceSettings] = useState<boolean>(false);
   const [isSwitchingDevice, setIsSwitchingDevice] = useState<boolean>(false);
 
@@ -555,8 +559,10 @@ export default function CallStage({
       const devices = await navigator.mediaDevices.enumerateDevices();
       const vInputs = devices.filter((d) => d.kind === 'videoinput');
       const aInputs = devices.filter((d) => d.kind === 'audioinput');
+      const aOutputs = devices.filter((d) => d.kind === 'audiooutput');
       setVideoDevices(vInputs);
       setAudioDevices(aInputs);
+      setSpeakerDevices(aOutputs);
 
       const activeMicId =
         tracksRef.current?.[0]?.getMediaStreamTrack?.()?.getSettings?.()?.deviceId || '';
@@ -574,6 +580,12 @@ export default function CallStage({
           if (candidate && vInputs.some((d) => d.deviceId === candidate)) return candidate;
         }
         return vInputs[0]?.deviceId || '';
+      });
+      setSelectedSpeakerId((prev) => {
+        for (const candidate of [prev, getSavedSpeakerDeviceId()]) {
+          if (candidate && aOutputs.some((d) => d.deviceId === candidate)) return candidate;
+        }
+        return aOutputs[0]?.deviceId || '';
       });
     } catch (err) {
       console.warn('[CALL] enumerateDevices failed:', err);
@@ -664,6 +676,22 @@ export default function CallStage({
     } finally {
       setIsSwitchingDevice(false);
     }
+  };
+
+  const handleSelectSpeakerDevice = async (deviceId: string) => {
+    setSelectedSpeakerId(deviceId);
+    saveSpeakerDeviceId(deviceId);
+    setAudioOutputRoute('speaker');
+    audioOutputRouteRef.current = 'speaker';
+
+    const res = await applyAgoraAudioRoute(
+      'speaker',
+      remoteUsers.map((u) => u.audioTrack as any),
+      () => AgoraRTC.getPlaybackDevices(),
+      deviceId
+    );
+    const matched = speakerDevices.find((d) => d.deviceId === deviceId);
+    showAudioToast(matched?.label ? `Speaker: ${matched.label}` : res.label);
   };
 
   const [isScreenSharing, setIsScreenSharing] = useState(false);
@@ -1054,10 +1082,13 @@ export default function CallStage({
               mode={isVideo ? 'video' : 'audio'}
               videoDevices={videoDevices}
               audioDevices={audioDevices}
+              speakerDevices={speakerDevices}
               selectedVideoId={selectedVideoId}
               selectedAudioId={selectedAudioId}
+              selectedSpeakerId={selectedSpeakerId}
               onVideoChange={(id) => void handleSelectVideoDevice(id)}
               onAudioChange={(id) => void handleSelectAudioDevice(id)}
+              onSpeakerChange={(id) => void handleSelectSpeakerDevice(id)}
               onMenuOpen={() => {
                 notifyNativeBluetoothWarmup();
                 void refreshMediaDevices();
