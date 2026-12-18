@@ -32,7 +32,7 @@ function parseUserAgent(ua: string) {
   return { device, browser, os, isBot };
 }
 
-async function resolveActor(reqUserHint?: { username?: string }) {
+async function resolveActor(reqUserHint?: { username?: string }, skipKvLookup = false) {
   try {
     const { userId, sessionClaims } = await auth();
     if (!userId) return { email: undefined, username: undefined };
@@ -46,7 +46,7 @@ async function resolveActor(reqUserHint?: { username?: string }) {
       username = username || cached.username;
     }
 
-    if (!email) {
+    if (!email && !skipKvLookup) {
       const user = await currentUser().catch(() => null);
       email = user?.emailAddresses?.[0]?.emailAddress?.toLowerCase();
       username = username || user?.username?.toLowerCase() || undefined;
@@ -66,26 +66,38 @@ async function resolveActor(reqUserHint?: { username?: string }) {
 
 export async function POST(req: NextRequest) {
   try {
+    const ua = req.headers.get("user-agent") || "";
+    const parsedUA = parseUserAgent(ua);
+    // Drop crawler/bot traffic before parsing JSON, auth, or touching Redis.
+    if (parsedUA.isBot) {
+      return NextResponse.json({ success: true, skipped: "bot" });
+    }
+
     const raw = await req.json().catch(() => null);
     if (!raw || typeof raw !== "object") {
       return NextResponse.json({ error: "Invalid payload" }, { status: 400 });
     }
 
-    const ua = req.headers.get("user-agent") || "";
-    const parsedUA = parseUserAgent(ua);
     const country = req.headers.get("x-vercel-ip-country") || undefined;
     const city = req.headers.get("x-vercel-ip-city") || undefined;
 
-    const actor = await resolveActor({ username: typeof raw.actorUsername === "string" ? raw.actorUsername : undefined });
+    const batch: Array<Record<string, unknown>> = Array.isArray(raw.events)
+      ? raw.events.slice(0, 25)
+      : [raw as Record<string, unknown>];
+    const isHeartbeatOnly =
+      !raw.username &&
+      batch.length > 0 &&
+      batch.every((item) => Boolean(item.isHeartbeat || item.event === "heartbeat" || item.type === "heartbeat"));
+
+    const actor = await resolveActor(
+      { username: typeof raw.actorUsername === "string" ? raw.actorUsername : undefined },
+      isHeartbeatOnly
+    );
 
     if (raw.username && raw.event && !raw.sessionId && !Array.isArray(raw.events)) {
       await trackEvent(String(raw.username), String(raw.event), raw.metadata || {});
       return NextResponse.json({ success: true });
     }
-
-    const batch: Array<Record<string, unknown>> = Array.isArray(raw.events)
-      ? raw.events.slice(0, 25)
-      : [raw as Record<string, unknown>];
 
     await Promise.all(
       batch.map((item) =>

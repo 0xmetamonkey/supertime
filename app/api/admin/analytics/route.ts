@@ -11,6 +11,9 @@ import { WithdrawalRequest } from '@/app/lib/economics';
 
 export const dynamic = 'force-dynamic';
 
+const ANALYTICS_CACHE_TTL_MS = 30_000;
+const analyticsCache = new Map<number, { payload: Record<string, unknown>; expiresAt: number }>();
+
 const hasKV = Boolean(
   process.env.KV_URL ||
     (process.env.KV_REST_API_URL && process.env.KV_REST_API_TOKEN)
@@ -77,8 +80,15 @@ export async function GET(req: NextRequest) {
   const { searchParams } = new URL(req.url);
   const rangeParam = searchParams.get('range') === '30d' ? 30 : 7;
   const userEmailParam = searchParams.get('userEmail')?.toLowerCase().trim();
+  const forceFresh = searchParams.get('fresh') === '1';
 
   const now = Date.now();
+  if (!userEmailParam && !forceFresh) {
+    const cached = analyticsCache.get(rangeParam);
+    if (cached && cached.expiresAt > now) {
+      return NextResponse.json(cached.payload);
+    }
+  }
   const todayKey = new Date(now).toISOString().slice(0, 10);
   const yesterdayKey = new Date(now - 86400_000).toISOString().slice(0, 10);
 
@@ -310,7 +320,7 @@ export async function GET(req: NextRequest) {
       }
     }
 
-    const activeNowCount = liveSessions.filter((s) => now - s.lastSeenAt <= 60_000).length;
+    const activeNowCount = liveSessions.filter((s) => now - s.lastSeenAt <= 90_000).length;
     const recentEvents = recentRaw
       .map((item) => {
         if (typeof item === 'string') {
@@ -343,7 +353,7 @@ export async function GET(req: NextRequest) {
       ...(dailyMap.get(dk) || { ...parseDailyHash(null), uniqueVisitors: 0, dau: 0 }),
     }));
 
-    return NextResponse.json({
+    const payload = {
       source: 'kv',
       timestamp: now,
       live: {
@@ -380,7 +390,10 @@ export async function GET(req: NextRequest) {
         referrers,
       },
       recentEvents,
-    });
+    };
+
+    analyticsCache.set(rangeParam, { payload, expiresAt: now + ANALYTICS_CACHE_TTL_MS });
+    return NextResponse.json(payload);
   } catch (error) {
     console.error('[Admin Analytics API] Error:', error);
     return NextResponse.json({ error: 'Failed to load analytics' }, { status: 500 });

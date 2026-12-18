@@ -5,6 +5,9 @@ import { getAllNotes } from './lib/notes';
 
 const BASE_URL = process.env.NEXT_PUBLIC_APP_URL || 'https://supertime.wtf';
 
+// Cache generated sitemap for 1 hour so crawlers don't trigger kv.keys('owner:*') on every hit.
+export const revalidate = 3600;
+
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const currentDate = new Date();
 
