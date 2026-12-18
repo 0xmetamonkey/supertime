@@ -1807,26 +1807,6 @@ export default function CreatorClient({
             </div>
           </div>
 
-          {/* All Sessions Grid Footer */}
-          <div className="bg-surface border border-border rounded-2xl p-6 shadow-sm">
-            <div className="grid grid-cols-2 gap-4">
-              <div className="flex items-center gap-3">
-                <div className="w-10 h-10 bg-neo-pink/10 rounded-xl flex items-center justify-center shrink-0"><Check className="w-5 h-5 text-neo-pink"/></div>
-                <div>
-                  <h4 className="font-semibold text-sm text-foreground leading-tight mb-0.5">Safe & Secure</h4>
-                  <p className="text-[10px] text-muted leading-tight">All payments are protected.</p>
-                </div>
-              </div>
-              <div className="flex items-center gap-3">
-                <div className="w-10 h-10 bg-red-500/10 rounded-xl flex items-center justify-center shrink-0"><Heart className="w-5 h-5 text-red-500"/></div>
-                <div>
-                  <h4 className="font-semibold text-sm text-foreground leading-tight mb-0.5">100% artist earnings</h4>
-                  <p className="text-[10px] text-muted leading-tight">Your support goes directly to artist.</p>
-                </div>
-              </div>
-            </div>
-          </div>
-
         </div>
       </main>
 

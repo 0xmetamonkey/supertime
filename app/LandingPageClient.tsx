@@ -371,7 +371,7 @@ export default function LandingPageClient({
         : { facingMode: 'user', width: { ideal: 640 }, height: { ideal: 480 } };
 
       let stream: MediaStream;
-      if (!targetVideoId && !micUnlockAttemptedRef.current) {
+      if (!micUnlockAttemptedRef.current) {
         micUnlockAttemptedRef.current = true;
         try {
           // Request camera + mic once together so live browsers reveal all connected

@@ -61,6 +61,7 @@ import { Suspense } from "react";
 import { ClerkProvider } from "@clerk/nextjs";
 import { ThemeProvider } from "./components/ThemeProvider";
 import { LanguageProvider } from "./components/LanguageContext";
+import { WalletProvider } from "./components/WalletContext";
 import GlobalChatListenerWrapper from "./components/GlobalChatListenerWrapper";
 import ServiceWorkerRegistrar from "./components/ServiceWorkerRegistrar";
 import BottomNav from "./components/BottomNav";
@@ -232,14 +233,16 @@ export default function RootLayout({
         >
           <ThemeProvider>
             <LanguageProvider>
-              {children}
-              <BottomNav />
-              <Suspense fallback={null}>
-                <GlobalChatListenerWrapper />
-              </Suspense>
-              <ServiceWorkerRegistrar />
-              <AnalyticsTracker />
-              {process.env.NODE_ENV === "development" && <DevElementInspector />}
+              <WalletProvider>
+                {children}
+                <BottomNav />
+                <Suspense fallback={null}>
+                  <GlobalChatListenerWrapper />
+                </Suspense>
+                <ServiceWorkerRegistrar />
+                <AnalyticsTracker />
+                {process.env.NODE_ENV === "development" && <DevElementInspector />}
+              </WalletProvider>
             </LanguageProvider>
           </ThemeProvider>
         </body>

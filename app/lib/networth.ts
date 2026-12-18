@@ -253,6 +253,44 @@ export function formatCurrencyValue(amount: number, code: CurrencyCode): string 
 }
 
 /**
+ * Convert an INR amount to the target currency and format cleanly for UI display,
+ * preserving enough precision for small transaction amounts (e.g., call rates or balances in crypto).
+ */
+export function formatInrInCurrency(amountInr: number, code: CurrencyCode): string {
+  const cfg = SUPPORTED_CURRENCIES[code] || SUPPORTED_CURRENCIES.INR;
+  const converted = amountInr / cfg.rateAgainstInr;
+
+  if (code === 'BTC') {
+    if (converted === 0) return `${cfg.symbol}0`;
+    return `${cfg.symbol}${converted < 0.0001 ? converted.toFixed(7) : converted < 0.01 ? converted.toFixed(6) : converted.toFixed(4)}`;
+  }
+  if (code === 'ETH') {
+    if (converted === 0) return `${cfg.symbol}0`;
+    return `${cfg.symbol}${converted < 0.01 ? converted.toFixed(5) : converted.toFixed(3)}`;
+  }
+  if (code === 'SOL') {
+    if (converted === 0) return `${cfg.symbol}0`;
+    return `${cfg.symbol}${converted < 0.1 ? converted.toFixed(4) : converted.toFixed(2)}`;
+  }
+
+  return formatCurrencyValue(converted, code);
+}
+
+/**
+ * Format the value of 1 Credit (= 1 INR base) in the user's selected display currency
+ * with enough decimal precision that small fiat values (e.g. $0.011, £0.0089) don't round to 0.00.
+ */
+export function formatCreditUnitValue(code: CurrencyCode): string {
+  const cfg = SUPPORTED_CURRENCIES[code] || SUPPORTED_CURRENCIES.INR;
+  const converted = 1 / cfg.rateAgainstInr;
+  if (code === 'INR') return '₹1';
+  if (converted >= 1) return `${cfg.symbol}${converted.toFixed(2).replace(/\.?0+$/, '')}`;
+  if (converted >= 0.01) return `${cfg.symbol}${converted.toFixed(3).replace(/0+$/, '')}`;
+  if (converted >= 0.001) return `${cfg.symbol}${converted.toFixed(4).replace(/0+$/, '')}`;
+  return formatInrInCurrency(1, code);
+}
+
+/**
  * Convert INR amount into all supported currencies
  */
 export function convertInrToAll(amountInr: number): Record<CurrencyCode, number> {

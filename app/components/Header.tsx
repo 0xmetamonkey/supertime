@@ -31,6 +31,7 @@ import SupertimeLogo from './SupertimeLogo';
 import { useAlertDialog } from './AlertDialog';
 import { startPlanUpgrade, planSuccessMessage } from '@/app/lib/planCheckout';
 import { PLAN_NAMES, formatPlanPrice } from '@/app/lib/plans';
+import WalletPill from './WalletPill';
 
 export default function Header() {
   const router = useRouter();
@@ -250,6 +251,9 @@ export default function Header() {
               <span className="hidden sm:inline">Search artists...</span>
               <span className="sm:hidden text-xs">Search</span>
             </Link>
+
+            {/* Permanent Wallet & Currency Pill */}
+            <WalletPill />
 
             {/* When Logged Out: Join + Burger Menu */}
             {!isSignedIn ? (

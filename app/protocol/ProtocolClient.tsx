@@ -436,6 +436,15 @@ export default function ProtocolClient() {
               </p>
             </div>
           </div>
+
+          <div className="pt-2 flex justify-end">
+            <Link
+              href="/time-node"
+              className="text-[11px] font-mono text-neutral-600 hover:text-neutral-300 transition-colors"
+            >
+              st_time_node_v1 · run quietly →
+            </Link>
+          </div>
         </section>
       </main>
 

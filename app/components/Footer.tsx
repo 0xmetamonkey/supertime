@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState, useRef, useEffect } from 'react';
+import Link from 'next/link';
 import { motion, AnimatePresence } from 'framer-motion';
 import FeedbackWidget from './FeedbackWidget';
 import { useLanguage, Language } from './LanguageContext';
@@ -120,7 +121,7 @@ export default function Footer({
             <p className="text-white/70 font-mono text-sm leading-relaxed">
               We are a decentralized collective of artists, builders, and believers.<br/>
               The roadmap is written by the community. The assets belong to the artists.<br/>
-              Soon, $TIME will not just be spent; it will be owned.
+              Soon, <Link href="/time-node" className="text-amber-300/90 underline decoration-dotted underline-offset-4 hover:text-amber-200">$TIME</Link> will not just be spent; it will be owned.
             </p>
             <button onClick={() => setShowDao(false)} className="mt-8 px-8 py-3 bg-white text-black font-bold uppercase tracking-widest text-xs hover:bg-gray-200 transition-colors">
               Return to Reality

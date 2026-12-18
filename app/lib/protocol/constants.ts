@@ -51,7 +51,11 @@ export const ST_RESERVED_NAMES = new Set([
   'treasury',
   'dao',
   'token',
-  'genesis'
+  'genesis',
+  'node',
+  'time-node',
+  'timenode',
+  'time'
 ]);
 
 /**

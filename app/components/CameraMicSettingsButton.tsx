@@ -3,6 +3,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Camera, ChevronDown, Loader2, Mic, SlidersHorizontal, Volume2, X } from 'lucide-react';
 import type { CameraEffectToggles } from '@/app/utils/cameraFilters';
+import GearEchoTest from './GearEchoTest';
 
 interface CameraMicSettingsButtonProps {
   mode: 'video' | 'audio';
@@ -268,6 +269,11 @@ export default function CameraMicSettingsButton({
               </div>
             </div>
           )}
+
+          <GearEchoTest
+            selectedMicId={selectedAudioId}
+            selectedSpeakerId={selectedSpeakerId}
+          />
         </div>
       )}
     </div>
