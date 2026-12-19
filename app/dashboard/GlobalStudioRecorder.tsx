@@ -20,6 +20,7 @@ import {
   Command,
   Shuffle,
 } from 'lucide-react';
+import { uploadMediaFile } from '../lib/mediaUpload';
 
 interface MediaBlock {
   id: string;
@@ -241,7 +242,7 @@ export default function GlobalStudioRecorder({ username }: { username: string })
     const ctx = canvas.getContext('2d');
     if (ctx) {
       ctx.drawImage(videoRef.current, 0, 0, canvas.width, canvas.height);
-      const url = canvas.toDataURL('image/png');
+      const url = canvas.toDataURL('image/jpeg', 0.88);
       setMediaBlocks(prev => [...prev, { id: Math.random().toString(36).substring(7), type: 'image', url }]);
       closeCamera();
     }
@@ -453,14 +454,14 @@ export default function GlobalStudioRecorder({ username }: { username: string })
   };
 
   const handlePublish = async () => {
-    if (!draftText && mediaBlocks.length === 0 && (!isRecording && audioChunksRef.current.length === 0)) {
+    if (!draftText.trim() && mediaBlocks.length === 0 && (!isRecording && audioChunksRef.current.length === 0)) {
       setIsExpanded(false);
       return;
     }
 
     setIsSaving(true);
     let finalAudioUrl = "";
-    let finalDraftText = draftText;
+    let finalDraftText = draftText.trim();
 
     try {
       if (isRecording || audioChunksRef.current.length > 0) {
@@ -469,16 +470,11 @@ export default function GlobalStudioRecorder({ username }: { username: string })
 
         if (audioChunksRef.current.length > 0) {
           const mimeType = mediaRecorderRef.current?.mimeType || 'audio/webm';
-          const extension = mimeType.includes('mp4') ? 'mp4' : mimeType.includes('mp3') ? 'mp3' : 'webm';
+          const extension = mimeType.includes('mp4') ? 'm4a' : mimeType.includes('mp3') ? 'mp3' : 'webm';
           const audioBlob = new Blob(audioChunksRef.current, { type: mimeType });
 
-          const filename = `flow_audio_${Date.now()}.${extension}`;
-          const uploadRes = await fetch(`/api/upload?filename=${filename}`, { method: 'POST', body: audioBlob });
-
-          if (uploadRes.ok) {
-            const uploadData = await uploadRes.json();
-            finalAudioUrl = uploadData.url;
-          }
+          const uploadData = await uploadMediaFile(audioBlob, `flow_audio_${Date.now()}.${extension}`);
+          finalAudioUrl = uploadData.url;
 
           // Groq Finalization (Hybrid Method)
           try {
@@ -505,29 +501,27 @@ export default function GlobalStudioRecorder({ username }: { username: string })
       let mediaMarkdown = "";
       if (mediaBlocks.length > 0) {
         for (const block of mediaBlocks) {
-          try {
-            const res = await fetch(block.url);
-            const blob = await res.blob();
-            const extension = block.type === 'video' ? 'webm' : 'png';
-            const filename = `flow_media_${Date.now()}_${Math.random().toString(36).substring(7)}.${extension}`;
+          const res = await fetch(block.url);
+          const blob = await res.blob();
+          const fallbackExt = block.type === 'video' ? 'webm' : 'jpg';
+          const filename = `flow_media_${Date.now()}_${Math.random().toString(36).substring(7)}.${fallbackExt}`;
 
-            const uploadRes = await fetch(`/api/upload?filename=${filename}`, { method: 'POST', body: blob });
-            if (uploadRes.ok) {
-              const data = await uploadRes.json();
-              if (block.type === 'image') {
-                mediaMarkdown += `\n\n![Image](${data.url})`;
-              } else {
-                mediaMarkdown += `\n\n<video src="${data.url}" controls controlsList="nodownload" playsinline style="max-width:100%; border-radius:12px;"></video>`;
-              }
-            }
-          } catch (e) {
-            console.error("Failed to upload media block", e);
+          const data = await uploadMediaFile(blob, filename);
+          if (block.type === 'image') {
+            mediaMarkdown += `\n\n![Image](${data.url})`;
+          } else {
+            mediaMarkdown += `\n\n<video src="${data.url}" controls controlsList="nodownload" playsinline style="max-width:100%; border-radius:12px;"></video>`;
           }
         }
       }
 
-      const postTitle = finalDraftText ? finalDraftText.split(' ').slice(0, 5).join(' ') + '...' : `Flow ${new Date().toLocaleDateString()}`;
-      const finalContent = finalDraftText + mediaMarkdown;
+      const cleanText = finalDraftText.trim();
+      const postTitle = cleanText ? cleanText.split(/\s+/).slice(0, 6).join(' ') + (cleanText.split(/\s+/).length > 6 ? '...' : '') : `Post ${new Date().toLocaleDateString()}`;
+      const finalContent = `${cleanText}${mediaMarkdown}`.trim();
+
+      if (!finalContent && !finalAudioUrl) {
+        throw new Error('Add text, media, or audio before publishing.');
+      }
 
       const postRes = await fetch('/api/user/posts', {
         method: 'POST',
@@ -544,17 +538,26 @@ export default function GlobalStudioRecorder({ username }: { username: string })
         })
       });
 
-      if (!postRes.ok) throw new Error("Post creation failed");
+      const postData = await postRes.json().catch(() => ({}));
+      if (!postRes.ok) {
+        throw new Error(postData?.error || 'Post creation failed');
+      }
+
+      setDraftText('');
+      setMediaBlocks([]);
+      audioChunksRef.current = [];
+      setIsExpanded(false);
+      window.dispatchEvent(new CustomEvent('supertime:posts-updated'));
       customAlert({
-        title: 'Feast Published',
-        message: 'Audio Feast Published!',
+        title: 'Post Published',
+        message: 'Your post is live on your profile.',
         variant: 'success',
       });
-    } catch (err) {
+    } catch (err: any) {
       console.error("Save error:", err);
       customAlert({
-        title: 'Save Failed',
-        message: 'Failed to save audio feast.',
+        title: 'Publish Failed',
+        message: err?.message || 'Failed to publish post. Please try again.',
         variant: 'error',
       });
     } finally {
@@ -913,7 +916,7 @@ export default function GlobalStudioRecorder({ username }: { username: string })
                 }`}
               >
                 <ImageIcon className="w-5 h-5" />
-                <input ref={fileInputRef} type="file" accept="image/*,video/*,audio/*" className="hidden" onChange={handleFileUpload} />
+                <input ref={fileInputRef} type="file" accept="image/jpeg,image/png,image/webp,image/gif,video/mp4,video/webm,video/quicktime,audio/*" className="hidden" onChange={handleFileUpload} />
               </label>
 
               <div className={`w-px h-6 mx-2 ${isLightPaper ? 'bg-[#DBD5C7]' : 'bg-white/10'}`} />

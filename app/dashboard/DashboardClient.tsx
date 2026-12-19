@@ -20,12 +20,14 @@ import {
   Zap,
   QrCode,
   PanelLeftClose,
+  FileText,
 } from 'lucide-react';
 import { UserButton } from "@clerk/nextjs";
 
 import OverviewTab from './OverviewTab';
 import WalletTab from './WalletTab';
 import BookingsTab from './BookingsTab';
+import FeastTab from './FeastTab';
 import ProfileEditor from './ProfileEditor';
 import SettingsClient from '../studio/settings/SettingsClient';
 import SupertimeLogo from '../components/SupertimeLogo';
@@ -44,7 +46,7 @@ interface UIProps {
   initialSettings?: any;
 }
 
-type Tab = 'overview' | 'bookings' | 'wallet' | 'settings' | 'inbox';
+type Tab = 'overview' | 'bookings' | 'wallet' | 'feast' | 'settings' | 'inbox';
 
 export default function DashboardClient({ session, username: initialUsername, role: initialRole, initialBalance, initialWithdrawable, initialSettings }: UIProps) {
   const router = useRouter();
@@ -65,7 +67,7 @@ export default function DashboardClient({ session, username: initialUsername, ro
   const [activeTab, setActiveTab] = useState<Tab>(() => {
     const tabParam = searchParams.get('tab');
     const toParam = searchParams.get('to');
-    if (tabParam && ['overview', 'bookings', 'wallet', 'settings', 'inbox'].includes(tabParam)) {
+    if (tabParam && ['overview', 'bookings', 'wallet', 'feast', 'settings', 'inbox'].includes(tabParam)) {
       return tabParam as Tab;
     }
     if (toParam) return 'inbox';
@@ -144,7 +146,7 @@ export default function DashboardClient({ session, username: initialUsername, ro
   useEffect(() => {
     const tabParam = searchParams.get('tab');
     const toParam = searchParams.get('to');
-    if (tabParam && ['overview', 'bookings', 'wallet', 'settings', 'inbox'].includes(tabParam)) {
+    if (tabParam && ['overview', 'bookings', 'wallet', 'feast', 'settings', 'inbox'].includes(tabParam)) {
       setActiveTab(tabParam as Tab);
     } else if (toParam) {
       setActiveTab('inbox');
@@ -328,6 +330,7 @@ export default function DashboardClient({ session, username: initialUsername, ro
     { label: 'Overview', icon: LayoutDashboard, id: 'overview' as const },
     { label: 'Bookings', icon: Calendar, id: 'bookings' as const },
     { label: 'Inbox', icon: MessageSquare, id: 'inbox' as const },
+    { label: 'Posts', icon: FileText, id: 'feast' as const },
     { label: 'Wallet', icon: Wallet, id: 'wallet' as const },
     ...(isCreator ? [
       { label: 'Settings', icon: Settings, id: 'settings' as const },
@@ -557,6 +560,10 @@ export default function DashboardClient({ session, username: initialUsername, ro
                   unreadFrom={unreadFrom}
                   setUnreadFrom={setUnreadFrom}
                 />
+              )}
+
+              {activeTab === 'feast' && (
+                <FeastTab username={username || ''} />
               )}
 
               {activeTab === 'wallet' && (

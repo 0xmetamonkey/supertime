@@ -5,6 +5,7 @@ import { motion } from 'framer-motion';
 import { Lock, FileText, Send, Trash2, Edit3, Loader2, Sparkles, Plus, Image as ImageIcon } from 'lucide-react';
 import { useConfirmDialog } from '../components/ConfirmDialog';
 import { useAlertDialog } from '../components/AlertDialog';
+import { uploadMediaFile } from '../lib/mediaUpload';
 
 interface Post {
   id: string;
@@ -34,6 +35,9 @@ export default function FeastTab({ username }: { username: string }) {
 
   useEffect(() => {
     fetchPosts();
+    const onPostsUpdated = () => fetchPosts();
+    window.addEventListener('supertime:posts-updated', onPostsUpdated);
+    return () => window.removeEventListener('supertime:posts-updated', onPostsUpdated);
   }, [username]);
 
   const fetchPosts = async () => {
@@ -79,26 +83,25 @@ export default function FeastTab({ username }: { username: string }) {
     }
     setIsUploading(true);
     try {
-      const response = await fetch(`/api/upload?filename=${encodeURIComponent(file.name)}`, { method: 'POST', body: file });
-      if (!response.ok) throw new Error('Upload failed');
-      const blob = await response.json();
+      const blob = await uploadMediaFile(file, file.name);
       setImageUrl(blob.url);
-    } catch (e) {
+    } catch (e: any) {
       customAlert({
         title: 'Upload Failed',
-        message: 'Failed to upload image. Please try again.',
+        message: e?.message || 'Failed to upload image. Please try again.',
         variant: 'error',
       });
     } finally {
+      event.target.value = '';
       setIsUploading(false);
     }
   };
 
   const handleSave = async () => {
-    if (!title.trim() || !content.trim()) {
+    if (!title.trim() || (!content.trim() && !imageUrl)) {
       customAlert({
         title: 'Fields Required',
-        message: 'Title and content are required.',
+        message: 'Title and content (or a cover image) are required.',
         variant: 'warning',
       });
       return;
@@ -112,20 +115,21 @@ export default function FeastTab({ username }: { username: string }) {
           action: 'upsert',
           post: {
             id: editingId || Date.now().toString(),
-            title,
-            content,
+            title: title.trim(),
+            content: content.trim(),
             isLocked,
             imageUrl
           }
         })
       });
+      const data = await res.json().catch(() => ({}));
       if (res.ok) {
         await fetchPosts();
         setIsEditorOpen(false);
       } else {
         customAlert({
           title: 'Save Failed',
-          message: 'Failed to save the post. Please try again.',
+          message: data?.error || 'Failed to save the post. Please try again.',
           variant: 'error',
         });
       }
@@ -150,16 +154,20 @@ export default function FeastTab({ username }: { username: string }) {
     });
     if (!ok) return;
     try {
-      await fetch('/api/user/posts', {
+      const res = await fetch('/api/user/posts', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ action: 'delete', postId: id })
       });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        throw new Error(data?.error || 'Failed to delete the post.');
+      }
       await fetchPosts();
-    } catch (e) {
+    } catch (e: any) {
       customAlert({
         title: 'Delete Failed',
-        message: 'An error occurred while deleting the post.',
+        message: e?.message || 'An error occurred while deleting the post.',
         variant: 'error',
       });
     }

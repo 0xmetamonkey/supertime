@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState, useEffect, useRef } from 'react';
+import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { motion, AnimatePresence } from 'framer-motion';
 import Script from 'next/script';
@@ -1599,9 +1600,19 @@ export default function CreatorClient({
           {/* FEAST TAB */}
           {profileTab === 'feast' && (
             <div className="space-y-6">
-              <div className="mb-2">
-                <h2 className="text-xl font-semibold text-foreground">The Feast</h2>
-                <p className="text-sm text-muted">Exclusive articles, thoughts, and updates.</p>
+              <div className="mb-2 flex items-center justify-between gap-4">
+                <div>
+                  <h2 className="text-xl font-semibold text-foreground">The Feast</h2>
+                  <p className="text-sm text-muted">Exclusive articles, thoughts, and updates.</p>
+                </div>
+                {isOwner && (
+                  <Link
+                    href="/dashboard?tab=feast"
+                    className="shrink-0 px-3.5 py-2 rounded-full bg-foreground text-background text-xs font-semibold hover:opacity-90 transition-opacity"
+                  >
+                    + New Post
+                  </Link>
+                )}
               </div>
               
               <div className="space-y-6">

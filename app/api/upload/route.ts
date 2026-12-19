@@ -53,12 +53,15 @@ function initFirebase() {
 
 export async function POST(request: Request): Promise<NextResponse> {
   const user = await currentUser();
-  const email = user?.emailAddresses?.[0]?.emailAddress;
+  const email = (
+    user?.primaryEmailAddress?.emailAddress ||
+    user?.emailAddresses?.[0]?.emailAddress
+  )?.toLowerCase();
   if (!user || !email) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   }
 
-  const allowed = await checkRateLimit(uploadRatelimit, email.toLowerCase());
+  const allowed = await checkRateLimit(uploadRatelimit, email);
   if (!allowed) {
     return NextResponse.json({ error: 'Upload rate limit exceeded. Try again shortly.' }, { status: 429 });
   }
@@ -150,6 +153,13 @@ export async function POST(request: Request): Promise<NextResponse> {
     }
 
     // 3. High-Fidelity Local Fallback: Save to public/uploads for local development
+    if (process.env.VERCEL) {
+      return NextResponse.json(
+        { error: 'Cloud storage upload is currently unavailable. Please try again.' },
+        { status: 503 }
+      );
+    }
+
     const fs = require('fs');
     const path = require('path');
     const uploadDir = path.join(process.cwd(), 'public', 'uploads');
