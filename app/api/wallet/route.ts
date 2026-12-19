@@ -44,7 +44,7 @@ export async function GET(req: NextRequest) {
     console.log('[Wallet API] ⚠️ Custom claim not detected in JWT yet. Falling back to currentUser() fetch...');
     try {
       const user = await currentUser();
-      email = user?.emailAddresses?.[0]?.emailAddress;
+      email = user?.primaryEmailAddress?.emailAddress || user?.emailAddresses?.[0]?.emailAddress;
     } catch (e) {
       console.error('[Wallet API] Clerk currentUser fetch failed:', e);
     }
@@ -57,16 +57,24 @@ export async function GET(req: NextRequest) {
   let balance = 0;
   let withdrawable = 0;
   let isCreator = false;
+  let role: string | null = null;
+  let profileImage = '';
 
   if (process.env.KV_URL) {
-    const [b, w, username] = await kv.mget<[number | null, number | null, string | null]>(
+    const [b, w, username, storedRole, storedImage] = await kv.mget<
+      [number | null, number | null, string | null, string | null, string | null]
+    >(
       `balance:${normalizedEmail}`,
       `withdrawable:${normalizedEmail}`,
-      `user:${normalizedEmail}:username`
+      `user:${normalizedEmail}:username`,
+      `user:${normalizedEmail}:role`,
+      `user:${normalizedEmail}:profileImage`
     );
     balance = b ?? 0;
     withdrawable = w ?? 0;
-    isCreator = !!username;
+    role = storedRole ?? (username ? 'creator' : null);
+    isCreator = role === 'creator';
+    profileImage = storedImage || '';
   } else {
     balance = global.mockWalletStore.get(normalizedEmail) ?? 0;
   }
@@ -78,6 +86,8 @@ export async function GET(req: NextRequest) {
     withdrawable,
     withdrawable_inr: withdrawable, // 1:1 for INR display
     isCreator,
+    role,
+    profileImage,
     plan: planStatus.plan,
     isPro: planStatus.isPro,
     planExpiresAt: planStatus.expiresAt

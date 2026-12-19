@@ -106,10 +106,12 @@ function SupertalksContent() {
     const baseMeta = {
       isCreator: false,
       isPro: userIsPro,
+      plan: (planMeta as string) || 'free',
       username: user.username || user.firstName || 'user',
       creatorEmail: user.primaryEmailAddress?.emailAddress || '',
       videoRate: 100,
       displayName: user.fullName || user.firstName || 'User',
+      profileImage: user.imageUrl || '',
     };
     setUserMeta((prev: any) => prev || baseMeta);
 
@@ -119,10 +121,12 @@ function SupertalksContent() {
         setUserMeta({
           isCreator: data.isCreator ?? false,
           isPro: Boolean(data.isPro || userIsPro),
+          plan: data.plan || (planMeta as string) || 'free',
           username: user.username || user.firstName || 'user',
           creatorEmail: user.primaryEmailAddress?.emailAddress || '',
           videoRate: data.videoRate || 100,
           displayName: user.fullName || user.firstName || 'User',
+          profileImage: data.profileImage || user.imageUrl || '',
         });
       })
       .catch(() => {});
@@ -141,7 +145,13 @@ function SupertalksContent() {
             (user?.unsafeMetadata as Record<string, unknown> | undefined)?.plan;
           const legacyMetaPro = planMeta === 'pro' || planMeta === 'pro_plus';
           setUserMeta((prev: Record<string, unknown> | null) =>
-            prev ? { ...prev, isPro: Boolean(data.isPro) || legacyMetaPro } : prev
+            prev
+              ? {
+                  ...prev,
+                  isPro: Boolean(data.isPro) || legacyMetaPro,
+                  plan: data.plan || (planMeta as string) || 'free',
+                }
+              : prev
           );
         })
         .catch(() => {});

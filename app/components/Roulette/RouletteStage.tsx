@@ -25,6 +25,10 @@ import {
   Send,
   Infinity as InfinityIcon,
   PictureInPicture2,
+  MonitorPlay,
+  AudioLines,
+  MapPin,
+  User,
 } from 'lucide-react';
 import {
   CameraEffectToggles,
@@ -54,6 +58,7 @@ import {
 } from './ScreenSharePanel';
 import MediaCapabilityNotice from '@/app/components/MediaCapabilityNotice';
 import UpgradeModal from '@/app/components/UpgradeModal';
+import { SupertimeMark } from '@/app/components/SupertimeLogo';
 import { useWebRTC } from '@/app/hooks/useWebRTC';
 import { useRouletteSocket, MatchedEvent, SignalEvent, PartnerMeta } from '@/app/hooks/useRouletteSocket';
 import { playTimeRequestSound, playTimeExtendedSound, playRouteSwitchSound } from '@/app/utils/soundEffects';
@@ -80,10 +85,12 @@ interface RouletteStageProps {
   initialUserMeta?: {
     isCreator?: boolean;
     isPro?: boolean;
+    plan?: string;
     username?: string;
     creatorEmail?: string;
     videoRate?: number;
     displayName?: string;
+    profileImage?: string;
   };
 }
 
@@ -272,6 +279,96 @@ export default function RouletteStage({
   isChatOpenRef.current = isChatOpen;
   const chatListEndRef = useRef<HTMLDivElement | null>(null);
 
+  // Place & Country (Shown by default from edge geo; optional Settings overrides in localStorage)
+  const [detectedLocation, setDetectedLocation] = useState<string>('');
+  const [hideLocation, setHideLocation] = useState<boolean>(false);
+  const [customLocation, setCustomLocation] = useState<string>('');
+  const [partnerLocation, setPartnerLocation] = useState<string | null>(null);
+
+  const canHideLocation = Boolean(
+    initialUserMeta?.isPro ||
+      initialUserMeta?.plan === 'pro' ||
+      initialUserMeta?.plan === 'pro_plus' ||
+      initialUserMeta?.plan === 'enterprise'
+  );
+  const canSpoofLocation =
+    initialUserMeta?.plan === 'pro_plus' || initialUserMeta?.plan === 'enterprise';
+
+  const effectiveLocation =
+    canHideLocation && hideLocation
+      ? ''
+      : canSpoofLocation && customLocation
+      ? customLocation
+      : detectedLocation;
+  const effectiveLocationRef = useRef<string>(effectiveLocation);
+  effectiveLocationRef.current = effectiveLocation;
+
+  // Compact Controls Popout & Desktop Triple-Click Expand States
+  const [isControlsPopoutOpen, setIsControlsPopoutOpen] = useState<boolean>(false);
+  const [expandDesktopControls, setExpandDesktopControls] = useState<boolean>(false);
+  const controlsPopoutRef = useRef<HTMLDivElement | null>(null);
+  const controlsTapTimestampsRef = useRef<number[]>([]);
+
+  useEffect(() => {
+    try {
+      if (localStorage.getItem('supertime_controls_expanded') === 'true') {
+        setExpandDesktopControls(true);
+      }
+      if (localStorage.getItem('supertime_hide_location') === 'true') {
+        setHideLocation(true);
+      }
+      const savedLoc = localStorage.getItem('supertime_custom_location');
+      if (savedLoc) {
+        setCustomLocation(savedLoc);
+      }
+    } catch {}
+
+    fetch('/api/geo')
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (data?.label && typeof data.label === 'string') {
+          setDetectedLocation(data.label);
+        }
+      })
+      .catch(() => {});
+  }, []);
+
+  useEffect(() => {
+    if (!isControlsPopoutOpen) return;
+    const onOutsideClick = (e: MouseEvent) => {
+      if (controlsPopoutRef.current && !controlsPopoutRef.current.contains(e.target as Node)) {
+        setIsControlsPopoutOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', onOutsideClick);
+    return () => document.removeEventListener('mousedown', onOutsideClick);
+  }, [isControlsPopoutOpen]);
+
+  const toggleDesktopControlsExpanded = useCallback(() => {
+    setIsControlsPopoutOpen(false);
+    setExpandDesktopControls((prev) => {
+      const next = !prev;
+      try {
+        localStorage.setItem('supertime_controls_expanded', String(next));
+      } catch {}
+      return next;
+    });
+  }, []);
+
+  const handleControlsTriggerClick = useCallback(() => {
+    const now = Date.now();
+    const recent = [...controlsTapTimestampsRef.current.filter((t) => now - t < 650), now];
+    controlsTapTimestampsRef.current = recent;
+
+    if (recent.length >= 3) {
+      controlsTapTimestampsRef.current = [];
+      toggleDesktopControlsExpanded();
+      return;
+    }
+
+    setIsControlsPopoutOpen((prev) => !prev);
+  }, [toggleDesktopControlsExpanded]);
+
   const toggleAutoAccept = useCallback(() => {
     setAutoAcceptTime((prev) => {
       const next = !prev;
@@ -316,7 +413,9 @@ export default function RouletteStage({
   }, [isChatOpen, chatMessages.length]);
 
   // Floating Reactions
-  const [floatingEmojis, setFloatingEmojis] = useState<Array<{ id: number; emoji: string; x: number }>>([]);
+  const [floatingEmojis, setFloatingEmojis] = useState<
+    Array<{ id: number; emoji: string; x: number; startY: number; drift: number; scale: number }>
+  >([]);
 
   // Video & Audio element references
   const localVideoRef = useRef<HTMLVideoElement | null>(null);
@@ -405,6 +504,7 @@ export default function RouletteStage({
     sendReaction: socketSendReaction,
     sendChatMessage: socketSendChatMessage,
     updateActivity: socketUpdateActivity,
+    updateLocation: socketUpdateLocation,
     onlineCount,
   } = useRouletteSocket({
     peerId,
@@ -426,6 +526,7 @@ export default function RouletteStage({
       setPartnerId(match.partnerId);
       setPartnerMeta(match.partnerMeta || null);
       setPartnerActivity(match.partnerMeta?.activity || null);
+      setPartnerLocation(match.partnerMeta?.location || null);
       setRole(match.role);
       if (match.mode) {
         setCallMode(match.mode);
@@ -592,11 +693,20 @@ export default function RouletteStage({
     onPartnerActivity: (payload) => {
       setPartnerActivity(payload.activity || null);
     },
+    onPartnerLocation: (payload) => {
+      setPartnerLocation(payload.location || null);
+    },
     onQueued: () => {
       setSessionState('searching');
       setStatusMessage('Searching for someone to talk to...');
     },
   });
+
+  useEffect(() => {
+    if (roomId) {
+      socketUpdateLocation(effectiveLocation, roomId);
+    }
+  }, [effectiveLocation, roomId, socketUpdateLocation]);
 
   // Ship every ICE candidate that was gathered before the room existed.
   const flushPendingLocalCandidates = useCallback(
@@ -1083,6 +1193,7 @@ export default function RouletteStage({
           ...initialUserMeta,
           showPrice: showPriceRef.current,
           activity: activityRef.current,
+          location: effectiveLocationRef.current,
         },
         callMode
       );
@@ -1135,6 +1246,7 @@ export default function RouletteStage({
     setPartnerId(null);
     setPartnerMeta(null);
     setPartnerActivity(null);
+    setPartnerLocation(null);
     setRole(null);
     setTimeLeft(defaultTimerDuration);
     setIsUntimed(false);
@@ -1157,6 +1269,7 @@ export default function RouletteStage({
           ...initialUserMeta,
           showPrice: showPriceRef.current,
           activity: activityRef.current,
+          location: effectiveLocationRef.current,
         },
         callMode
       );
@@ -1196,6 +1309,7 @@ export default function RouletteStage({
     setPartnerId(null);
     setPartnerMeta(null);
     setPartnerActivity(null);
+    setPartnerLocation(null);
     setRole(null);
     setTimeLeft(defaultTimerDuration);
     setIsUntimed(false);
@@ -1218,6 +1332,7 @@ export default function RouletteStage({
           ...initialUserMeta,
           showPrice: showPriceRef.current,
           activity: activityRef.current,
+          location: effectiveLocationRef.current,
         },
         callMode,
         prevPartner.peerId
@@ -1378,10 +1493,10 @@ export default function RouletteStage({
           setShowBackUpgradeModal(false);
         } else if (lowBalanceAlert) {
           setLowBalanceAlert(false);
-        } else if (showDurationMenu || showActivityMenu || isChatOpen) {
+        } else if (showDurationMenu || showActivityMenu || isControlsPopoutOpen) {
           setShowDurationMenu(false);
           setShowActivityMenu(false);
-          setIsChatOpen(false);
+          setIsControlsPopoutOpen(false);
         } else if (onClose) {
           onClose();
         }
@@ -1422,7 +1537,7 @@ export default function RouletteStage({
     lowBalanceAlert,
     showDurationMenu,
     showActivityMenu,
-    isChatOpen,
+    isControlsPopoutOpen,
     onClose,
     toggleAudio,
     callMode,
@@ -1475,12 +1590,21 @@ export default function RouletteStage({
   };
 
   const triggerFloatingEmoji = (emoji: string) => {
-    const id = Date.now() + Math.random();
-    const x = Math.floor(Math.random() * 60) + 20; // 20% to 80% width
-    setFloatingEmojis((prev) => [...prev, { id, emoji, x }]);
+    const burst = Array.from({ length: 6 }, (_, idx) => {
+      const id = Date.now() + Math.random() + idx * 0.001;
+      // Spread evenly across the full screen width (6%..94%) with slight jitter
+      const laneWidth = 88 / 6;
+      const x = Math.round(6 + idx * laneWidth + Math.random() * (laneWidth * 0.7));
+      const startY = Math.floor(Math.random() * 38) + 52; // 52%..90% viewport height
+      const drift = Math.round((Math.random() - 0.5) * 110);
+      const scale = Number((0.95 + Math.random() * 0.55).toFixed(2));
+      return { id, emoji, x, startY, drift, scale };
+    });
+    const ids = new Set(burst.map((b) => b.id));
+    setFloatingEmojis((prev) => [...prev.slice(-30), ...burst]);
     setTimeout(() => {
-      setFloatingEmojis((prev) => prev.filter((item) => item.id !== id));
-    }, 2000);
+      setFloatingEmojis((prev) => prev.filter((item) => !ids.has(item.id)));
+    }, 2400);
   };
 
   // Format Timer mm:ss
@@ -1547,7 +1671,7 @@ export default function RouletteStage({
       showActivityMenu ||
       showPartnerDossier ||
       showDeviceSettings ||
-      isChatOpen ||
+      isControlsPopoutOpen ||
       peerRequestedTime ||
       lowBalanceAlert ||
       showBackUpgradeModal ||
@@ -1562,8 +1686,8 @@ export default function RouletteStage({
 
   return (
     <div className="fixed inset-0 z-50 flex flex-col bg-neutral-950 text-white select-none overflow-hidden h-[100dvh]">
-      {/* Real-time Honest Online Count Indicator (shown only when real count > 0) */}
-      {onlineCount > 0 && (
+      {/* Real-time Honest Online Count Indicator (hidden once matched) */}
+      {onlineCount > 0 && sessionState === 'searching' && (
         <div className={`absolute top-3 left-3 sm:top-4 sm:left-4 2xl:top-6 2xl:left-6 z-40 hidden sm:flex items-center gap-2 px-3 py-1.5 2xl:px-4 2xl:py-2 rounded-full bg-black/70 border border-white/10 backdrop-blur-md text-xs 2xl:text-sm text-neutral-300 pointer-events-none ${idleHudClass}`}>
           <span className="relative flex h-1.5 w-1.5 2xl:h-2 2xl:w-2">
             <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-white opacity-60" />
@@ -1891,97 +2015,141 @@ export default function RouletteStage({
 
           {((callMode === 'audio' && !remoteStream) ||
             (callMode === 'video' && (!remoteStream || remoteStream.getVideoTracks().length === 0 || !isRemoteVideoPlaying))) && (
-            <div className="absolute inset-0 flex flex-col items-center justify-center gap-5 text-center p-6 max-w-sm mx-auto z-10 bg-neutral-900">
-              <div className="w-12 h-12 rounded-full border-2 border-white/15 border-t-white animate-spin" />
+            <div className="absolute inset-0 z-10 bg-neutral-900 grid grid-rows-[1fr_auto_1fr] items-center justify-items-center text-center px-5 pt-10 pb-3 md:px-6 md:pt-20 md:pb-20 gap-2">
+              <div aria-hidden="true" />
 
-              <div className="space-y-1">
-                <p className="text-base font-semibold text-white">
-                  {sessionState === 'connected' ? 'Receiving live video...' : statusMessage}
-                </p>
-                <p className="text-xs text-neutral-400">
-                  {sessionState === 'searching'
-                    ? 'Matching you with creators and people worldwide...'
-                    : 'Establishing encrypted peer-to-peer connection...'}
-                </p>
+              {/* True Dead-Center: Supertime Mark Loader + 1-Line Status + Urgent Diagnostics */}
+              <div className="w-full max-w-sm flex flex-col items-center justify-center gap-3">
+                <div className="flex flex-col items-center gap-2.5 sm:gap-3">
+                  <div className="relative w-14 h-14 sm:w-16 sm:h-16 flex items-center justify-center">
+                    <span
+                      aria-hidden="true"
+                      className="absolute inset-0 rounded-full border border-white/25 supertime-ripple"
+                    />
+                    <span
+                      aria-hidden="true"
+                      className="absolute inset-0 rounded-full border border-white/20 supertime-ripple-delayed"
+                    />
+                    <span
+                      aria-hidden="true"
+                      className="absolute inset-0 rounded-full border border-white/[0.07] border-t-white/65 border-r-white/20 animate-spin"
+                      style={{ animationDuration: '1.35s', willChange: 'transform' }}
+                    />
+                    <div className="relative flex items-center justify-center">
+                      <SupertimeMark size={26} className="text-white/95 block sm:hidden" />
+                      <SupertimeMark size={28} className="text-white/95 hidden sm:block" />
+                    </div>
+                  </div>
+
+                  <p className="text-xs font-medium text-neutral-400 tracking-tight">
+                    {sessionState === 'connected'
+                      ? 'Connecting video...'
+                      : sessionState === 'searching'
+                      ? 'Finding someone...'
+                      : 'Connecting...'}
+                  </p>
+                </div>
+
+                {/* A dead signaling connection used to look identical to a quiet
+                    pool: spinner forever, no match. Show retry only when broken. */}
+                {(!isSocketConnected || socketError) && (
+                  <div className="w-full max-w-xs rounded-2xl border border-amber-500/30 bg-amber-500/10 p-3 text-left">
+                    <p className="text-xs font-semibold text-amber-200">
+                      {socketStatus === 'reconnecting'
+                        ? 'Lost the matchmaking server'
+                        : 'Not connected to the matchmaking server'}
+                    </p>
+                    <p className="text-[11px] leading-relaxed text-neutral-300 mt-0.5">
+                      {socketError || 'Reconnecting automatically...'}
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => socketReconnect()}
+                      className="mt-2 w-full px-3 py-2 rounded-full bg-white text-black text-[11px] font-bold hover:bg-neutral-200 active:scale-95 transition-all"
+                    >
+                      Reconnect now
+                    </button>
+                  </div>
+                )}
+
+                {!localStream && <MediaCapabilityNotice variant="compact" />}
               </div>
 
-              {/* A dead signaling connection used to look identical to a quiet
-                  pool: spinner forever, "matching you with people", no match.
-                  Say which one it is and give the retry that fixes it. */}
-              {(!isSocketConnected || socketError) && (
-                <div className="w-full max-w-xs rounded-2xl border border-amber-500/30 bg-amber-500/10 p-3 text-left">
-                  <p className="text-xs font-semibold text-amber-200">
-                    {socketStatus === 'reconnecting'
-                      ? 'Lost the matchmaking server'
-                      : 'Not connected to the matchmaking server'}
-                  </p>
-                  <p className="text-[11px] leading-relaxed text-neutral-300 mt-0.5">
-                    {socketError || 'Reconnecting automatically. This is usually a momentary network drop, not a missing partner.'}
-                  </p>
-                  <button
-                    type="button"
-                    onClick={() => socketReconnect()}
-                    className="mt-2 w-full px-3 py-2 rounded-full bg-white text-black text-[11px] font-bold hover:bg-neutral-200 active:scale-95 transition-all"
-                  >
-                    Reconnect now
-                  </button>
-                </div>
-              )}
-
-              {/* No local media at all means the environment, not the pool, is
-                  the problem — say so instead of waiting for a match that
-                  would connect to a black screen. */}
-              {!localStream && <MediaCapabilityNotice variant="compact" />}
-
-              {/* Dynamic Searching Quotes Carousel */}
-              {sessionState === 'searching' && (
-                <div className="w-full mt-2 min-h-[96px] flex items-center justify-center">
+              {/* Bottom Center: Borderless Searching Quote (never collides with center loader) */}
+              <div className="self-end w-full max-w-[260px] flex items-center justify-center pointer-events-none">
+                {sessionState === 'searching' && (
                   <AnimatePresence mode="wait">
                     <motion.div
                       key={quoteIndex}
-                      initial={{ opacity: 0, y: 10, scale: 0.96 }}
-                      animate={{ opacity: 1, y: 0, scale: 1 }}
-                      exit={{ opacity: 0, y: -10, scale: 0.96 }}
-                      transition={{ duration: 0.4 }}
-                      className="w-full p-4 rounded-2xl bg-black/60 border border-white/10 backdrop-blur-md shadow-xl text-center"
+                      initial={{ opacity: 0, y: 6 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      exit={{ opacity: 0, y: -6 }}
+                      transition={{ duration: 0.35 }}
+                      className="text-center px-2"
                     >
-                      <p className="text-xs italic text-neutral-200 font-serif leading-relaxed">
+                      <p className="text-[11px] sm:text-sm italic text-neutral-300/90 font-serif leading-snug sm:leading-relaxed">
                         &ldquo;{SEARCHING_QUOTES[quoteIndex].text}&rdquo;
                       </p>
-                      <p className="text-[10px] text-neutral-400 font-sans font-semibold mt-2 tracking-widest uppercase">
+                      <p className="text-[9px] sm:text-[10px] text-neutral-500 font-sans tracking-widest uppercase mt-1 sm:mt-1.5">
                         — {SEARCHING_QUOTES[quoteIndex].author}
                       </p>
                     </motion.div>
                   </AnimatePresence>
-                </div>
-              )}
+                )}
+              </div>
             </div>
           )}
 
           {/* Partner Status Overlay Tag (Below top bar row on all viewports so there is zero overlap) */}
-          <div className={`absolute top-14 left-3 sm:top-16 sm:left-4 2xl:top-20 2xl:left-6 z-20 flex items-center gap-2 bg-black/70 backdrop-blur-md px-3 py-1.5 2xl:px-4 2xl:py-2 rounded-full border border-white/10 text-xs 2xl:text-sm text-left max-w-[calc(100%-2rem)] sm:max-w-[calc(100%-6rem)] ${idleHudClass}`}>
-            <span
-              className={`w-1.5 h-1.5 shrink-0 rounded-full ${
-                sessionState === 'connected'
-                  ? 'bg-white'
-                  : sessionState === 'connecting'
-                  ? 'bg-neutral-300 animate-ping'
-                  : 'bg-neutral-500'
-              }`}
-            />
-            <span className="font-medium text-neutral-100 truncate">
-              {partnerMeta?.isCreator ? `${partnerMeta.displayName || partnerMeta.username}` : 'Stranger'}
-            </span>
-            {partnerActivity && (
-              <span className="text-[11px] 2xl:text-xs text-neutral-300 border-l border-white/15 pl-2 truncate">
-                {partnerActivity}
-              </span>
-            )}
-            {isPriceVisible && (
-              <span className="text-[10px] text-neutral-300 bg-white/10 px-1.5 py-0.5 rounded-full font-medium shrink-0">
-                ₹{partnerMeta?.videoRate}/m
-              </span>
-            )}
+          <div className={`absolute top-14 left-3 sm:top-16 sm:left-4 2xl:top-20 2xl:left-6 z-20 flex items-center gap-2 bg-black/70 backdrop-blur-md pl-1.5 pr-3 py-1 2xl:pl-2 2xl:pr-4 2xl:py-1.5 rounded-full border border-white/10 text-xs 2xl:text-sm text-left max-w-[calc(100%-2rem)] sm:max-w-[calc(100%-6rem)] ${idleHudClass}`}>
+            {/* Partner DP */}
+            <div className="relative shrink-0">
+              {partnerMeta?.profileImage ? (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img
+                  src={partnerMeta.profileImage}
+                  alt=""
+                  className="w-6 h-6 sm:w-7 sm:h-7 rounded-full object-cover border border-white/20"
+                />
+              ) : (
+                <div className="w-6 h-6 sm:w-7 sm:h-7 rounded-full bg-white/10 border border-white/15 flex items-center justify-center">
+                  <User className="w-3.5 h-3.5 text-neutral-300" />
+                </div>
+              )}
+              <span
+                className={`absolute -bottom-0.5 -right-0.5 w-2 h-2 rounded-full ring-2 ring-black ${
+                  sessionState === 'connected'
+                    ? 'bg-white'
+                    : sessionState === 'connecting'
+                    ? 'bg-neutral-300 animate-ping'
+                    : 'bg-neutral-500'
+                }`}
+              />
+            </div>
+
+            <div className="min-w-0 flex flex-col">
+              <div className="flex items-center gap-1.5 min-w-0">
+                <span className="font-medium text-neutral-100 truncate leading-tight">
+                  {partnerMeta?.isCreator ? `${partnerMeta.displayName || partnerMeta.username}` : 'Stranger'}
+                </span>
+                {partnerActivity && (
+                  <span className="text-[11px] 2xl:text-xs text-neutral-300 border-l border-white/15 pl-1.5 truncate leading-tight">
+                    {partnerActivity}
+                  </span>
+                )}
+                {isPriceVisible && (
+                  <span className="text-[10px] text-neutral-300 bg-white/10 px-1.5 py-0.5 rounded-full font-medium shrink-0 leading-none">
+                    ₹{partnerMeta?.videoRate}/m
+                  </span>
+                )}
+              </div>
+              {partnerLocation && (
+                <span className="inline-flex items-center gap-1 text-[10px] 2xl:text-[11px] text-neutral-400 truncate leading-tight mt-0.5">
+                  <MapPin className="w-2.5 h-2.5 text-neutral-400 shrink-0" />
+                  <span className="truncate">{partnerLocation}</span>
+                </span>
+              )}
+            </div>
           </div>
 
           <div className={`absolute inset-0 pointer-events-none ${idleHudClass}`}>
@@ -2056,9 +2224,18 @@ export default function RouletteStage({
             <div className="absolute inset-0 flex flex-col items-center justify-center bg-neutral-950 z-20 p-6 text-center select-none">
               <div className="relative flex items-center justify-center mb-5">
                 <div className="w-32 h-32 rounded-full bg-white/5 animate-pulse absolute" />
-                <div className="w-20 h-20 rounded-full bg-neutral-900 flex items-center justify-center text-2xl font-bold text-white shadow-xl relative z-10 border border-white/20">
-                  You
-                </div>
+                {initialUserMeta?.profileImage ? (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img
+                    src={initialUserMeta.profileImage}
+                    alt=""
+                    className="w-20 h-20 rounded-full object-cover shadow-xl relative z-10 border border-white/20"
+                  />
+                ) : (
+                  <div className="w-20 h-20 rounded-full bg-neutral-900 flex items-center justify-center text-2xl font-bold text-white shadow-xl relative z-10 border border-white/20">
+                    You
+                  </div>
+                )}
               </div>
               <p className="text-base font-bold text-white">Your Voice</p>
               <div className="mt-2 inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/10 text-xs text-neutral-300">
@@ -2125,17 +2302,64 @@ export default function RouletteStage({
             </div>
           )}
 
-          {/* Local User Tag & Interactive "-ing" Activity Status */}
-          <div ref={activityMenuRef} className={`absolute bottom-20 sm:bottom-24 2xl:bottom-28 left-3 sm:left-4 2xl:left-6 z-30 ${idleHudClass}`}>
+          {/* Local User Tag & Interactive "-ing" Activity Status (Top-Right Corner of Local Pane) */}
+          <div ref={activityMenuRef} className={`absolute top-3 right-3 md:top-16 md:right-4 2xl:top-20 2xl:right-6 z-30 flex flex-col items-end ${idleHudClass}`}>
+            <button
+              type="button"
+              onClick={() => setShowActivityMenu((prev) => !prev)}
+              aria-expanded={showActivityMenu}
+              title="Set what you're doing right now"
+              className="flex flex-row-reverse items-center gap-2 bg-black/70 hover:bg-black/85 backdrop-blur-md pr-1.5 pl-3 py-1 2xl:pr-2 2xl:pl-4 2xl:py-1.5 rounded-full border border-white/15 text-xs 2xl:text-sm cursor-pointer transition-colors focus-visible:ring-2 focus-visible:ring-white focus-visible:outline-none max-w-[calc(100vw-2rem)] sm:max-w-[320px]"
+            >
+              {/* Local User DP */}
+              <div className="relative shrink-0">
+                {initialUserMeta?.profileImage ? (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img
+                    src={initialUserMeta.profileImage}
+                    alt=""
+                    className="w-6 h-6 sm:w-7 sm:h-7 rounded-full object-cover border border-white/20"
+                  />
+                ) : (
+                  <div className="w-6 h-6 sm:w-7 sm:h-7 rounded-full bg-white/10 border border-white/15 flex items-center justify-center">
+                    <User className="w-3.5 h-3.5 text-neutral-300" />
+                  </div>
+                )}
+                <span className="absolute -bottom-0.5 -right-0.5 w-2 h-2 rounded-full ring-2 ring-black bg-white" />
+              </div>
+
+              <div className="min-w-0 flex flex-col items-end text-right">
+                <div className="flex items-center gap-1.5 min-w-0">
+                  {showPrice && walletBalance > 0 && (
+                    <span className="text-[10px] text-neutral-400 tabular-nums shrink-0 leading-tight">
+                      {walletBalance}t
+                    </span>
+                  )}
+                  <span className="text-[11px] 2xl:text-xs text-neutral-300 truncate leading-tight">
+                    {activity}
+                  </span>
+                  <span className="font-medium text-neutral-100 border-l border-white/15 pl-1.5 truncate leading-tight">
+                    {initialUserMeta?.displayName || 'You'}
+                  </span>
+                </div>
+                {effectiveLocation && (
+                  <span className="inline-flex items-center gap-1 text-[10px] 2xl:text-[11px] text-neutral-400 truncate leading-tight mt-0.5">
+                    <MapPin className="w-2.5 h-2.5 text-neutral-400 shrink-0" />
+                    <span className="truncate">{effectiveLocation}</span>
+                  </span>
+                )}
+              </div>
+            </button>
+
             <AnimatePresence>
               {showActivityMenu && (
                 <motion.div
                   data-no-swipe="true"
-                  initial={{ opacity: 0, y: 8, scale: 0.96 }}
+                  initial={{ opacity: 0, y: -6, scale: 0.96 }}
                   animate={{ opacity: 1, y: 0, scale: 1 }}
-                  exit={{ opacity: 0, y: 8, scale: 0.96 }}
+                  exit={{ opacity: 0, y: -6, scale: 0.96 }}
                   transition={{ duration: 0.14 }}
-                  className="mb-2.5 w-72 sm:w-80 2xl:w-96 p-3 rounded-2xl bg-neutral-950/95 border border-white/15 shadow-2xl backdrop-blur-xl"
+                  className="mt-2.5 w-72 sm:w-80 2xl:w-96 p-3 rounded-2xl bg-neutral-950/95 border border-white/15 shadow-2xl backdrop-blur-xl text-left"
                 >
                   <div className="flex items-center justify-between mb-2">
                     <span className="text-[10px] font-semibold uppercase tracking-wider text-neutral-400">
@@ -2221,23 +2445,6 @@ export default function RouletteStage({
                 </motion.div>
               )}
             </AnimatePresence>
-
-            <button
-              type="button"
-              onClick={() => setShowActivityMenu((prev) => !prev)}
-              aria-expanded={showActivityMenu}
-              title="Set what you're doing right now"
-              className="flex items-center gap-2 bg-black/70 hover:bg-black/85 backdrop-blur-md px-3 py-1.5 2xl:px-4 2xl:py-2 rounded-full border border-white/15 text-xs 2xl:text-sm cursor-pointer transition-colors focus-visible:ring-2 focus-visible:ring-white focus-visible:outline-none"
-            >
-              <span className="w-1.5 h-1.5 rounded-full bg-white" />
-              <span className="font-medium text-neutral-100">You</span>
-              <span className="text-neutral-400 border-l border-white/15 pl-2 font-normal">{activity}</span>
-              {showPrice && walletBalance > 0 && (
-                <span className="text-[10px] text-neutral-400 tabular-nums border-l border-white/15 pl-2">
-                  {walletBalance}t
-                </span>
-              )}
-            </button>
           </div>
 
           {/* Local Audio Meter */}
@@ -2251,17 +2458,23 @@ export default function RouletteStage({
           )}
         </div>
 
-        {/* Floating Emojis */}
-        <div className="absolute inset-0 pointer-events-none z-30 overflow-hidden">
+        {/* Floating Emojis Across Entire Viewport */}
+        <div className="fixed inset-0 pointer-events-none z-50 overflow-hidden">
           <AnimatePresence>
             {floatingEmojis.map((item) => (
               <motion.div
                 key={item.id}
-                initial={{ opacity: 1, y: '80%', x: `${item.x}%`, scale: 0.5 }}
-                animate={{ opacity: 0, y: '10%', scale: 1.8 }}
+                style={{ left: `${item.x}%`, top: `${item.startY}%` }}
+                initial={{ opacity: 0, y: 0, x: 0, scale: 0.45 }}
+                animate={{
+                  opacity: [0, 1, 1, 0],
+                  y: '-65vh',
+                  x: item.drift,
+                  scale: [0.5, item.scale, item.scale * 1.15, 0.9],
+                }}
                 exit={{ opacity: 0 }}
-                transition={{ duration: 1.8, ease: 'easeOut' }}
-                className="absolute text-5xl select-none"
+                transition={{ duration: 2.2, ease: 'easeOut' }}
+                className="absolute text-4xl sm:text-5xl select-none"
               >
                 {item.emoji}
               </motion.div>
@@ -2414,17 +2627,17 @@ export default function RouletteStage({
         </AnimatePresence>
       </div>
 
-      {/* Floating Monochrome In-Call Chat Panel */}
+      {/* Permanent Left-Side In-Call Chat Panel (stays open until explicitly closed) */}
       <AnimatePresence>
         {isChatOpen && (
           <motion.div
-            initial={{ opacity: 0, y: 12, scale: 0.97 }}
-            animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={{ opacity: 0, y: 12, scale: 0.97 }}
-            transition={{ duration: 0.16 }}
-            className="absolute bottom-20 left-3 sm:bottom-20 sm:left-4 2xl:bottom-24 2xl:left-6 z-45 w-[calc(100%-1.5rem)] sm:w-80 2xl:w-96 rounded-2xl bg-black/80 border border-white/15 backdrop-blur-xl shadow-2xl overflow-hidden flex flex-col"
+            initial={{ opacity: 0, x: -14 }}
+            animate={{ opacity: 1, x: 0 }}
+            exit={{ opacity: 0, x: -14 }}
+            transition={{ duration: 0.18 }}
+            className="absolute bottom-16 left-2.5 sm:top-28 sm:bottom-20 sm:left-4 2xl:top-32 2xl:bottom-24 2xl:left-6 z-45 w-[min(19rem,calc(100vw-1.25rem))] sm:w-80 2xl:w-96 max-h-[44dvh] sm:max-h-none rounded-2xl bg-black/75 border border-white/10 backdrop-blur-xl shadow-2xl overflow-hidden flex flex-col"
           >
-            <div className="px-3.5 py-2.5 border-b border-white/10 flex items-center justify-between">
+            <div className="px-3.5 py-2.5 border-b border-white/10 flex items-center justify-between shrink-0">
               <div className="flex items-center gap-2 text-xs font-semibold text-white">
                 <MessageCircle className="w-3.5 h-3.5 text-neutral-300" />
                 <span>Talk Chat</span>
@@ -2439,10 +2652,10 @@ export default function RouletteStage({
               </button>
             </div>
 
-            <div className="px-3 py-2.5 max-h-48 sm:max-h-56 overflow-y-auto space-y-2 text-xs">
+            <div className="flex-1 min-h-0 px-3 py-2.5 overflow-y-auto space-y-2 text-xs">
               {chatMessages.length === 0 ? (
                 <p className="text-neutral-500 text-[11px] py-4 text-center">
-                  {roomId ? 'Say hi — messages disappear when you skip.' : 'Chat opens as soon as you match.'}
+                  {roomId ? 'Say hi — messages stay while chatting.' : 'Chat opens as soon as you match.'}
                 </p>
               ) : (
                 chatMessages.map((msg) => (
@@ -2467,7 +2680,7 @@ export default function RouletteStage({
 
             <form
               onSubmit={handleSendChat}
-              className="p-2 border-t border-white/10 flex items-center gap-1.5 bg-black/40"
+              className="p-2 border-t border-white/10 flex items-center gap-1.5 bg-black/40 shrink-0"
             >
               <input
                 type="text"
@@ -2493,93 +2706,250 @@ export default function RouletteStage({
 
       {/* Floating Edge-to-Edge Bottom Controls (No Solid Strip) */}
       <div className={`pointer-events-none absolute bottom-3 inset-x-2 sm:bottom-4 sm:inset-x-4 2xl:bottom-6 2xl:inset-x-8 z-40 flex items-center justify-between gap-1.5 sm:gap-2 ${idleHudClass}`}>
-        {/* Left: Media & Chat Toggles */}
-        <div className="pointer-events-auto flex items-center gap-1 sm:gap-2 p-1 rounded-full bg-black/55 backdrop-blur-xl border border-white/10 shadow-2xl shrink-0">
-          <button
-            onClick={toggleAudio}
-            className={`p-2 sm:p-3 2xl:p-3.5 rounded-full transition-all active:scale-95 border cursor-pointer focus-visible:ring-2 focus-visible:ring-white focus-visible:outline-none ${
-              isAudioMuted
-                ? 'bg-white text-black border-white'
-                : 'bg-neutral-900/90 text-white border-white/10 hover:bg-neutral-800'
-            }`}
-            title={isAudioMuted ? 'Unmute Mic (M)' : 'Mute Mic (M)'}
-          >
-            {isAudioMuted ? <MicOff className="w-4 h-4 sm:w-5 sm:h-5 2xl:w-6 2xl:h-6" /> : <Mic className="w-4 h-4 sm:w-5 sm:h-5 2xl:w-6 2xl:h-6" />}
-          </button>
+        {/* Left: Compact Pop-out Controls + Chat (max 2 on mobile; triple-click on desktop toggles all inline buttons) */}
+        <div
+          ref={controlsPopoutRef}
+          className="pointer-events-auto relative flex items-center gap-1 sm:gap-1.5 p-1 rounded-full bg-black/55 backdrop-blur-xl border border-white/10 shadow-2xl shrink-0"
+        >
+          {/* Pop-out Control Menu (when collapsed) */}
+          <AnimatePresence>
+            {isControlsPopoutOpen && (
+              <motion.div
+                initial={{ opacity: 0, y: 10, scale: 0.96 }}
+                animate={{ opacity: 1, y: 0, scale: 1 }}
+                exit={{ opacity: 0, y: 10, scale: 0.96 }}
+                transition={{ duration: 0.15 }}
+                className="absolute bottom-full left-0 mb-2.5 p-2 rounded-2xl bg-neutral-950/95 border border-white/15 backdrop-blur-xl shadow-2xl z-50"
+              >
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={toggleAudio}
+                    className={`p-2.5 rounded-full transition-all active:scale-95 border cursor-pointer ${
+                      isAudioMuted
+                        ? 'bg-white text-black border-white'
+                        : 'bg-neutral-900/90 text-white border-white/10 hover:bg-neutral-800'
+                    }`}
+                    title={isAudioMuted ? 'Unmute Mic (M)' : 'Mute Mic (M)'}
+                    aria-label={isAudioMuted ? 'Unmute Mic' : 'Mute Mic'}
+                  >
+                    {isAudioMuted ? <MicOff className="w-4 h-4" /> : <Mic className="w-4 h-4" />}
+                  </button>
 
-          {/* Speaker / Earpiece Toggle Button (Mobile Only; Hidden on Laptop/Desktop/TV) */}
+                  {/* Speaker / Earpiece Toggle Button (Mobile Only) */}
+                  <button
+                    type="button"
+                    onClick={toggleAudioOutput}
+                    className={`md:hidden p-2.5 rounded-full transition-all active:scale-95 border cursor-pointer ${
+                      audioOutputRoute === 'earpiece'
+                        ? 'bg-white text-black border-white'
+                        : 'bg-neutral-900/90 text-white border-white/10 hover:bg-neutral-800'
+                    }`}
+                    title={audioOutputRoute === 'earpiece' ? 'Audio Route: Earpiece' : 'Audio Route: Speaker'}
+                    aria-label="Toggle Speaker or Earpiece"
+                  >
+                    {audioOutputRoute === 'earpiece' ? (
+                      <Phone className="w-4 h-4" />
+                    ) : (
+                      <Volume2 className="w-4 h-4" />
+                    )}
+                  </button>
+
+                  {callMode === 'video' && (
+                    <>
+                      <button
+                        type="button"
+                        onClick={toggleVideo}
+                        disabled={isScreenSharing}
+                        className={`p-2.5 rounded-full transition-all active:scale-95 border ${
+                          isScreenSharing
+                            ? 'bg-neutral-900/50 text-neutral-500 border-white/5 opacity-50 cursor-not-allowed'
+                            : isVideoMuted
+                            ? 'bg-white text-black border-white cursor-pointer'
+                            : 'bg-neutral-900/90 text-white border-white/10 hover:bg-neutral-800 cursor-pointer'
+                        }`}
+                        title={isScreenSharing ? 'Camera paused while screen sharing' : isVideoMuted ? 'Turn Camera On' : 'Turn Camera Off'}
+                        aria-label={isVideoMuted ? 'Turn Camera On' : 'Turn Camera Off'}
+                      >
+                        {isVideoMuted ? <VideoOff className="w-4 h-4" /> : <VideoIcon className="w-4 h-4" />}
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={flipCamera}
+                        disabled={isScreenSharing}
+                        className={`p-2.5 rounded-full bg-neutral-900/90 text-white border border-white/10 active:scale-95 transition-all ${
+                          isScreenSharing ? 'opacity-50 cursor-not-allowed' : 'hover:bg-neutral-800 cursor-pointer'
+                        }`}
+                        title={isScreenSharing ? 'Stop screen share to flip camera' : 'Flip Camera (Front/Back)'}
+                        aria-label="Flip Camera"
+                      >
+                        <SwitchCamera className="w-4 h-4" />
+                      </button>
+
+                      <ScreenShareButton
+                        isScreenSharing={isScreenSharing}
+                        canScreenShare={canScreenShare}
+                        onToggle={() => {
+                          toggleScreenShare();
+                          setIsControlsPopoutOpen(false);
+                        }}
+                      />
+
+                      {canPiP && isRemoteVideoPlaying && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            void togglePiP();
+                            setIsControlsPopoutOpen(false);
+                          }}
+                          aria-pressed={isPiPActive}
+                          title={isPiPActive ? 'Exit Floating Mini Window' : 'Pop Out Mini Window'}
+                          className={`p-2.5 rounded-full transition-all active:scale-95 border cursor-pointer ${
+                            isPiPActive
+                              ? 'bg-white text-black border-white'
+                              : 'bg-neutral-900/90 text-white border-white/10 hover:bg-neutral-800'
+                          }`}
+                        >
+                          <PictureInPicture2 className="w-4 h-4" />
+                        </button>
+                      )}
+                    </>
+                  )}
+                </div>
+
+                {/* Reaction Emotions inside Media Pop-out */}
+                <div className="pt-1.5 mt-1.5 border-t border-white/10 flex items-center justify-between gap-1">
+                  {['🔥', '❤️', '😂', '👏'].map((emoji) => (
+                    <button
+                      key={emoji}
+                      type="button"
+                      onClick={() => sendReaction(emoji)}
+                      aria-label={`Send ${emoji} reaction`}
+                      className="w-8 h-8 flex items-center justify-center text-base hover:scale-125 transition-transform active:scale-95 cursor-pointer rounded-full hover:bg-white/10 focus-visible:ring-2 focus-visible:ring-white focus-visible:outline-none"
+                    >
+                      {emoji}
+                    </button>
+                  ))}
+                </div>
+              </motion.div>
+            )}
+          </AnimatePresence>
+
+          {/* Compact Single Media Controls Button: Distinct from Top-Right Settings */}
           <button
-            onClick={toggleAudioOutput}
-            className={`md:hidden p-2 sm:p-3 rounded-full transition-all active:scale-95 flex items-center gap-1.5 border cursor-pointer focus-visible:ring-2 focus-visible:ring-white focus-visible:outline-none ${
-              audioOutputRoute === 'earpiece'
+            type="button"
+            onClick={handleControlsTriggerClick}
+            aria-expanded={isControlsPopoutOpen}
+            title="Media Controls"
+            className={`${
+              expandDesktopControls ? 'md:hidden' : ''
+            } relative p-2 sm:p-3 2xl:p-3.5 rounded-full transition-all active:scale-95 border cursor-pointer focus-visible:ring-2 focus-visible:ring-white focus-visible:outline-none ${
+              isControlsPopoutOpen
                 ? 'bg-white text-black border-white'
                 : 'bg-neutral-900/90 text-white border-white/10 hover:bg-neutral-800'
             }`}
-            title={audioOutputRoute === 'earpiece' ? 'Audio Route: Earpiece (Tap for Speaker)' : 'Audio Route: Speaker (Tap for Earpiece)'}
           >
-            {audioOutputRoute === 'earpiece' ? (
-              <Phone className="w-4 h-4 sm:w-5 sm:h-5" />
+            {callMode === 'audio' ? (
+              <AudioLines className="w-4 h-4 sm:w-5 sm:h-5 2xl:w-6 2xl:h-6" />
             ) : (
-              <Volume2 className="w-4 h-4 sm:w-5 sm:h-5" />
+              <MonitorPlay className="w-4 h-4 sm:w-5 sm:h-5 2xl:w-6 2xl:h-6" />
+            )}
+            {(isAudioMuted || (callMode === 'video' && isVideoMuted) || isScreenSharing) && !isControlsPopoutOpen && (
+              <span className="absolute -top-0.5 -right-0.5 w-2 h-2 rounded-full bg-white ring-2 ring-black" />
             )}
           </button>
 
-          {callMode === 'video' && (
-            <>
+          {/* Expanded All-Buttons Row (Desktop Only, toggled by triple-clicking controls button) */}
+          {expandDesktopControls && (
+            <div className="hidden md:flex items-center gap-1.5">
               <button
-                onClick={toggleVideo}
-                disabled={isScreenSharing}
-                className={`p-2 sm:p-3 2xl:p-3.5 rounded-full transition-all active:scale-95 border focus-visible:ring-2 focus-visible:ring-white focus-visible:outline-none ${
-                  isScreenSharing
-                    ? 'bg-neutral-900/50 text-neutral-500 border-white/5 opacity-50 cursor-not-allowed'
-                    : isVideoMuted
-                    ? 'bg-white text-black border-white cursor-pointer'
-                    : 'bg-neutral-900/90 text-white border-white/10 hover:bg-neutral-800 cursor-pointer'
-                }`}
-                title={isScreenSharing ? 'Camera paused while screen sharing' : isVideoMuted ? 'Turn Camera On' : 'Turn Camera Off'}
+                type="button"
+                onClick={toggleDesktopControlsExpanded}
+                title="Collapse into single button (or triple-click)"
+                aria-label="Collapse controls"
+                className="p-2.5 sm:p-3 2xl:p-3.5 rounded-full bg-neutral-900/90 text-neutral-400 hover:text-white border border-white/10 hover:bg-neutral-800 active:scale-95 transition-all cursor-pointer focus-visible:ring-2 focus-visible:ring-white focus-visible:outline-none"
               >
-                {isVideoMuted ? <VideoOff className="w-4 h-4 sm:w-5 sm:h-5 2xl:w-6 2xl:h-6" /> : <VideoIcon className="w-4 h-4 sm:w-5 sm:h-5 2xl:w-6 2xl:h-6" />}
+                {callMode === 'audio' ? (
+                  <AudioLines className="w-4 h-4 sm:w-5 sm:h-5 2xl:w-6 2xl:h-6" />
+                ) : (
+                  <MonitorPlay className="w-4 h-4 sm:w-5 sm:h-5 2xl:w-6 2xl:h-6" />
+                )}
               </button>
 
               <button
-                onClick={flipCamera}
-                disabled={isScreenSharing}
-                className={`p-2 sm:p-3 2xl:p-3.5 rounded-full bg-neutral-900/90 text-white border border-white/10 active:scale-95 transition-all focus-visible:ring-2 focus-visible:ring-white focus-visible:outline-none ${
-                  isScreenSharing ? 'opacity-50 cursor-not-allowed' : 'hover:bg-neutral-800 cursor-pointer'
+                onClick={toggleAudio}
+                className={`p-2 sm:p-3 2xl:p-3.5 rounded-full transition-all active:scale-95 border cursor-pointer focus-visible:ring-2 focus-visible:ring-white focus-visible:outline-none ${
+                  isAudioMuted
+                    ? 'bg-white text-black border-white'
+                    : 'bg-neutral-900/90 text-white border-white/10 hover:bg-neutral-800'
                 }`}
-                title={isScreenSharing ? 'Stop screen share to flip camera' : 'Flip Camera (Front/Back)'}
+                title={isAudioMuted ? 'Unmute Mic (M)' : 'Mute Mic (M)'}
               >
-                <SwitchCamera className="w-4 h-4 sm:w-5 sm:h-5 2xl:w-6 2xl:h-6" />
+                {isAudioMuted ? <MicOff className="w-4 h-4 sm:w-5 sm:h-5 2xl:w-6 2xl:h-6" /> : <Mic className="w-4 h-4 sm:w-5 sm:h-5 2xl:w-6 2xl:h-6" />}
               </button>
 
-              <ScreenShareButton
-                isScreenSharing={isScreenSharing}
-                canScreenShare={canScreenShare}
-                onToggle={toggleScreenShare}
-              />
+              {callMode === 'video' && (
+                <>
+                  <button
+                    onClick={toggleVideo}
+                    disabled={isScreenSharing}
+                    className={`p-2 sm:p-3 2xl:p-3.5 rounded-full transition-all active:scale-95 border focus-visible:ring-2 focus-visible:ring-white focus-visible:outline-none ${
+                      isScreenSharing
+                        ? 'bg-neutral-900/50 text-neutral-500 border-white/5 opacity-50 cursor-not-allowed'
+                        : isVideoMuted
+                        ? 'bg-white text-black border-white cursor-pointer'
+                        : 'bg-neutral-900/90 text-white border-white/10 hover:bg-neutral-800 cursor-pointer'
+                    }`}
+                    title={isScreenSharing ? 'Camera paused while screen sharing' : isVideoMuted ? 'Turn Camera On' : 'Turn Camera Off'}
+                  >
+                    {isVideoMuted ? <VideoOff className="w-4 h-4 sm:w-5 sm:h-5 2xl:w-6 2xl:h-6" /> : <VideoIcon className="w-4 h-4 sm:w-5 sm:h-5 2xl:w-6 2xl:h-6" />}
+                  </button>
 
-              {canPiP && isRemoteVideoPlaying && (
-                <button
-                  type="button"
-                  onClick={() => void togglePiP()}
-                  aria-pressed={isPiPActive}
-                  title={isPiPActive ? 'Exit Floating Mini Window' : 'Pop Out Mini Window (keeps visible across tabs)'}
-                  className={`p-2 sm:p-3 2xl:p-3.5 rounded-full transition-all active:scale-95 border cursor-pointer focus-visible:ring-2 focus-visible:ring-white focus-visible:outline-none ${
-                    isPiPActive
-                      ? 'bg-white text-black border-white'
-                      : 'bg-neutral-900/90 text-white border-white/10 hover:bg-neutral-800'
-                  }`}
-                >
-                  <PictureInPicture2 className="w-4 h-4 sm:w-5 sm:h-5 2xl:w-6 2xl:h-6" />
-                </button>
+                  <button
+                    onClick={flipCamera}
+                    disabled={isScreenSharing}
+                    className={`p-2 sm:p-3 2xl:p-3.5 rounded-full bg-neutral-900/90 text-white border border-white/10 active:scale-95 transition-all focus-visible:ring-2 focus-visible:ring-white focus-visible:outline-none ${
+                      isScreenSharing ? 'opacity-50 cursor-not-allowed' : 'hover:bg-neutral-800 cursor-pointer'
+                    }`}
+                    title={isScreenSharing ? 'Stop screen share to flip camera' : 'Flip Camera (Front/Back)'}
+                  >
+                    <SwitchCamera className="w-4 h-4 sm:w-5 sm:h-5 2xl:w-6 2xl:h-6" />
+                  </button>
+
+                  <ScreenShareButton
+                    isScreenSharing={isScreenSharing}
+                    canScreenShare={canScreenShare}
+                    onToggle={toggleScreenShare}
+                  />
+
+                  {canPiP && isRemoteVideoPlaying && (
+                    <button
+                      type="button"
+                      onClick={() => void togglePiP()}
+                      aria-pressed={isPiPActive}
+                      title={isPiPActive ? 'Exit Floating Mini Window' : 'Pop Out Mini Window (keeps visible across tabs)'}
+                      className={`p-2 sm:p-3 2xl:p-3.5 rounded-full transition-all active:scale-95 border cursor-pointer focus-visible:ring-2 focus-visible:ring-white focus-visible:outline-none ${
+                        isPiPActive
+                          ? 'bg-white text-black border-white'
+                          : 'bg-neutral-900/90 text-white border-white/10 hover:bg-neutral-800'
+                      }`}
+                    >
+                      <PictureInPicture2 className="w-4 h-4 sm:w-5 sm:h-5 2xl:w-6 2xl:h-6" />
+                    </button>
+                  )}
+                </>
               )}
-            </>
+            </div>
           )}
 
-          {/* In-Call Chat Toggle */}
+          {/* Standalone In-Call Chat Toggle (kept as its own quick button; max 2 buttons on phone) */}
           <button
             type="button"
-            onClick={() => setIsChatOpen((prev) => !prev)}
+            onClick={() => {
+              setIsControlsPopoutOpen(false);
+              setIsChatOpen((prev) => !prev);
+            }}
             aria-pressed={isChatOpen}
             title="Toggle Chat (C)"
             className={`relative p-2 sm:p-3 2xl:p-3.5 rounded-full transition-all active:scale-95 border cursor-pointer focus-visible:ring-2 focus-visible:ring-white focus-visible:outline-none ${
@@ -2642,7 +3012,7 @@ export default function RouletteStage({
         </div>
       </div>
 
-      {/* Bottom-Center Hover Pop-Out Exit (X) & Reactions */}
+      {/* Bottom-Center Hover Pop-Out Exit (X) */}
       <div className={`fixed bottom-0 left-1/2 -translate-x-1/2 z-40 pb-3 sm:pb-4 2xl:pb-6 pt-5 px-5 flex flex-col items-center gap-2 group ${isHudHidden ? idleHudClass : 'pointer-events-auto transition-opacity duration-300'}`}>
         {onClose && (
           <button
@@ -2656,21 +3026,7 @@ export default function RouletteStage({
           </button>
         )}
 
-        {sessionState === 'connected' ? (
-          <div className="hidden md:flex items-center gap-1 bg-black/55 backdrop-blur-xl px-2 py-1 2xl:px-3 2xl:py-1.5 rounded-full border border-white/10 shadow-2xl">
-            {['🔥', '❤️', '😂', '👏'].map((emoji) => (
-              <button
-                key={emoji}
-                onClick={() => sendReaction(emoji)}
-                className="w-8 h-8 2xl:w-10 2xl:h-10 flex items-center justify-center text-base 2xl:text-xl hover:scale-125 transition-transform active:scale-95 cursor-pointer rounded-full focus-visible:ring-2 focus-visible:ring-white focus-visible:outline-none"
-              >
-                {emoji}
-              </button>
-            ))}
-          </div>
-        ) : (
-          <span className="w-9 h-1 rounded-full bg-white/20 group-hover:bg-white/60 transition-colors" />
-        )}
+        <span className="w-9 h-1 rounded-full bg-white/20 group-hover:bg-white/60 transition-colors" />
       </div>
 
       {/* Back / Rewind Upgrade Prompt Modal */}
