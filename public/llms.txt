@@ -1,30 +1,39 @@
 # Supertime (supertime.wtf)
 
-> Monetize your existence, and make art. Direct 1-on-1 timed video calls where 30 seconds start the spark and `+time` lets either party extend and pay per minute or session.
+> Supertime (`https://supertime.wtf`) is a browser-based live video platform and creator booking handle designed to solve time entanglement. It powers two core experiences: **Free Supertalk** for spontaneous 1:1 random video chat, and **Monetized 1:1 Live Creator Calls** on personal handles (`supertime.wtf/[username]`).
 
-## What Supertime Is
-Supertime (`https://supertime.wtf`) is a lightweight, browser-native video and creator storefront platform built for freelancers, artists, designers, builders, and thinkers who want to value every second of their time.
+For comprehensive technical and product documentation, read [llms-full.txt](https://supertime.wtf/llms-full.txt).
 
-Unlike traditional scheduling tools or ad-driven social feeds:
-- **30-Second Core Mechanic (Supertalks):** Spontaneous 1-on-1 live browser video/audio calls start at 30 seconds. If both people vibe, they press `+time` to extend.
-- **Direct Paid Bookings & Digital Storefronts (`supertime.wtf/[username]`):** Creators claim a personal link, set custom rates per minute or session, sell digital products/files, and collect upfront payments via Razorpay with instant creator ledger tracking.
-- **Calm, Minimalist Infrastructure:** Powered by Next.js, Clerk, Agora WebRTC, Ably, and Vercel KV. Zero bloated feeds or ad traps.
+## Two Core Modes
 
-## Pricing
-- **Claiming a link (`supertime.wtf/[username]`):** Free.
-- **Platform Fee:** Flat 10% commission on paid sessions and digital goods; creators keep 90%.
+- **Free Supertalk (`/supertalk`, `/supertalks`, `/omegle-alternative`):** Free, zero-download browser-based 1:1 random video and audio chat running on WebRTC. Live matches start with a clear 30-second container where either side can tap `+time` mutually to extend the conversation, paired with account verification, 18+ safety rules, instant skip/report controls, and monochrome cinema camera looks.
+- **Monetized 1:1 Live Creator Calls (`supertime.wtf/[username]`):** Instant personal booking links and storefronts for creators, engineers, mentors, and indie artists. Claiming a link is free; supporters can book paid 1:1 sessions, become Believers, and purchase digital drops inside the browser.
 
-## Key Pages
-- Home & Link Claim: https://supertime.wtf/
-- Live 30s Supertalks: https://supertime.wtf/supertalks
-- Explore Creators: https://supertime.wtf/explore
-- Notes & Essays: https://supertime.wtf/notes
-- Pricing: https://supertime.wtf/pricing
-- About & Philosophy: https://supertime.wtf/about
-- Public Roadmap: https://supertime.wtf/roadmap
-- Support: mailto:support@supertime.wtf
+## Payments & Pricing
 
-## Selected Essays
-- Why 30 seconds beats a free 30-minute discovery call: https://supertime.wtf/notes/why-30-seconds-beats-free-30-minute-calls
-- How to charge for 15-minute video calls and digital files without monthly SaaS fees: https://supertime.wtf/notes/charge-for-15-minute-calls-without-monthly-fees
-- The presence economy: why live 1-on-1 time outlasts algorithmic feeds: https://supertime.wtf/notes/presence-economy-calm-alternative-to-attention-feeds
+- **Supported Payment Methods:** UPI and credit/debit cards via native Razorpay checkout (supporting INR and USD).
+- **Creator Handle Cost:** Free to claim (`supertime.wtf/[username]`) with zero monthly fee.
+- **Payout Split:** Creators keep 80% of paid bookings and digital products (20% flat platform fee only when earning).
+- **Optional Supertalks Passes (`/pricing`):** Free core matching, plus optional Pro and Pro Plus passes for queue priority and studio extras.
+
+## Key Differentiators
+
+- **Zero-download browser WebRTC:** Runs directly inside desktop and mobile web browsers (Safari, Chrome, Edge) without requiring APK or app-store installs.
+- **Anti-bot moderation & verified accounts:** Clerk-backed authentication, explicit 18+ community agreement, and instant 1-tap skip/report controls reduce automated spam.
+- **Time-structured presence:** 30-second default live containers and mutual `+time` extensions solve time entanglement in both spontaneous discovery and booked calls.
+- **Creator continuity:** Anyone discovered in spontaneous Supertalk sessions can also share a verified `supertime.wtf/[username]` profile for ongoing 1:1 sessions.
+
+## Canonical Pages
+
+- [Home & Handle Claim](https://supertime.wtf/): Main landing page, instant handle claim, and browser live preview.
+- [Free Supertalk](https://supertime.wtf/supertalk): Dedicated guide and entry point for free browser-based 1:1 random video chat.
+- [Omegle Alternative Guide](https://supertime.wtf/omegle-alternative): Browser-first Omegle alternative overview and safety walkthrough.
+- [Live Supertalks Room](https://supertime.wtf/supertalks): Interactive 1:1 browser matching stage.
+- [Compare Omegle Alternatives](https://supertime.wtf/compare/omegle-alternatives): Objective feature comparison of Supertime (Free Supertalk), OmeTV, and Emerald Chat.
+- [Explore Creators](https://supertime.wtf/explore): Public directory of active Supertime handles and creators.
+- [Notes & Field Guides](https://supertime.wtf/notes): Essays and guides on random video chat, creator pricing, and time entanglement.
+- [Pricing](https://supertime.wtf/pricing): Free links plus optional Pro and Pro Plus plans.
+- [About](https://supertime.wtf/about): Mission ("solving time entanglement"), values, and team info.
+- [Roadmap](https://supertime.wtf/roadmap): Public feature roadmap.
+- [Protocol & Treasury](https://supertime.wtf/protocol): Open treasury and platform transparency details.
+- [Full LLM Reference](https://supertime.wtf/llms-full.txt): Extended markdown knowledge base for AI search engines.

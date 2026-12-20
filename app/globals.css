@@ -251,6 +251,8 @@ nextjs-portal {
   width: 33%;
   min-width: 280px;
   max-width: 400px;
+  height: 100%;
+  min-height: 0;
   border-right: 1px solid var(--chat-panel-divider);
   display: flex;
   flex-direction: column;
@@ -259,6 +261,11 @@ nextjs-portal {
 
 .chat-active-panel {
   flex: 1;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  min-width: 0;
+  position: relative;
   display: flex;
   flex-direction: column;
   overflow: hidden;
@@ -454,6 +461,7 @@ nextjs-portal {
   .chat-messages-panel {
     width: 100%;
     max-width: 100%;
+    border-right: none;
   }
   .chat-messages-panel.hidden-mobile {
     display: none;
@@ -725,4 +733,28 @@ nextjs-portal {
   box-shadow: none !important;
   padding-left: 0 !important;
   padding-right: 0 !important;
+}
+
+@keyframes supertime-ripple {
+  0% {
+    transform: scale(0.92);
+    opacity: 0;
+  }
+  18% {
+    opacity: 0.36;
+  }
+  100% {
+    transform: scale(1.62);
+    opacity: 0;
+  }
+}
+
+.supertime-ripple,
+.supertime-ripple-delayed {
+  will-change: transform, opacity;
+  animation: supertime-ripple 2.8s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+}
+
+.supertime-ripple-delayed {
+  animation-delay: -1.4s;
 }

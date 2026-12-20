@@ -1,4 +1,4 @@
-import { kv } from "@vercel/kv";
+import { kv } from '@/app/lib/kv';
 
 // ECONOMICS CONSTANTS
 export const PLATFORM_FEE_PERCENT = 0.2;

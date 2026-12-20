@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { currentUser } from '@clerk/nextjs/server';
-import { kv } from '@vercel/kv';
+import { kv, hasKV } from '@/app/lib/kv';
 import { ADMIN_EMAILS } from '../../../config';
 import { WithdrawalRequest } from '@/app/lib/economics';
 
@@ -8,11 +8,6 @@ export const dynamic = 'force-dynamic';
 
 const ADMIN_DATA_CACHE_TTL_MS = 30_000;
 let adminDataCache: { payload: Record<string, unknown>; expiresAt: number } | null = null;
-
-const hasKV = Boolean(
-  process.env.KV_URL ||
-    (process.env.KV_REST_API_URL && process.env.KV_REST_API_TOKEN)
-);
 
 export async function GET(req: NextRequest) {
   const user = await currentUser();

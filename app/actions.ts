@@ -1,37 +1,57 @@
 'use server';
-import { kv } from "@vercel/kv";
+import { kv } from '@/app/lib/kv';
 import { auth, currentUser } from "@clerk/nextjs/server";
 import { redirect } from "next/navigation";
 import { unstable_cache, revalidateTag } from "next/cache";
 
-// Helper to handle key migration (New vs Old)
+const USERNAME_CACHE_TTL_MS = 5 * 60 * 1000;
+const usernameCache = new Map<string, { value: string; expiresAt: number }>();
+
+// Helper to handle key migration (New vs Old) with short TTL cache + graceful KV failure handling
 export async function resolveUsername(emailRaw: string): Promise<string | null> {
   if (!process.env.KV_URL) return null;
 
   const email = emailRaw.toLowerCase().trim();
-
-  // 1. Try NEW key
-  let username = await kv.get<string>(`user:${email}:username`);
-
-  // 2. If not found, try OLD key
-  if (!username) {
-    username = await kv.get<string>(`email:${email}:username`);
-
-    // 3. If found in old key, MIGRATE to new key for future
-    if (username) {
-      console.log(`[MIGRATION] Migrating ${email} to new key format.`);
-      await kv.set(`user:${email}:username`, username);
-    }
+  const cached = usernameCache.get(email);
+  if (cached && cached.expiresAt > Date.now()) {
+    return cached.value;
   }
 
-  return username;
+  try {
+    // 1. Try NEW key
+    let username = await kv.get<string>(`user:${email}:username`);
+
+    // 2. If not found, try OLD key
+    if (!username) {
+      username = await kv.get<string>(`email:${email}:username`);
+
+      // 3. If found in old key, MIGRATE to new key for future
+      if (username) {
+        console.log(`[MIGRATION] Migrating ${email} to new key format.`);
+        await kv.set(`user:${email}:username`, username);
+      }
+    }
+
+    if (username) {
+      usernameCache.set(email, { value: username, expiresAt: Date.now() + USERNAME_CACHE_TTL_MS });
+    }
+
+    return username;
+  } catch (err) {
+    console.warn(`[resolveUsername] KV lookup failed for ${email}:`, err);
+    return cached?.value ?? null;
+  }
 }
 
 export async function checkAvailability(usernameRaw: string) {
   if (!process.env.KV_URL) return true; // Fail open if no KV
-  const username = usernameRaw.toLowerCase();
-  const owner = await kv.get(`owner:${username}`);
-  return !owner;
+  try {
+    const username = usernameRaw.toLowerCase();
+    const owner = await kv.get(`owner:${username}`);
+    return !owner;
+  } catch {
+    return true;
+  }
 }
 
 export async function getProfileImage(usernameRaw: string): Promise<string | null> {
@@ -60,7 +80,7 @@ export async function completeOnboarding(usernameRaw: string, role: 'creator' | 
   // Prevent claiming reserved names
   const reservedUsernames = [
     'admin', 'supertime', 'api', 'help', 'support', 'billing', 'auth',
-    'login', 'signup', 'dashboard', 'settings', 'null', 'undefined', 'studio', 'chat'
+    'login', 'signup', 'dashboard', 'settings', 'null', 'undefined', 'studio', 'chat', 'feed'
   ];
   if (reservedUsernames.includes(username)) {
     throw new Error("This username is reserved and cannot be claimed.");
@@ -83,6 +103,7 @@ export async function completeOnboarding(usernameRaw: string, role: 'creator' | 
   await kv.set(`owner:${username}`, email);
   await kv.set(`user:${email}:username`, username);
   await kv.set(`user:${email}:role`, role);
+  usernameCache.set(email, { value: username, expiresAt: Date.now() + USERNAME_CACHE_TTL_MS });
   
   // 4. Provision or update ST ID Protocol identity
   try {

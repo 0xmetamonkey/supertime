@@ -1,5 +1,5 @@
 import { auth, currentUser } from "@clerk/nextjs/server";
-import { kv } from "@vercel/kv";
+import { kv } from '@/app/lib/kv';
 import { redirect } from "next/navigation";
 import { resolveUsername } from "../actions";
 import { getDetailedWallet } from "../lib/economics";

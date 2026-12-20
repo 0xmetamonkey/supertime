@@ -1,107 +1,107 @@
 import { Ratelimit } from '@upstash/ratelimit';
-import { kv } from '@vercel/kv';
+import { kv as vercelKv } from '@vercel/kv';
+import { hasKV, isUsingTcpRedis, kv } from './kv';
 
-export const chatRatelimit = new Ratelimit({
-  redis: kv,
-  limiter: Ratelimit.slidingWindow(30, '60 s'),
-  prefix: 'rl:chat',
-});
+export interface RateLimitDescriptor {
+  prefix: string;
+  maxRequests: number;
+  windowSeconds: number;
+  upstash: Ratelimit;
+  limit: (key: string) => Promise<{ success: boolean }>;
+}
 
-export const tipRatelimit = new Ratelimit({
-  redis: kv,
-  limiter: Ratelimit.slidingWindow(10, '60 s'),
-  prefix: 'rl:tip',
-});
+async function limitViaDescriptor(
+  prefix: string,
+  maxRequests: number,
+  windowSeconds: number,
+  upstash: Ratelimit,
+  key: string
+): Promise<boolean> {
+  if (!isUsingTcpRedis) {
+    const { success } = await upstash.limit(key);
+    return success;
+  }
 
-export const paymentRatelimit = new Ratelimit({
-  redis: kv,
-  limiter: Ratelimit.slidingWindow(10, '60 s'),
-  prefix: 'rl:payment',
-});
+  const bucket = Math.floor(Date.now() / (windowSeconds * 1000));
+  const redisKey = `${prefix}:${key}:${bucket}`;
+  const count = await kv.incr(redisKey);
+  if (count === 1) {
+    await kv.expire(redisKey, windowSeconds + 2);
+  }
+  return count <= maxRequests;
+}
 
-export const extendRatelimit = new Ratelimit({
-  redis: kv,
-  limiter: Ratelimit.slidingWindow(20, '60 s'),
-  prefix: 'rl:extend',
-});
+function makeLimiter(
+  maxRequests: number,
+  windowStr: '60 s' | '10 m',
+  windowSeconds: number,
+  prefix: string
+): RateLimitDescriptor {
+  const upstash = new Ratelimit({
+    redis: vercelKv,
+    limiter: Ratelimit.slidingWindow(maxRequests, windowStr),
+    prefix,
+  });
 
-export const turnRatelimit = new Ratelimit({
-  redis: kv,
-  limiter: Ratelimit.slidingWindow(30, '60 s'),
-  prefix: 'rl:turn',
-});
+  return {
+    prefix,
+    maxRequests,
+    windowSeconds,
+    upstash,
+    async limit(key: string) {
+      if (!hasKV) return { success: true };
+      try {
+        const success = await limitViaDescriptor(prefix, maxRequests, windowSeconds, upstash, key);
+        return { success };
+      } catch {
+        return { success: true };
+      }
+    },
+  };
+}
 
-export const uploadRatelimit = new Ratelimit({
-  redis: kv,
-  limiter: Ratelimit.slidingWindow(15, '60 s'),
-  prefix: 'rl:upload',
-});
+export const chatRatelimit = makeLimiter(30, '60 s', 60, 'rl:chat');
+export const tipRatelimit = makeLimiter(10, '60 s', 60, 'rl:tip');
+export const paymentRatelimit = makeLimiter(10, '60 s', 60, 'rl:payment');
+export const extendRatelimit = makeLimiter(20, '60 s', 60, 'rl:extend');
+export const turnRatelimit = makeLimiter(30, '60 s', 60, 'rl:turn');
+export const uploadRatelimit = makeLimiter(15, '60 s', 60, 'rl:upload');
 
-// Paid upstream keys (Groq STT, Gemini voice, Google TTS). These routes used to
-// be wide open, so any visitor could drain the account balance by scripting them.
-export const aiRatelimit = new Ratelimit({
-  redis: kv,
-  limiter: Ratelimit.slidingWindow(12, '60 s'),
-  prefix: 'rl:ai',
-});
+// Paid upstream keys (Groq STT, Gemini voice, Google TTS).
+export const aiRatelimit = makeLimiter(12, '60 s', 60, 'rl:ai');
+export const broadcastRatelimit = makeLimiter(20, '60 s', 60, 'rl:broadcast');
+export const broadcastReadRatelimit = makeLimiter(150, '60 s', 60, 'rl:broadcast-read');
+export const waitlistRatelimit = makeLimiter(5, '10 m', 600, 'rl:waitlist');
 
-// Live-room chat is polled by viewers and posted by fans; keep floods away
-// without breaking a busy room.
-export const broadcastRatelimit = new Ratelimit({
-  redis: kv,
-  limiter: Ratelimit.slidingWindow(20, '60 s'),
-  prefix: 'rl:broadcast',
-});
-
-// Separate from the send limit: the room polls for history (SuperCall every 2s,
-// the Ably fallback every 3s), so a viewer can legitimately make ~50 reads a
-// minute. Throttling reads at the send rate would silence the chat for anyone
-// on a shared/carrier IP, so this only has to stop a scripted KV drain.
-export const broadcastReadRatelimit = new Ratelimit({
-  redis: kv,
-  limiter: Ratelimit.slidingWindow(150, '60 s'),
-  prefix: 'rl:broadcast-read',
-});
-
-export const waitlistRatelimit = new Ratelimit({
-  redis: kv,
-  limiter: Ratelimit.slidingWindow(5, '10 m'),
-  prefix: 'rl:waitlist',
-});
+async function limitViaActiveStore(limiter: RateLimitDescriptor, key: string): Promise<boolean> {
+  return limitViaDescriptor(
+    limiter.prefix,
+    limiter.maxRequests,
+    limiter.windowSeconds,
+    limiter.upstash,
+    key
+  );
+}
 
 /**
- * Safely enforce an Upstash rate limit when KV is configured; fails open cleanly in local dev.
+ * Safely enforce rate limits across Valkey/Redis or Upstash; fails open if unconfigured or unreachable.
  */
-export async function checkRateLimit(limiter: Ratelimit, key: string): Promise<boolean> {
-  if (!process.env.KV_REST_API_URL || !process.env.KV_REST_API_TOKEN) {
-    return true;
-  }
+export async function checkRateLimit(limiter: RateLimitDescriptor, key: string): Promise<boolean> {
+  if (!hasKV) return true;
   try {
-    const { success } = await limiter.limit(key);
-    return success;
+    return await limitViaActiveStore(limiter, key);
   } catch {
     return true;
   }
 }
 
 /**
- * Same as checkRateLimit, but an Upstash error means "denied" instead of "allowed".
- *
- * checkRateLimit fails open on purpose: a Redis blip should not lock a signed-in
- * user out of the app. That is the wrong trade for endpoints that create Razorpay
- * orders or spend paid inference keys, where the limiter is the only thing in front
- * of the endpoint. There, an unavailable limiter means unlimited, and unlimited on
- * a money or AI route is the incident.
- *
- * Still fails open when KV is simply not configured, so local dev works.
+ * Same as checkRateLimit, but fails closed if the store errors on money/AI routes.
  */
-export async function checkRateLimitStrict(limiter: Ratelimit, key: string): Promise<boolean> {
-  if (!process.env.KV_REST_API_URL || !process.env.KV_REST_API_TOKEN) {
-    return true;
-  }
+export async function checkRateLimitStrict(limiter: RateLimitDescriptor, key: string): Promise<boolean> {
+  if (!hasKV) return true;
   try {
-    const { success } = await limiter.limit(key);
-    return success;
+    return await limitViaActiveStore(limiter, key);
   } catch (error) {
     console.error('[Ratelimit] fail-closed: limiter unavailable, denying request', error);
     return false;

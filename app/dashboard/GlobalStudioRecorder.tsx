@@ -1,7 +1,8 @@
 /* eslint-disable @typescript-eslint/no-explicit-any, @typescript-eslint/no-unused-vars, react-hooks/exhaustive-deps, @next/next/no-img-element, jsx-a11y/alt-text */
 'use client';
 
-import React, { useState, useRef, useEffect } from 'react';
+import React, { useState, useRef, useEffect, Suspense } from 'react';
+import { usePathname, useSearchParams } from 'next/navigation';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
   Mic,
@@ -19,6 +20,8 @@ import {
   PenTool,
   Command,
   Shuffle,
+  Clock,
+  Pin,
 } from 'lucide-react';
 
 interface MediaBlock {
@@ -27,6 +30,7 @@ interface MediaBlock {
   url: string;
 }
 import { useAlertDialog } from '../components/AlertDialog';
+import ImagineButtonVisual from '../components/ImagineButtonIcon';
 
 type ImagineMood = 'obsidian' | 'parchment' | 'nocturne';
 
@@ -64,7 +68,9 @@ const SLASH_COMMANDS = [
   { id: 'media', icon: ImageIcon, desc: 'Upload media file', hotkey: 'u' },
 ];
 
-export default function GlobalStudioRecorder({ username }: { username: string }) {
+function GlobalStudioRecorderInner({ username }: { username: string }) {
+  const pathname = usePathname();
+  const searchParams = useSearchParams();
   // Pad States
   const [isExpanded, setIsExpanded] = useState(false);
   const [imagineMood, setImagineMood] = useState<ImagineMood>('obsidian');
@@ -72,6 +78,7 @@ export default function GlobalStudioRecorder({ username }: { username: string })
   const { alert: customAlert, AlertDialog } = useAlertDialog();
   const [draftText, setDraftText] = useState('');
   const [mediaBlocks, setMediaBlocks] = useState<MediaBlock[]>([]);
+  const [keepMediaPermanent, setKeepMediaPermanent] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   
   // Music Mode State
@@ -95,6 +102,43 @@ export default function GlobalStudioRecorder({ username }: { username: string })
     isRecordingRef.current = isRecording;
     isPausedRef.current = isPaused;
   }, [isRecording, isPaused]);
+
+  // Listen for toggle events dispatched by the mobile BottomNav Imagine button
+  useEffect(() => {
+    const onToggle = () => setIsExpanded((prev) => !prev);
+    const onOpen = () => setIsExpanded(true);
+    window.addEventListener('supertime:toggle-imagine', onToggle);
+    window.addEventListener('supertime:open-imagine', onOpen);
+    return () => {
+      window.removeEventListener('supertime:toggle-imagine', onToggle);
+      window.removeEventListener('supertime:open-imagine', onOpen);
+    };
+  }, []);
+
+  // Broadcast active draft/recording state so mobile BottomNav stays in sync
+  const hasActiveDraft = Boolean(draftText.trim() || mediaBlocks.length > 0 || isRecording);
+  useEffect(() => {
+    window.dispatchEvent(
+      new CustomEvent('supertime:imagine-state', {
+        detail: { isExpanded, hasActiveDraft, isRecording },
+      })
+    );
+  }, [isExpanded, hasActiveDraft, isRecording]);
+
+  const currentTab = searchParams?.get('tab');
+  const chatTo = searchParams?.get('to');
+  const isImmersiveRoute =
+    pathname?.startsWith('/admin') ||
+    pathname?.startsWith('/roulette') ||
+    pathname?.startsWith('/hourglass') ||
+    pathname?.startsWith('/supertalks') ||
+    pathname?.startsWith('/talktime') ||
+    pathname?.startsWith('/studio/room') ||
+    pathname?.startsWith('/sign-in') ||
+    pathname?.startsWith('/sign-up') ||
+    (pathname === '/dashboard' && currentTab === 'inbox' && Boolean(chatTo));
+
+  const hasImageBlock = mediaBlocks.some((b) => b.type === 'image');
 
   // Speech Recognition
   const recognitionRef = useRef<any>(null);
@@ -540,14 +584,25 @@ export default function GlobalStudioRecorder({ username }: { username: string })
             content: finalContent,
             audioUrl: finalAudioUrl,
             isLocked: false,
+            isPermanent: keepMediaPermanent,
           }
         })
       });
 
       if (!postRes.ok) throw new Error("Post creation failed");
+      const publishedWithImage = mediaBlocks.some((b) => b.type === 'image');
+      const wasPermanent = keepMediaPermanent;
+      setDraftText('');
+      setMediaBlocks([]);
+      setKeepMediaPermanent(false);
+      setIsExpanded(false);
       customAlert({
         title: 'Feast Published',
-        message: 'Audio Feast Published!',
+        message: publishedWithImage
+          ? wasPermanent
+            ? 'Published! Your photo is saved permanently.'
+            : 'Published! Your photo will stay live for 24 hours.'
+          : 'Audio Feast Published!',
         variant: 'success',
       });
     } catch (err) {
@@ -794,7 +849,35 @@ export default function GlobalStudioRecorder({ username }: { username: string })
 
               {/* Inline Media Gallery */}
               {mediaBlocks.length > 0 && (
-                <div className="flex flex-wrap gap-4 mt-12">
+                <div className="space-y-4 mt-12">
+                  {hasImageBlock && (
+                    <div className="flex flex-wrap items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setKeepMediaPermanent((v) => !v)}
+                        className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-semibold border transition-all cursor-pointer ${
+                          keepMediaPermanent
+                            ? 'bg-emerald-500/20 border-emerald-400/50 text-emerald-300'
+                            : isLightPaper
+                            ? 'bg-rose-500/15 border-rose-500/40 text-rose-700'
+                            : 'bg-rose-500/20 border-rose-400/40 text-rose-200'
+                        }`}
+                      >
+                        {keepMediaPermanent ? (
+                          <>
+                            <Pin className="w-3.5 h-3.5" />
+                            <span>Photo saved permanently</span>
+                          </>
+                        ) : (
+                          <>
+                            <Clock className="w-3.5 h-3.5" />
+                            <span>Photo expires in 24h · tap to keep forever</span>
+                          </>
+                        )}
+                      </button>
+                    </div>
+                  )}
+                  <div className="flex flex-wrap gap-4">
                   <AnimatePresence>
                     {mediaBlocks.map((block) => (
                       <motion.div
@@ -818,6 +901,7 @@ export default function GlobalStudioRecorder({ username }: { username: string })
                       </motion.div>
                     ))}
                   </AnimatePresence>
+                  </div>
                 </div>
               )}
             </div>
@@ -1092,30 +1176,33 @@ export default function GlobalStudioRecorder({ username }: { username: string })
         )}
       </AnimatePresence>
 
-      {/* Subtle Floating Imagine Pill Trigger */}
+      {/* Persistent Desktop Black Rotated-× (+) Create Button (mobile lives beside BottomNav) */}
       <AnimatePresence>
-        {!isExpanded && (
+        {!isExpanded && !isImmersiveRoute && (
           <motion.button
             type="button"
-            initial={{ scale: 0.9, opacity: 0, y: 10 }}
-            animate={{ scale: 1, opacity: 1, y: 0 }}
-            exit={{ scale: 0.9, opacity: 0, y: 10 }}
-            whileHover={{ scale: 1.03 }}
-            whileTap={{ scale: 0.97 }}
+            initial={{ scale: 0, opacity: 0 }}
+            animate={{ scale: 1, opacity: 1 }}
+            exit={{ scale: 0, opacity: 0 }}
+            whileHover={{ scale: 1.06 }}
+            whileTap={{ scale: 0.94 }}
             onClick={() => setIsExpanded(true)}
-            aria-label="Open Imagine brainstorm pad"
-            className="fixed bottom-24 md:bottom-6 right-5 md:right-6 z-[90] h-11 px-4 rounded-full bg-neutral-950/90 text-white border border-white/15 backdrop-blur-xl shadow-2xl hover:border-emerald-400/50 transition-all flex items-center gap-2 cursor-pointer group"
+            aria-label="Create post or record"
+            className="hidden md:flex fixed bottom-6 right-6 z-[90] w-[60px] h-[60px] rounded-full bg-[#0A0A0C] border border-white/[0.18] shadow-[0_12px_30px_rgba(0,0,0,0.34),inset_0_1px_1px_rgba(255,255,255,0.14)] items-center justify-center cursor-pointer transition-colors hover:border-white/35 group"
           >
-            {(draftText || mediaBlocks.length > 0 || isRecording) ? (
-              <span className="w-2 h-2 rounded-full bg-emerald-400 shadow-[0_0_8px_rgba(52,211,153,0.85)] animate-pulse" />
-            ) : (
-              <Sparkles className="w-4 h-4 text-emerald-400 group-hover:rotate-12 transition-transform" />
-            )}
-            <span className="text-xs font-semibold tracking-tight">Imagine</span>
+            <ImagineButtonVisual markSize={28} hasActiveDraft={hasActiveDraft} />
           </motion.button>
         )}
       </AnimatePresence>
       {AlertDialog}
     </>
+  );
+}
+
+export default function GlobalStudioRecorder({ username }: { username: string }) {
+  return (
+    <Suspense fallback={null}>
+      <GlobalStudioRecorderInner username={username} />
+    </Suspense>
   );
 }

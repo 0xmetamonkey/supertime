@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { auth, currentUser } from "@clerk/nextjs/server";
-import { kv } from "@vercel/kv";
+import { kv, hasKV } from '@/app/lib/kv';
 import { trackEvent, trackPlatformEvent, PlatformEventCategory } from "@/app/lib/analytics";
 
 const emailCache = new Map<string, { email: string; username?: string; expiresAt: number }>();
@@ -51,7 +51,7 @@ async function resolveActor(reqUserHint?: { username?: string }, skipKvLookup = 
       email = user?.emailAddresses?.[0]?.emailAddress?.toLowerCase();
       username = username || user?.username?.toLowerCase() || undefined;
       if (email) {
-        if (!username && (process.env.KV_URL || process.env.KV_REST_API_URL)) {
+        if (!username && hasKV) {
           username = (await kv.get<string>(`user:${email}:username`).catch(() => null))?.toLowerCase() || undefined;
         }
         emailCache.set(userId, { email, username, expiresAt: Date.now() + 1000 * 60 * 30 });

@@ -10,6 +10,8 @@ export interface PartnerMeta {
   videoRate: number;
   showPrice?: boolean;
   activity?: string;
+  location?: string;
+  profileImage?: string;
   displayName: string;
 }
 
@@ -39,6 +41,7 @@ interface UseRouletteSocketProps {
   onReaction?: (payload: { emoji: string }) => void;
   onChatMessage?: (payload: { id: string; text: string; ts: number }) => void;
   onPartnerActivity?: (payload: { activity: string }) => void;
+  onPartnerLocation?: (payload: { location: string }) => void;
   onQueued?: (payload: { queueLength: number }) => void;
   onWaitingForPeer?: (payload: { roomId: string }) => void;
   onRoomFull?: (payload: { roomId: string }) => void;
@@ -56,6 +59,7 @@ export function useRouletteSocket({
   onReaction,
   onChatMessage,
   onPartnerActivity,
+  onPartnerLocation,
   onQueued,
   onWaitingForPeer,
   onRoomFull,
@@ -99,6 +103,7 @@ export function useRouletteSocket({
     onReaction,
     onChatMessage,
     onPartnerActivity,
+    onPartnerLocation,
     onQueued,
     onWaitingForPeer,
     onRoomFull,
@@ -115,6 +120,7 @@ export function useRouletteSocket({
       onReaction,
       onChatMessage,
       onPartnerActivity,
+      onPartnerLocation,
       onQueued,
       onWaitingForPeer,
       onRoomFull,
@@ -129,6 +135,7 @@ export function useRouletteSocket({
     onReaction,
     onChatMessage,
     onPartnerActivity,
+    onPartnerLocation,
     onQueued,
     onWaitingForPeer,
     onRoomFull,
@@ -299,6 +306,10 @@ export function useRouletteSocket({
       callbacksRef.current.onPartnerActivity?.(data);
     });
 
+    socket.on('partner_location', (data: { location: string }) => {
+      callbacksRef.current.onPartnerLocation?.(data);
+    });
+
     socket.on('waiting_for_peer', (data: { roomId: string }) => {
       callbacksRef.current.onWaitingForPeer?.(data);
     });
@@ -420,6 +431,12 @@ export function useRouletteSocket({
     socketRef.current.emit('activity_update', { roomId: targetRoom, activity });
   }, [activeRoomId]);
 
+  const updateLocation = useCallback((location: string, roomId?: string) => {
+    if (!socketRef.current || !socketRef.current.connected) return;
+    const targetRoom = roomId || activeRoomId;
+    socketRef.current.emit('location_update', { roomId: targetRoom, location });
+  }, [activeRoomId]);
+
   return {
     socket: socketRef.current,
     isConnected,
@@ -434,6 +451,7 @@ export function useRouletteSocket({
     sendReaction,
     sendChatMessage,
     updateActivity,
+    updateLocation,
     onlineCount,
     status,
     connectionError,

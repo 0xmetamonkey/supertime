@@ -1,4 +1,4 @@
-import { kv } from "@vercel/kv";
+import { kv } from '@/app/lib/kv';
 
 export type PlanTier = 'free' | 'pro' | 'pro_plus' | 'enterprise';
 

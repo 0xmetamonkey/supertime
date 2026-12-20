@@ -123,7 +123,7 @@ export default function ChatInput({
   ];
 
   return (
-    <div className="px-4 py-3 shrink-0 relative">
+    <div className="px-4 sm:px-5 pt-3 pb-[max(0.875rem,env(safe-area-inset-bottom))] shrink-0 relative border-t border-border/60 bg-surface/95 backdrop-blur-xl">
       {/* Hidden file input */}
       <input
         ref={fileInputRef}

@@ -33,6 +33,8 @@ export default function ActiveChatWindow({ user, recipient, balance = 0, onBack,
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
   const [recipientRates, setRecipientRates] = useState<{ videoRate: number; audioRate: number } | null>(null);
+  const messagesScrollRef = useRef<HTMLDivElement>(null);
+  const hasInitialScrollRef = useRef(false);
   const SuperCallRef = useRef<any>(null);
   const callerRingbackRef = useRef<CallToneController | null>(null);
   const ringingCancelRef = useRef<{
@@ -305,10 +307,29 @@ export default function ActiveChatWindow({ user, recipient, balance = 0, onBack,
     }
   }, [user.username, recipient, onDeleteChat, onBack]);
 
-  // Auto-scroll on new messages
+  // Reset instant bottom-snap whenever switching recipient or reloading chat
   useEffect(() => {
-    chat.bottomRef.current?.scrollIntoView({ behavior: 'smooth' });
-  }, [chat.messages]); // eslint-disable-line react-hooks/exhaustive-deps
+    hasInitialScrollRef.current = false;
+  }, [recipient]);
+
+  // Snap instantly to latest message on open; smooth-scroll only for new incoming/sent messages near bottom
+  useEffect(() => {
+    const el = messagesScrollRef.current;
+    if (!el || chat.loading || chat.messages.length === 0) return;
+
+    if (!hasInitialScrollRef.current) {
+      el.scrollTop = el.scrollHeight;
+      hasInitialScrollRef.current = true;
+      return;
+    }
+
+    const lastMsg = chat.messages[chat.messages.length - 1];
+    const isFromMe = lastMsg?.from?.toLowerCase() === user.username?.toLowerCase();
+    const distanceFromBottom = el.scrollHeight - el.scrollTop - el.clientHeight;
+    if (isFromMe || distanceFromBottom < 180) {
+      el.scrollTo({ top: el.scrollHeight, behavior: 'smooth' });
+    }
+  }, [chat.messages, chat.loading, user.username]);
 
   const SuperCallComponent = SuperCallRef.current;
 
@@ -345,7 +366,10 @@ export default function ActiveChatWindow({ user, recipient, balance = 0, onBack,
         </AnimatePresence>
 
         {/* Messages Area */}
-        <div className="flex-1 overflow-y-auto px-5 py-4 chat-scroll">
+        <div
+          ref={messagesScrollRef}
+          className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden overscroll-none px-4 sm:px-5 py-4 chat-scroll"
+        >
           {chat.loading ? (
             <div className="flex items-center justify-center h-full">
               <div className="text-center">

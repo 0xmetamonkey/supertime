@@ -1,6 +1,6 @@
 import { auth, currentUser } from "@clerk/nextjs/server";
 import CreatorWrapper from "./CreatorWrapper";
-import { kv } from "@vercel/kv";
+import { kv } from '@/app/lib/kv';
 import { Metadata } from 'next';
 import { trackEvent } from "../lib/analytics";
 import { resolveUsername, getCachedCreatorProfileData } from "../actions";

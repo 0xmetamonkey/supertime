@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { kv } from '@vercel/kv';
+import { kv } from '@/app/lib/kv';
 import { getBotResponse } from '../../lib/bot-logic';
 import { chatRatelimit } from '../../lib/ratelimit';
 import { getIdentity, matchesIdentity } from '@/app/lib/identity';

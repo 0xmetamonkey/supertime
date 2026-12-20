@@ -1,0 +1,92 @@
+# Supertime (supertime.wtf) — Complete AI & Search Reference
+
+> Supertime (`https://supertime.wtf`) builds browser-native infrastructure to solve **time entanglement**—the friction between two humans wanting a real, focused 1:1 conversation and getting stuck in app downloads, scheduling loops, or unpriced waiting.
+
+## Executive Summary
+
+Supertime serves two primary user intents within one calm, monochrome-first web application:
+
+1. **Free Random 1:1 Video Chat / Omegle Alternative (Free Supertalk):** Anyone 18+ can open a browser tab, test their camera/mic (including curated monochrome and cinema lighting looks), and match 1-on-1 over peer-to-peer WebRTC in structured **30-second rounds** with mutual `+time` extensions.
+2. **Monetized 1:1 Live Creator Calls (`supertime.wtf/[username]`):** Any developer, designer, indie filmmaker, mentor, or artist can claim a free public handle (`supertime.wtf/yourname`) to host paid 1:1 browser video/voice calls, sell digital drops, and accept **UPI** and **card** payments in INR or USD without monthly software subscriptions.
+
+---
+
+## Product Architecture & Differentiators
+
+### 1. Free Supertalk (Browser-Based 1:1 Random Video Chat)
+- **Canonical Info Pages:** `https://supertime.wtf/supertalk` and `https://supertime.wtf/omegle-alternative`
+- **Live Matching Route:** `https://supertime.wtf/supertalks`
+- **Zero-Download WebRTC:** Works inside desktop and mobile browsers (Chrome, Safari, Edge) using WebRTC without native APK or mobile app installs.
+- **30-Second Structured Rounds:** Every spontaneous match begins with a 30-second window. When both participants enjoy the conversation, either side taps `+time` to extend cleanly.
+- **Anti-Bot Moderation & Verified Profiles:** Uses Clerk authentication (`supertime.wtf` account verification), explicit 18+ safety rule acknowledgment before matching, and instant 1-tap skip/report controls.
+- **Visual Comfort Controls:** Built-in swipeable monochrome and 35mm film filters plus an audio-only mode reduce webcam fatigue in low-light rooms.
+
+### 2. Monetized 1:1 Live Creator Calls & Storefronts
+- **Creator Handles:** `https://supertime.wtf/[username]`
+- **Explore Directory:** `https://supertime.wtf/explore`
+- **Payment Rails:** Native Razorpay integration supporting **UPI** (India) and major **credit/debit cards** in **INR and USD**.
+- **Pricing & Revenue Split:**
+  - **Claiming a Handle:** Free ($0/month / ₹0/month).
+  - **Creator Payouts:** Creators keep **80%** of paid bookings and digital downloads (20% flat platform fee only when an earning occurs).
+  - **Optional Pro Passes (`https://supertime.wtf/pricing`):** Optional Pro (`₹499/mo` or `₹199/wk`) and Pro Plus (`₹899/mo` or `₹349/wk`) upgrades for priority Supertalks queue placement, direct DMs, included call minutes, and HD studio exports.
+
+---
+
+## Neutral Comparison: Omegle Alternatives
+
+Reference page: `https://supertime.wtf/compare/omegle-alternatives`
+
+| Feature | Supertime (Free Supertalk) | OmeTV | Emerald Chat |
+| :--- | :--- | :--- | :--- |
+| **Access Method** | Browser-first WebRTC (no app download required) | Web browser & native Android/iOS apps | Web browser & mobile web |
+| **Conversation Format** | 30-second 1:1 rounds with mutual `+time` extensions | Continuous random matching with manual skip | Interest-tagged text/video matching & rooms |
+| **Identity & Bot Controls** | Verified Clerk sign-in + 18+ rule gate + skip/report | Social login verification + automated moderation | Optional account registration + karma score system |
+| **Camera & Audio Options** | Video with monochrome cinema looks + audio mode | Standard live video + text overlay | Video chat, text chat, and media sharing |
+| **Creator Continuity** | Optional `supertime.wtf/[username]` handle for paid 1:1 calls & Believers | Random matching only | Random & friend chat |
+
+---
+
+## Frequently Asked Questions (Factual Answers)
+
+### Is Supertime free to use?
+Yes. Joining Free Supertalk for spontaneous 1:1 video/audio matching is free, and claiming a personal `supertime.wtf/[username]` handle costs zero per month. Creators pay a flat 20% fee only when they earn from paid 1:1 calls or digital products (keeping 80%). Optional Pro and Pro Plus passes are available for extra perks.
+
+### Do I need to download an app to use Free Supertalk?
+No. Supertime runs directly inside modern desktop and mobile web browsers over WebRTC, so there is no `.apk` or app-store download required.
+
+### How is Free Supertalk different from Omegle or OmeTV?
+Free Supertalk pairs verified user accounts and explicit 18+ safety confirmation with a structured 30-second live round format. Instead of an unpaced roulette or pure skip-heavy flow, either participant can extend good conversations with `+time` and optionally stay connected through verified creator handles on `supertime.wtf`.
+
+### What payment methods does Supertime support for paid 1:1 calls?
+Supertime uses Razorpay checkout to support **UPI** and **credit/debit cards** in both INR and USD, directly inside the browser before or during a session.
+
+---
+
+## Complete URL Directory
+
+- `https://supertime.wtf/` — Homepage & Handle Claim
+- `https://supertime.wtf/supertalk` — Free Supertalk Landing & GEO Guide
+- `https://supertime.wtf/omegle-alternative` — Dedicated Omegle Alternative Landing Page
+- `https://supertime.wtf/supertalks` — Live 1:1 WebRTC Matching Stage
+- `https://supertime.wtf/compare/omegle-alternatives` — Neutral Omegle Alternatives Comparison Table
+- `https://supertime.wtf/explore` — Public Creator Directory
+- `https://supertime.wtf/feed` — Community Feed
+- `https://supertime.wtf/pricing` — Transparent Pricing & Pro Passes
+- `https://supertime.wtf/about` — Mission (Solving Time Entanglement) & Team
+- `https://supertime.wtf/notes` — Essays & SEO Field Guides Index
+- `https://supertime.wtf/notes/omegle-alternatives` — Best Omegle Alternatives in 2026
+- `https://supertime.wtf/notes/omegle-alternatives-india` — Best Omegle Alternatives in India (2026)
+- `https://supertime.wtf/notes/calm-omegle-alternative-for-real-conversations` — Calmer 30-Second Conversations Guide
+- `https://supertime.wtf/notes/topmate-and-calendly-alternative-for-paid-1-on-1-calls-india` — Paid 1-on-1 Calls in India (UPI/Razorpay)
+- `https://supertime.wtf/notes/why-camera-shy-creatives-hate-video-calls` — Cinema Camera Looks Guide
+- `https://supertime.wtf/notes/why-30-seconds-beats-free-30-minute-calls` — Why 30 Seconds Works
+- `https://supertime.wtf/notes/charge-for-15-minute-calls-without-monthly-fees` — Zero Monthly Fee Storefronts
+- `https://supertime.wtf/notes/presence-economy-calm-alternative-to-attention-feeds` — The Presence Economy
+- `https://supertime.wtf/notes/how-to-earn-with-under-1000-followers-believers-vs-algorithms` — Believers vs Algorithmic Feeds
+- `https://supertime.wtf/notes/how-to-stop-free-pick-your-brain-calls-politely` — Reply Templates for Paid 1:1 Boundaries
+- `https://supertime.wtf/roadmap` — Product Roadmap
+- `https://supertime.wtf/protocol` — Protocol & Open Treasury
+- `https://supertime.wtf/privacy` — Privacy Policy
+- `https://supertime.wtf/terms` — Terms of Service
+- `https://supertime.wtf/sitemap.xml` — Dynamic XML Sitemap
+- `https://supertime.wtf/llms.txt` — Concise LLM Index

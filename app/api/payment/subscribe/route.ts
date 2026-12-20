@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import Razorpay from 'razorpay';
-import { kv } from '@vercel/kv';
+import { kv } from '@/app/lib/kv';
 import { currentUser } from "@clerk/nextjs/server";
 import { sendEmail } from '@/app/lib/email';
 import { getPublicKeyId, verifyRazorpayPayment } from '@/app/lib/razorpay';

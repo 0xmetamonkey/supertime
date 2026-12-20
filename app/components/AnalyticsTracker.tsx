@@ -3,6 +3,7 @@
 import { useEffect, useRef } from 'react';
 import { usePathname } from 'next/navigation';
 import { useUser } from '@clerk/nextjs';
+import { initPostHogOnce } from './PostHogProvider';
 
 interface QueuedEvent {
   event: string;
@@ -57,6 +58,13 @@ function getDeviceInfo() {
 }
 
 function sendPayload(payload: Record<string, unknown>, useBeacon = false) {
+  if (
+    typeof window !== 'undefined' &&
+    process.env.NEXT_PUBLIC_ENABLE_DEV_ANALYTICS !== '1' &&
+    (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1')
+  ) {
+    return;
+  }
   const body = JSON.stringify(payload);
   if (useBeacon && typeof navigator !== 'undefined' && typeof navigator.sendBeacon === 'function') {
     try {
@@ -72,20 +80,6 @@ function sendPayload(payload: Record<string, unknown>, useBeacon = false) {
     body,
     keepalive: useBeacon,
   }).catch(() => {});
-}
-
-function getClickableLabel(el: HTMLElement): string | null {
-  const explicit = el.getAttribute('data-track') || el.getAttribute('aria-label');
-  if (explicit) return explicit.trim().slice(0, 60);
-
-  // Use textContent (not innerText) so we NEVER trigger a synchronous layout reflow on click!
-  const text = (el.textContent || '').replace(/\s+/g, ' ').trim();
-  if (text) return text.slice(0, 60);
-
-  if (el instanceof HTMLAnchorElement && el.getAttribute('href')) {
-    return el.getAttribute('href')!.slice(0, 60);
-  }
-  return el.tagName.toLowerCase();
 }
 
 export default function AnalyticsTracker() {
@@ -144,31 +138,12 @@ export default function AnalyticsTracker() {
     sessionIdRef.current = getOrCreateId(window.sessionStorage, SESSION_KEY, 's');
     visitorIdRef.current = getOrCreateId(window.localStorage, VISITOR_KEY, 'v');
 
-    const handleClick = (e: MouseEvent) => {
-      const target = e.target as HTMLElement | null;
-      if (!target) return;
-      // Only track explicitly opted-in CTAs to avoid burning KV/bandwidth on every UI click.
-      const clickable = target.closest('[data-track]') as HTMLElement | null;
-      if (!clickable) return;
-
-      const path = window.location.pathname;
-      const href = clickable instanceof HTMLAnchorElement ? clickable.getAttribute('href') || undefined : undefined;
-      // Defer DOM text extraction off the click handler's synchronous frame
-      queueMicrotask(() => {
-        const label = getClickableLabel(clickable);
-        if (!label) return;
-        enqueueEvent({
-          event: 'ui_click',
-          path,
-          label,
-          metadata: href ? { href: href.slice(0, 120) } : undefined,
-        });
-      });
-    };
-
     const handleError = (e: ErrorEvent) => {
       if (errorCountRef.current >= 5) return;
       errorCountRef.current += 1;
+      try {
+        initPostHogOnce()?.captureException(e.error || new Error(e.message || 'Unknown error'));
+      } catch {}
       enqueueEvent({
         event: 'client_error',
         path: window.location.pathname,
@@ -184,6 +159,9 @@ export default function AnalyticsTracker() {
       if (errorCountRef.current >= 5) return;
       errorCountRef.current += 1;
       const reason = e.reason instanceof Error ? e.reason.message : String(e.reason || 'Unhandled rejection');
+      try {
+        initPostHogOnce()?.captureException(e.reason instanceof Error ? e.reason : new Error(reason));
+      } catch {}
       enqueueEvent({
         event: 'client_error',
         path: window.location.pathname,
@@ -237,7 +215,6 @@ export default function AnalyticsTracker() {
       );
     };
 
-    document.addEventListener('click', handleClick, { passive: true });
     window.addEventListener('error', handleError);
     window.addEventListener('unhandledrejection', handleRejection);
     document.addEventListener('visibilitychange', handleVisibilityChange);
@@ -246,7 +223,6 @@ export default function AnalyticsTracker() {
     const heartbeatInterval = setInterval(sendHeartbeat, 60_000);
 
     return () => {
-      document.removeEventListener('click', handleClick);
       window.removeEventListener('error', handleError);
       window.removeEventListener('unhandledrejection', handleRejection);
       document.removeEventListener('visibilitychange', handleVisibilityChange);
@@ -283,6 +259,17 @@ export default function AnalyticsTracker() {
         }
       } catch {}
     }
+
+    // Send App Router pageview to PostHog (zero Upstash Redis usage).
+    try {
+      initPostHogOnce()?.capture('$pageview', {
+        $current_url: window.location.href,
+        path: pathname,
+        ...(utmSource ? { utm_source: utmSource } : {}),
+        ...(utmMedium ? { utm_medium: utmMedium } : {}),
+        ...(utmCampaign ? { utm_campaign: utmCampaign } : {}),
+      });
+    } catch {}
 
     sendPayload({
       event: 'page_view',

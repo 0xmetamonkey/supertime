@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { kv } from '@vercel/kv';
+import { kv } from '@/app/lib/kv';
 import { getIdentity } from '@/app/lib/identity';
 import { ADMIN_EMAILS } from '@/app/config';
 

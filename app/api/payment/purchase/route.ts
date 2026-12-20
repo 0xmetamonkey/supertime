@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import Razorpay from 'razorpay';
-import { kv } from '@vercel/kv';
+import { kv } from '@/app/lib/kv';
 import { currentUser } from "@clerk/nextjs/server";
 import { revalidatePath, revalidateTag } from 'next/cache';
 import { paymentRatelimit, checkRateLimitStrict } from '@/app/lib/ratelimit';

@@ -87,7 +87,7 @@ export default function MessagesPanel({ username, activeChatUser, onSelectChat, 
             </p>
           </div>
         ) : (
-          <div className="px-2 pb-2">
+          <div>
             {filtered.map((conv, i) => {
               const isActive = activeChatUser === conv.with;
               const isUnread = unreadFrom?.has(conv.with.toLowerCase());
@@ -95,10 +95,12 @@ export default function MessagesPanel({ username, activeChatUser, onSelectChat, 
                 <button
                   key={i}
                   onClick={() => onSelectChat(conv.with)}
-                  className={`conversation-item w-full text-left flex items-center gap-3 px-3 py-3 rounded-xl transition-all ${
+                  className={`conversation-item w-full text-left flex items-center gap-3 px-4 py-3.5 transition-all ${
                     isActive
-                      ? 'bg-background shadow-sm'
-                      : 'hover:bg-background/60'
+                      ? 'bg-background'
+                      : isUnread
+                        ? 'bg-neo-pink/[0.04] hover:bg-neo-pink/[0.08]'
+                        : 'hover:bg-background/60'
                   }`}
                 >
                   {/* Avatar */}

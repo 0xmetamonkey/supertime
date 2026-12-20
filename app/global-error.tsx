@@ -11,10 +11,10 @@ export default function GlobalError({
   useEffect(() => {
     console.error("[GlobalError]", error);
     try {
-      if (typeof window !== "undefined" && (window as any).posthog) {
-        (window as any).posthog.captureException(error);
+      if (typeof window !== "undefined") {
+        window.posthog?.captureException(error);
       }
-    } catch (_) {}
+    } catch {}
   }, [error]);
 
   return (

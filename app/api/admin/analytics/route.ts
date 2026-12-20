@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { currentUser } from '@clerk/nextjs/server';
-import { kv } from '@vercel/kv';
+import { kv, hasKV } from '@/app/lib/kv';
 import { ADMIN_EMAILS } from '@/app/config';
 import {
   getDevAnalyticsStore,
@@ -13,11 +13,6 @@ export const dynamic = 'force-dynamic';
 
 const ANALYTICS_CACHE_TTL_MS = 30_000;
 const analyticsCache = new Map<number, { payload: Record<string, unknown>; expiresAt: number }>();
-
-const hasKV = Boolean(
-  process.env.KV_URL ||
-    (process.env.KV_REST_API_URL && process.env.KV_REST_API_TOKEN)
-);
 
 function parseZRangeWithScores(raw: unknown): Array<{ name: string; count: number }> {
   if (!Array.isArray(raw) || raw.length === 0) return [];

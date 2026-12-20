@@ -24,6 +24,7 @@ import {
   HelpCircle,
   MessageSquare,
   Check,
+  Rss,
 } from 'lucide-react';
 import Link from 'next/link';
 import SafetyModal from './SafetyModal';
@@ -64,6 +65,7 @@ export default function Header() {
 
   // Prefetch common routes once so header navigation reacts instantly
   useEffect(() => {
+    router.prefetch('/feed');
     router.prefetch('/explore');
     router.prefetch('/dashboard');
     router.prefetch('/studio');
@@ -240,6 +242,21 @@ export default function Header() {
 
           {/* Right Controls Area */}
           <div className="flex items-center gap-2 sm:gap-3">
+            {/* Feed Link */}
+            <Link
+              href="/feed"
+              className={`hidden sm:flex items-center gap-1.5 px-3 py-1.5 rounded-full border text-xs font-medium transition-all cursor-pointer shadow-2xs group ${
+                pathname === '/feed'
+                  ? 'bg-foreground text-background border-foreground'
+                  : 'bg-surface/80 hover:bg-surface border-border/80 text-muted hover:text-foreground'
+              }`}
+              title="Feed"
+              aria-label="Open feed"
+            >
+              <Rss className={`w-3.5 h-3.5 transition-colors ${pathname === '/feed' ? 'text-background' : 'text-muted group-hover:text-foreground'}`} />
+              <span>Feed</span>
+            </Link>
+
             {/* Corner Search Button */}
             <Link
               href="/explore"
@@ -291,6 +308,15 @@ export default function Header() {
                   {/* Burger Menu Dropdown */}
                   {isBurgerMenuOpen && (
                     <div className="absolute right-0 mt-2 w-64 rounded-2xl bg-surface/95 backdrop-blur-2xl border border-border shadow-2xl p-2 z-50 animate-in fade-in slide-in-from-top-2 duration-150 space-y-1">
+                      <Link
+                        href="/feed"
+                        onClick={() => setIsBurgerMenuOpen(false)}
+                        className="flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-medium text-foreground hover:bg-background transition-colors"
+                      >
+                        <Rss className="w-4 h-4 text-orange-500" />
+                        <span>Feed</span>
+                      </Link>
+
                       <Link
                         href="/#how-it-works"
                         onClick={() => setIsBurgerMenuOpen(false)}
@@ -769,6 +795,15 @@ export default function Header() {
                       )}
 
                       <div className="border-t border-border/50 my-1" />
+
+                    <Link
+                      href="/feed"
+                      onClick={() => setIsProfileMenuOpen(false)}
+                      className="flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-medium text-foreground hover:bg-background transition-colors"
+                    >
+                      <Rss className="w-4 h-4 text-orange-500" />
+                      <span>Feed</span>
+                    </Link>
 
                     <Link
                       href="/supertalks"

@@ -264,6 +264,8 @@ function executeMatch(newUser, candidate, candidateIndex) {
       videoRate: candidate.videoRate || 0,
       showPrice: !!candidate.showPrice,
       activity: candidate.activity || '',
+      location: candidate.location || '',
+      profileImage: candidate.profileImage || '',
       displayName: candidate.displayName || 'Stranger',
     },
   });
@@ -281,6 +283,8 @@ function executeMatch(newUser, candidate, candidateIndex) {
       videoRate: newUser.videoRate || 0,
       showPrice: !!newUser.showPrice,
       activity: newUser.activity || '',
+      location: newUser.location || '',
+      profileImage: newUser.profileImage || '',
       displayName: newUser.displayName || 'Stranger',
     },
   });
@@ -454,6 +458,8 @@ io.on('connection', (socket) => {
       videoRate = 0,
       showPrice = false,
       activity = '',
+      location = '',
+      profileImage = '',
       displayName = 'Stranger',
       mode = 'video',
       preferPeerId = '',
@@ -478,6 +484,8 @@ io.on('connection', (socket) => {
       videoRate,
       showPrice: !!showPrice,
       activity: typeof activity === 'string' ? activity.slice(0, 32) : '',
+      location: typeof location === 'string' ? location.slice(0, 60) : '',
+      profileImage: typeof profileImage === 'string' ? profileImage.slice(0, 500) : '',
       displayName,
       mode: userMode,
     });
@@ -501,6 +509,8 @@ io.on('connection', (socket) => {
       videoRate,
       showPrice: !!showPrice,
       activity: typeof activity === 'string' ? activity.slice(0, 32) : '',
+      location: typeof location === 'string' ? location.slice(0, 60) : '',
+      profileImage: typeof profileImage === 'string' ? profileImage.slice(0, 500) : '',
       displayName,
       mode: userMode,
       preferPeerId: typeof preferPeerId === 'string' ? preferPeerId : '',
@@ -746,6 +756,19 @@ io.on('connection', (socket) => {
     }
     if (!roomId) return;
     socket.to(roomId).emit('partner_activity', { activity });
+  });
+
+  // 5d. Live location display update during call
+  socket.on('location_update', (data = {}) => {
+    if (!allowSocketEvent(socket.id, 'activity', 10, 10000)) return;
+    const roomId = data.roomId || socketToRoom.get(socket.id);
+    const location = typeof data.location === 'string' ? data.location.trim().slice(0, 60) : '';
+    const meta = socketMeta.get(socket.id);
+    if (meta) {
+      meta.location = location;
+    }
+    if (!roomId) return;
+    socket.to(roomId).emit('partner_location', { location });
   });
 
   // 6. Handle Disconnect

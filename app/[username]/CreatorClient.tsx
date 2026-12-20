@@ -1622,10 +1622,23 @@ export default function CreatorClient({
                       )}
                       
                       <div className="p-6">
-                        <div className="flex items-center gap-2 mb-3">
+                        <div className="flex flex-wrap items-center gap-2 mb-3">
                           <span className="text-[11px] font-semibold tracking-wide text-muted bg-background border border-border px-2.5 py-1 rounded-md">
                             {new Date(post.createdAt || parseInt(post.id) || Date.now()).toLocaleString('en-US', { month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit' })}
                           </span>
+                          {post.expiresAt && !post.isPermanent && !post.imageExpired && (
+                            <span
+                              className="flex items-center gap-1 text-[10px] font-semibold text-rose-600 dark:text-rose-400 bg-rose-500/10 px-2 py-1 rounded-md tabular-nums"
+                              suppressHydrationWarning
+                            >
+                              <Clock className="w-3 h-3" /> {Math.max(1, Math.ceil((post.expiresAt - Date.now()) / 3_600_000)) <= 1 && post.expiresAt - Date.now() < 3_600_000 ? `${Math.max(1, Math.ceil((post.expiresAt - Date.now()) / 60_000))}m left` : `${Math.max(1, Math.ceil((post.expiresAt - Date.now()) / 3_600_000))}h left`}
+                            </span>
+                          )}
+                          {post.imageExpired && (
+                            <span className="flex items-center gap-1 text-[10px] font-semibold text-muted bg-background border border-border px-2 py-1 rounded-md">
+                              <Clock className="w-3 h-3" /> Photo expired
+                            </span>
+                          )}
                           {post.isLocked && (
                             <span className="flex items-center gap-1 text-[10px] font-semibold text-amber-500 bg-amber-500/10 px-2 py-1 rounded-md">
                               <Sparkles className="w-3 h-3" /> Exclusive

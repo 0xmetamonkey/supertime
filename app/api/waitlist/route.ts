@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { kv } from '@vercel/kv';
+import { kv, hasKV } from '@/app/lib/kv';
 import { waitlistRatelimit, checkRateLimit } from '@/app/lib/ratelimit';
 import { trackPlatformEvent } from '@/app/lib/analytics';
 
@@ -27,7 +27,7 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: 'Too many requests. Please slow down.' }, { status: 429 });
     }
 
-    if (process.env.KV_REST_API_URL) {
+    if (hasKV) {
       // sadd is the dedupe signal; only append a row for a genuinely new address
       // so scripted submissions cannot grow the list without bound.
       const added = await kv.sadd('waitlist_emails', email);
@@ -55,7 +55,7 @@ export async function POST(req: NextRequest) {
 
 export async function GET() {
   try {
-    if (process.env.KV_REST_API_URL) {
+    if (hasKV) {
       const count = await kv.scard('waitlist_emails');
       return NextResponse.json({ count: count || 0 });
     }

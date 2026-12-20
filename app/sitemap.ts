@@ -1,5 +1,5 @@
 import type { MetadataRoute } from 'next';
-import { kv } from '@vercel/kv';
+import { kv } from '@/app/lib/kv';
 import { TEAM_MEMBERS } from './config';
 import { getAllNotes } from './lib/notes';
 
@@ -20,6 +20,24 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       priority: 1.0,
     },
     {
+      url: `${BASE_URL}/supertalk`,
+      lastModified: currentDate,
+      changeFrequency: 'weekly',
+      priority: 0.95,
+    },
+    {
+      url: `${BASE_URL}/omegle-alternative`,
+      lastModified: currentDate,
+      changeFrequency: 'weekly',
+      priority: 0.95,
+    },
+    {
+      url: `${BASE_URL}/compare/omegle-alternatives`,
+      lastModified: currentDate,
+      changeFrequency: 'weekly',
+      priority: 0.9,
+    },
+    {
       url: `${BASE_URL}/supertalks`,
       lastModified: currentDate,
       changeFrequency: 'hourly',
@@ -30,6 +48,12 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       lastModified: currentDate,
       changeFrequency: 'daily',
       priority: 0.9,
+    },
+    {
+      url: `${BASE_URL}/feed`,
+      lastModified: currentDate,
+      changeFrequency: 'daily',
+      priority: 0.85,
     },
     {
       url: `${BASE_URL}/about`,
