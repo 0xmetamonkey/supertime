@@ -12,6 +12,7 @@ import CameraMicSettingsButton from './components/CameraMicSettingsButton';
 import { getSavedSpeakerDeviceId, notifyNativeBluetoothWarmup, saveSpeakerDeviceId } from './utils/audioRouting';
 import HowItWorks from './components/landing/HowItWorks';
 import EarningsCalculator from './components/landing/EarningsCalculator';
+import HeroRecorderBar, { type HeroRecorderHandle } from './components/landing/HeroRecorderBar';
 import {
   CameraEffectToggles,
   CameraFilterId,
@@ -34,6 +35,7 @@ import {
   stepFaceMask,
 } from './utils/faceMaskRenderer';
 import { useSwipeFilmGesture } from './hooks/useSwipeFilmGesture';
+import { attachPalmGestureDetector } from './utils/palmGestureDetector';
 
 export default function LandingPageClient({
   session,
@@ -52,6 +54,14 @@ export default function LandingPageClient({
   const [error, setError] = useState('');
   const [onlineCount, setOnlineCount] = useState<number | null>(null);
   const [talkMode, setTalkMode] = useState<'video' | 'audio'>('video');
+  const [doubleTapRecordEnabled, setDoubleTapRecordEnabled] = useState(true);
+  const [palmGestureEnabled, setPalmGestureEnabled] = useState(false);
+  const [palmHoldProgress, setPalmHoldProgress] = useState(0);
+  const [palmCountdown, setPalmCountdown] = useState<number | null>(null);
+  const [palmStatus, setPalmStatus] = useState<'idle' | 'loading' | 'ready' | 'error'>('idle');
+  const recorderRef = useRef<HeroRecorderHandle | null>(null);
+  const lastTapRef = useRef<number>(0);
+  const countdownTimerRef = useRef<NodeJS.Timeout | null>(null);
   // The server already resolved the session for this request. Use it for the
   // first paint so a signed-in reload never renders the logged-out landing
   // page while Clerk's client bundle is still loading.
@@ -505,10 +515,86 @@ export default function LandingPageClient({
     effectToggles.videoFilters ? cameraFilter : 'natural'
   );
 
+  const cancelPalmCountdown = useCallback(() => {
+    if (countdownTimerRef.current) {
+      clearInterval(countdownTimerRef.current);
+      countdownTimerRef.current = null;
+    }
+    setPalmCountdown(null);
+  }, []);
+
+  const triggerPalmCountdown = useCallback(() => {
+    if (countdownTimerRef.current) return;
+    setPalmCountdown(3);
+    let remaining = 3;
+    countdownTimerRef.current = setInterval(() => {
+      remaining -= 1;
+      if (remaining <= 0) {
+        if (countdownTimerRef.current) {
+          clearInterval(countdownTimerRef.current);
+          countdownTimerRef.current = null;
+        }
+        setPalmCountdown(null);
+        recorderRef.current?.toggleRecording();
+      } else {
+        setPalmCountdown(remaining);
+      }
+    }, 1000);
+  }, []);
+
+  useEffect(() => {
+    if (!isLoggedIn || talkMode !== 'video' || !cameraActive || !palmGestureEnabled) {
+      setPalmHoldProgress(0);
+      setPalmStatus('idle');
+      return;
+    }
+
+    const detector = attachPalmGestureDetector(
+      () => videoRef.current,
+      () => triggerPalmCountdown(),
+      {
+        holdMs: 650,
+        cooldownMs: 5000,
+        onHoldProgress: (p) => setPalmHoldProgress(p),
+        onStatus: (s) => setPalmStatus(s),
+      }
+    );
+
+    return () => {
+      detector.stop();
+      setPalmHoldProgress(0);
+    };
+  }, [cameraActive, isLoggedIn, palmGestureEnabled, talkMode, triggerPalmCountdown]);
+
+  useEffect(() => {
+    return () => {
+      if (countdownTimerRef.current) clearInterval(countdownTimerRef.current);
+    };
+  }, []);
+
+  const handleViewfinderTap = useCallback(
+    (e: React.PointerEvent<HTMLDivElement>) => {
+      if (!doubleTapRecordEnabled) return;
+      const target = e.target as HTMLElement | null;
+      if (!target) return;
+      if (target.closest('[data-no-swipe="true"], button, a, input, select, textarea')) return;
+
+      const now = Date.now();
+      if (now - lastTapRef.current < 320) {
+        lastTapRef.current = 0;
+        recorderRef.current?.toggleRecording();
+      } else {
+        lastTapRef.current = now;
+      }
+    },
+    [doubleTapRecordEnabled]
+  );
+
   if (isLoggedIn) {
     return (
       <div
         className="h-[100dvh] bg-neutral-950 text-white font-sans select-none touch-none overscroll-none antialiased flex flex-col relative overflow-hidden cursor-grab active:cursor-grabbing"
+        onPointerUp={handleViewfinderTap}
         {...swipeGestureHandlers}
       >
         {/* Always-Visible Top Navigation Bar */}
@@ -596,9 +682,58 @@ export default function LandingPageClient({
           </div>
         )}
 
-        {/* Full-Width Top-Right Corner: Compact Round Device Controls Button + Popover */}
+        {/* Samsung-Style Palm Hold Progress Ring */}
+        {palmHoldProgress > 0 && palmCountdown === null && (
+          <div className="fixed inset-0 flex items-center justify-center pointer-events-none z-30">
+            <div className="px-4 py-2 rounded-full bg-black/75 backdrop-blur-xl border border-white/20 text-white shadow-2xl flex items-center gap-2.5">
+              <span className="text-sm">✋</span>
+              <div className="w-16 h-1.5 rounded-full bg-white/20 overflow-hidden">
+                <div
+                  className="h-full bg-white transition-all duration-100"
+                  style={{ width: `${Math.round(palmHoldProgress * 100)}%` }}
+                />
+              </div>
+              <span className="text-[10px] font-mono uppercase tracking-wider text-neutral-300">
+                Hold
+              </span>
+            </div>
+          </div>
+        )}
+
+        {/* Samsung-Style 3-2-1 Palm Countdown Overlay */}
+        {palmCountdown !== null && (
+          <div
+            data-no-swipe="true"
+            onClick={cancelPalmCountdown}
+            className="fixed inset-0 z-40 flex flex-col items-center justify-center bg-black/30 backdrop-blur-[2px] cursor-pointer"
+          >
+            <div className="w-28 h-28 rounded-full bg-black/70 border border-white/30 flex items-center justify-center shadow-2xl">
+              <span className="text-5xl font-bold tracking-tight text-white tabular-nums">
+                {palmCountdown}
+              </span>
+            </div>
+            <span className="mt-3 px-3 py-1 rounded-full bg-black/70 border border-white/15 text-[11px] text-neutral-300">
+              Tap anywhere to cancel
+            </span>
+          </div>
+        )}
+
+        {/* Full-Width Top-Right Corner: Quiet Recorder + Archive + Device Controls */}
         <div className="relative z-30 shrink-0 w-full px-4 sm:px-6 pt-3 sm:pt-4 flex justify-end pointer-events-none">
-          <div className="pointer-events-auto">
+          <div className="pointer-events-auto flex items-center gap-1.5">
+            <HeroRecorderBar
+              ref={recorderRef}
+              talkMode={talkMode}
+              cameraActive={cameraActive}
+              cameraStreamRef={streamRef}
+              videoElementRef={videoRef}
+              maskCanvasRef={maskOverlayRef}
+              selectedAudioId={selectedAudioId}
+              activeFilterLabel={activeFilmPreset.label}
+              activeFilterPreset={activeFilmPreset}
+              faceMaskActive={effectToggles.faceGestures && faceMask !== 'none'}
+              username={savedUsername}
+            />
             <CameraMicSettingsButton
               mode={talkMode}
               videoDevices={videoDevices}
@@ -629,6 +764,11 @@ export default function LandingPageClient({
               cameraFallbackLabel={cameraActive ? 'Camera Connected' : 'Default Camera'}
               effectToggles={effectToggles}
               onToggleEffect={toggleEffect}
+              doubleTapRecord={doubleTapRecordEnabled}
+              onToggleDoubleTapRecord={() => setDoubleTapRecordEnabled((v) => !v)}
+              palmRecord={palmGestureEnabled}
+              palmRecordStatus={palmStatus}
+              onTogglePalmRecord={() => setPalmGestureEnabled((v) => !v)}
             />
           </div>
         </div>

@@ -4,7 +4,7 @@ import React, { useState } from 'react';
 import { createPortal } from 'react-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import { X, Check } from 'lucide-react';
-import { useUser } from '@clerk/nextjs';
+import { useAuth, useClerk, useUser } from '@clerk/nextjs';
 import { startPlanUpgrade, planSuccessMessage } from '@/app/lib/planCheckout';
 
 interface UpgradeModalProps {
@@ -20,6 +20,8 @@ export default function UpgradeModal({ isOpen, onClose }: UpgradeModalProps) {
   const [billingCycle, setBillingCycle] = useState<BillingCycle>('weekly');
   const [isLoading, setIsLoading] = useState(false);
   const [status, setStatus] = useState<{ title: string; message: string; variant: 'success' | 'error' } | null>(null);
+  const { isSignedIn } = useAuth();
+  const { openSignIn } = useClerk();
   const { user } = useUser();
 
   if (!isOpen) return null;
@@ -55,6 +57,12 @@ export default function UpgradeModal({ isOpen, onClose }: UpgradeModalProps) {
   };
 
   const handleUpgrade = async () => {
+    if (!isSignedIn) {
+      const url = typeof window !== 'undefined' ? window.location.pathname : '/';
+      openSignIn({ fallbackRedirectUrl: url, signUpFallbackRedirectUrl: url });
+      return;
+    }
+
     setIsLoading(true);
     setStatus(null);
     const result = await startPlanUpgrade({
@@ -79,7 +87,7 @@ export default function UpgradeModal({ isOpen, onClose }: UpgradeModalProps) {
 
   const modal = (
     <AnimatePresence>
-      <div className="fixed inset-0 z-50 flex items-center justify-center p-4 select-none">
+      <div className="fixed inset-0 z-[600] flex items-center justify-center p-4 select-none">
         {/* Backdrop */}
         <motion.div
           initial={{ opacity: 0 }}
