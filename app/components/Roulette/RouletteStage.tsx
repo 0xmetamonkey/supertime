@@ -28,7 +28,6 @@ import {
   MonitorPlay,
   AudioLines,
   MapPin,
-  User,
 } from 'lucide-react';
 import {
   CameraEffectToggles,
@@ -49,7 +48,7 @@ import { useIdleVisibility } from '@/app/hooks/useIdleVisibility';
 import { useCallKeepAlive } from '@/app/hooks/useCallKeepAlive';
 import CameraMicSettingsButton from '@/app/components/CameraMicSettingsButton';
 import Link from 'next/link';
-import AudioMeter from './AudioMeter';
+import { VoiceAvatar } from './AudioMeter';
 import {
   ScreenShareButton,
   LocalScreenSharePill,
@@ -321,6 +320,10 @@ export default function RouletteStage({
       if (savedLoc) {
         setCustomLocation(savedLoc);
       }
+      const cachedGeo = sessionStorage.getItem('supertime_geo_label');
+      if (cachedGeo) {
+        setDetectedLocation(cachedGeo);
+      }
     } catch {}
 
     fetch('/api/geo')
@@ -328,6 +331,9 @@ export default function RouletteStage({
       .then((data) => {
         if (data?.label && typeof data.label === 'string') {
           setDetectedLocation(data.label);
+          try {
+            sessionStorage.setItem('supertime_geo_label', data.label);
+          } catch {}
         }
       })
       .catch(() => {});
@@ -703,10 +709,10 @@ export default function RouletteStage({
   });
 
   useEffect(() => {
-    if (roomId) {
-      socketUpdateLocation(effectiveLocation, roomId);
+    if (isSocketConnected && (roomId || sessionState === 'searching')) {
+      socketUpdateLocation(effectiveLocation, roomId || undefined);
     }
-  }, [effectiveLocation, roomId, socketUpdateLocation]);
+  }, [effectiveLocation, roomId, sessionState, isSocketConnected, socketUpdateLocation]);
 
   // Ship every ICE candidate that was gathered before the room existed.
   const flushPendingLocalCandidates = useCallback(
@@ -981,18 +987,28 @@ export default function RouletteStage({
   // Attach local media stream to local video element
   useEffect(() => {
     const video = localVideoRef.current;
-    if (video && localStream) {
-      video.srcObject = localStream;
-      video.muted = true;
-      video.setAttribute('playsinline', 'true');
-      video.setAttribute('webkit-playsinline', 'true');
+    if (!video || !localStream) return;
+
+    video.srcObject = localStream;
+    video.muted = true;
+    video.defaultMuted = true;
+    video.setAttribute('playsinline', 'true');
+    video.setAttribute('webkit-playsinline', 'true');
+
+    const ensurePlaying = () => {
       const playPromise = video.play();
       if (playPromise !== undefined) {
         playPromise.catch((err) => {
           console.warn('[WebRTC] Local video play error (will retry on touch):', err);
         });
       }
-    }
+    };
+
+    ensurePlaying();
+    video.addEventListener('loadedmetadata', ensurePlaying);
+    return () => {
+      video.removeEventListener('loadedmetadata', ensurePlaying);
+    };
   }, [localStream]);
 
   // Attach remote media stream to remote video & audio elements
@@ -1969,13 +1985,14 @@ export default function RouletteStage({
           {/* Audio-Only Mode Voice Stage for Remote Peer */}
           {callMode === 'audio' && remoteStream && (
             <div className="absolute inset-0 flex flex-col items-center justify-center bg-neutral-950 z-15 p-6 text-center select-none">
-              <div className="relative flex items-center justify-center mb-6">
-                <div className="w-40 h-40 rounded-full bg-white/5 animate-ping absolute" />
-                <div className="w-32 h-32 rounded-full bg-white/10 animate-pulse absolute" />
-                <div className="w-24 h-24 rounded-full bg-neutral-900 flex items-center justify-center text-3xl font-bold text-white shadow-2xl relative z-10 border border-white/20">
-                  {(partnerMeta?.displayName || partnerMeta?.username || 'S')[0].toUpperCase()}
-                </div>
-              </div>
+              <VoiceAvatar
+                src={partnerMeta?.profileImage}
+                fallbackText={(partnerMeta?.displayName || partnerMeta?.username || 'S')[0].toUpperCase()}
+                stream={remoteStream}
+                size="lg"
+                status={sessionState}
+                className="mb-6"
+              />
 
               <div className="space-y-2 z-10">
                 <div className="flex items-center justify-center gap-2">
@@ -2102,30 +2119,13 @@ export default function RouletteStage({
 
           {/* Partner Status Overlay Tag (Below top bar row on all viewports so there is zero overlap) */}
           <div className={`absolute top-14 left-3 sm:top-16 sm:left-4 2xl:top-20 2xl:left-6 z-20 flex items-center gap-2 bg-black/70 backdrop-blur-md pl-1.5 pr-3 py-1 2xl:pl-2 2xl:pr-4 2xl:py-1.5 rounded-full border border-white/10 text-xs 2xl:text-sm text-left max-w-[calc(100%-2rem)] sm:max-w-[calc(100%-6rem)] ${idleHudClass}`}>
-            {/* Partner DP */}
-            <div className="relative shrink-0">
-              {partnerMeta?.profileImage ? (
-                // eslint-disable-next-line @next/next/no-img-element
-                <img
-                  src={partnerMeta.profileImage}
-                  alt=""
-                  className="w-6 h-6 sm:w-7 sm:h-7 rounded-full object-cover border border-white/20"
-                />
-              ) : (
-                <div className="w-6 h-6 sm:w-7 sm:h-7 rounded-full bg-white/10 border border-white/15 flex items-center justify-center">
-                  <User className="w-3.5 h-3.5 text-neutral-300" />
-                </div>
-              )}
-              <span
-                className={`absolute -bottom-0.5 -right-0.5 w-2 h-2 rounded-full ring-2 ring-black ${
-                  sessionState === 'connected'
-                    ? 'bg-white'
-                    : sessionState === 'connecting'
-                    ? 'bg-neutral-300 animate-ping'
-                    : 'bg-neutral-500'
-                }`}
-              />
-            </div>
+            {/* Partner DP with integrated live voice activity indicator */}
+            <VoiceAvatar
+              src={partnerMeta?.profileImage}
+              stream={remoteStream}
+              size="sm"
+              status={sessionState}
+            />
 
             <div className="min-w-0 flex flex-col">
               <div className="flex items-center gap-1.5 min-w-0">
@@ -2158,14 +2158,6 @@ export default function RouletteStage({
               isSpotlight={isScreenSpotlight}
               onToggleSpotlight={() => setIsScreenSpotlight((prev) => !prev)}
             />
-
-            {/* Remote Audio Meter */}
-            {remoteStream && (
-              <AudioMeter
-                stream={remoteStream}
-                className="absolute bottom-3 md:bottom-24 2xl:bottom-28 right-4 2xl:right-6 z-20"
-              />
-            )}
           </div>
         </div>
 
@@ -2222,21 +2214,14 @@ export default function RouletteStage({
           {/* Audio-Only Mode Voice Stage for Local User */}
           {callMode === 'audio' && (
             <div className="absolute inset-0 flex flex-col items-center justify-center bg-neutral-950 z-20 p-6 text-center select-none">
-              <div className="relative flex items-center justify-center mb-5">
-                <div className="w-32 h-32 rounded-full bg-white/5 animate-pulse absolute" />
-                {initialUserMeta?.profileImage ? (
-                  // eslint-disable-next-line @next/next/no-img-element
-                  <img
-                    src={initialUserMeta.profileImage}
-                    alt=""
-                    className="w-20 h-20 rounded-full object-cover shadow-xl relative z-10 border border-white/20"
-                  />
-                ) : (
-                  <div className="w-20 h-20 rounded-full bg-neutral-900 flex items-center justify-center text-2xl font-bold text-white shadow-xl relative z-10 border border-white/20">
-                    You
-                  </div>
-                )}
-              </div>
+              <VoiceAvatar
+                src={initialUserMeta?.profileImage}
+                fallbackText="You"
+                stream={localStream}
+                isMuted={isAudioMuted}
+                size="lg"
+                className="mb-5"
+              />
               <p className="text-base font-bold text-white">Your Voice</p>
               <div className="mt-2 inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/10 text-xs text-neutral-300">
                 {isAudioMuted ? (
@@ -2311,22 +2296,13 @@ export default function RouletteStage({
               title="Set what you're doing right now"
               className="flex flex-row-reverse items-center gap-2 bg-black/70 hover:bg-black/85 backdrop-blur-md pr-1.5 pl-3 py-1 2xl:pr-2 2xl:pl-4 2xl:py-1.5 rounded-full border border-white/15 text-xs 2xl:text-sm cursor-pointer transition-colors focus-visible:ring-2 focus-visible:ring-white focus-visible:outline-none max-w-[calc(100vw-2rem)] sm:max-w-[320px]"
             >
-              {/* Local User DP */}
-              <div className="relative shrink-0">
-                {initialUserMeta?.profileImage ? (
-                  // eslint-disable-next-line @next/next/no-img-element
-                  <img
-                    src={initialUserMeta.profileImage}
-                    alt=""
-                    className="w-6 h-6 sm:w-7 sm:h-7 rounded-full object-cover border border-white/20"
-                  />
-                ) : (
-                  <div className="w-6 h-6 sm:w-7 sm:h-7 rounded-full bg-white/10 border border-white/15 flex items-center justify-center">
-                    <User className="w-3.5 h-3.5 text-neutral-300" />
-                  </div>
-                )}
-                <span className="absolute -bottom-0.5 -right-0.5 w-2 h-2 rounded-full ring-2 ring-black bg-white" />
-              </div>
+              {/* Local User DP with integrated live voice activity indicator */}
+              <VoiceAvatar
+                src={initialUserMeta?.profileImage}
+                stream={localStream}
+                isMuted={isAudioMuted}
+                size="sm"
+              />
 
               <div className="min-w-0 flex flex-col items-end text-right">
                 <div className="flex items-center gap-1.5 min-w-0">
@@ -2342,12 +2318,6 @@ export default function RouletteStage({
                     {initialUserMeta?.displayName || 'You'}
                   </span>
                 </div>
-                {effectiveLocation && (
-                  <span className="inline-flex items-center gap-1 text-[10px] 2xl:text-[11px] text-neutral-400 truncate leading-tight mt-0.5">
-                    <MapPin className="w-2.5 h-2.5 text-neutral-400 shrink-0" />
-                    <span className="truncate">{effectiveLocation}</span>
-                  </span>
-                )}
               </div>
             </button>
 
@@ -2446,16 +2416,6 @@ export default function RouletteStage({
               )}
             </AnimatePresence>
           </div>
-
-          {/* Local Audio Meter */}
-          {localStream && (
-            <div className={`absolute bottom-20 sm:bottom-24 2xl:bottom-28 right-3 sm:right-4 2xl:right-6 z-20 flex items-center pointer-events-none select-none ${idleHudClass}`}>
-              <AudioMeter
-                stream={localStream}
-                isMuted={isAudioMuted}
-              />
-            </div>
-          )}
         </div>
 
         {/* Floating Emojis Across Entire Viewport */}
@@ -2795,26 +2755,26 @@ export default function RouletteStage({
                           setIsControlsPopoutOpen(false);
                         }}
                       />
-
-                      {canPiP && isRemoteVideoPlaying && (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            void togglePiP();
-                            setIsControlsPopoutOpen(false);
-                          }}
-                          aria-pressed={isPiPActive}
-                          title={isPiPActive ? 'Exit Floating Mini Window' : 'Pop Out Mini Window'}
-                          className={`p-2.5 rounded-full transition-all active:scale-95 border cursor-pointer ${
-                            isPiPActive
-                              ? 'bg-white text-black border-white'
-                              : 'bg-neutral-900/90 text-white border-white/10 hover:bg-neutral-800'
-                          }`}
-                        >
-                          <PictureInPicture2 className="w-4 h-4" />
-                        </button>
-                      )}
                     </>
+                  )}
+
+                  {canPiP && (callMode === 'audio' ? sessionState === 'connected' : isRemoteVideoPlaying) && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        void togglePiP();
+                        setIsControlsPopoutOpen(false);
+                      }}
+                      aria-pressed={isPiPActive}
+                      title={isPiPActive ? 'Exit Floating Mini Window' : 'Pop Out Mini Window'}
+                      className={`p-2.5 rounded-full transition-all active:scale-95 border cursor-pointer ${
+                        isPiPActive
+                          ? 'bg-white text-black border-white'
+                          : 'bg-neutral-900/90 text-white border-white/10 hover:bg-neutral-800'
+                      }`}
+                    >
+                      <PictureInPicture2 className="w-4 h-4" />
+                    </button>
                   )}
                 </div>
 
@@ -2922,23 +2882,23 @@ export default function RouletteStage({
                     canScreenShare={canScreenShare}
                     onToggle={toggleScreenShare}
                   />
-
-                  {canPiP && isRemoteVideoPlaying && (
-                    <button
-                      type="button"
-                      onClick={() => void togglePiP()}
-                      aria-pressed={isPiPActive}
-                      title={isPiPActive ? 'Exit Floating Mini Window' : 'Pop Out Mini Window (keeps visible across tabs)'}
-                      className={`p-2 sm:p-3 2xl:p-3.5 rounded-full transition-all active:scale-95 border cursor-pointer focus-visible:ring-2 focus-visible:ring-white focus-visible:outline-none ${
-                        isPiPActive
-                          ? 'bg-white text-black border-white'
-                          : 'bg-neutral-900/90 text-white border-white/10 hover:bg-neutral-800'
-                      }`}
-                    >
-                      <PictureInPicture2 className="w-4 h-4 sm:w-5 sm:h-5 2xl:w-6 2xl:h-6" />
-                    </button>
-                  )}
                 </>
+              )}
+
+              {canPiP && (callMode === 'audio' ? sessionState === 'connected' : isRemoteVideoPlaying) && (
+                <button
+                  type="button"
+                  onClick={() => void togglePiP()}
+                  aria-pressed={isPiPActive}
+                  title={isPiPActive ? 'Exit Floating Mini Window' : 'Pop Out Mini Window (keeps visible across tabs)'}
+                  className={`p-2 sm:p-3 2xl:p-3.5 rounded-full transition-all active:scale-95 border cursor-pointer focus-visible:ring-2 focus-visible:ring-white focus-visible:outline-none ${
+                    isPiPActive
+                      ? 'bg-white text-black border-white'
+                      : 'bg-neutral-900/90 text-white border-white/10 hover:bg-neutral-800'
+                  }`}
+                >
+                  <PictureInPicture2 className="w-4 h-4 sm:w-5 sm:h-5 2xl:w-6 2xl:h-6" />
+                </button>
               )}
             </div>
           )}

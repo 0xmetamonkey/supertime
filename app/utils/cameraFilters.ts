@@ -275,8 +275,15 @@ export function createFilteredVideoPipeline(
 
   const video = document.createElement('video');
   video.muted = true;
+  video.defaultMuted = true;
   video.playsInline = true;
   video.autoplay = true;
+  video.setAttribute('playsinline', 'true');
+  video.setAttribute('webkit-playsinline', 'true');
+  video.setAttribute('aria-hidden', 'true');
+  video.style.cssText =
+    'position:fixed;left:-9999px;top:-9999px;width:1px;height:1px;opacity:0;pointer-events:none;';
+  document.body?.appendChild(video);
   video.srcObject = new MediaStream([initialSourceTrack]);
 
   const canvas = document.createElement('canvas');
@@ -305,79 +312,103 @@ export function createFilteredVideoPipeline(
 
   const drawFrame = () => {
     if (destroyed || !ctx) return;
-    syncCanvasDimensions();
-    const w = canvas.width;
-    const h = canvas.height;
+    try {
+      if (video.paused && video.readyState >= 2) {
+        video.play().catch(() => {});
+      }
+      syncCanvasDimensions();
+      const w = canvas.width;
+      const h = canvas.height;
 
-    if (video.readyState >= 2) {
-      ctx.save();
-      try {
-        if ('filter' in ctx) {
-          ctx.filter = activeFilter.cssFilter;
+      if (video.readyState >= 2) {
+        ctx.save();
+        try {
+          if ('filter' in ctx) {
+            ctx.filter = activeFilter.cssFilter;
+          }
+          ctx.drawImage(video, 0, 0, w, h);
+        } catch {
+          try {
+            if ('filter' in ctx) ctx.filter = 'none';
+            ctx.drawImage(video, 0, 0, w, h);
+          } catch {}
+        } finally {
+          if ('filter' in ctx) {
+            try { ctx.filter = 'none'; } catch {}
+          }
+          ctx.restore();
         }
-      } catch {}
-      ctx.drawImage(video, 0, 0, w, h);
-      ctx.restore();
 
-      if (activeFilter.tint && activeFilter.tint.opacity > 0) {
-        ctx.save();
-        ctx.globalAlpha = activeFilter.tint.opacity;
-        ctx.fillStyle = activeFilter.tint.color;
-        ctx.fillRect(0, 0, w, h);
-        ctx.restore();
-      }
+        if (activeFilter.tint && activeFilter.tint.opacity > 0) {
+          ctx.save();
+          ctx.globalAlpha = activeFilter.tint.opacity;
+          ctx.fillStyle = activeFilter.tint.color;
+          ctx.fillRect(0, 0, w, h);
+          ctx.restore();
+        }
 
-      if (activeMask !== 'none') {
-        if (!faceTracker) faceTracker = new FacePoseTracker();
-        const now = performance.now();
-        const pose = faceTracker.update(video, now);
-        if (pose) {
-          const vw = video.videoWidth || w;
-          const vh = video.videoHeight || h;
-          const box = mapPoseToCoverBox(pose, vw, vh, w, h, false);
-          drawLaughsFaceMask(ctx, box, activeMask, now);
+        if (activeMask !== 'none') {
+          try {
+            if (!faceTracker) faceTracker = new FacePoseTracker();
+            const now = performance.now();
+            const pose = faceTracker.update(video, now);
+            if (pose) {
+              const vw = video.videoWidth || w;
+              const vh = video.videoHeight || h;
+              const box = mapPoseToCoverBox(pose, vw, vh, w, h, false);
+              drawLaughsFaceMask(ctx, box, activeMask, now);
+            }
+          } catch {}
+        }
+
+        if (activeFilter.vignette > 0) {
+          ctx.save();
+          const outerR = Math.hypot(w, h) * 0.56;
+          const grad = ctx.createRadialGradient(w * 0.5, h * 0.5, outerR * 0.35, w * 0.5, h * 0.5, outerR);
+          grad.addColorStop(0, 'rgba(0, 0, 0, 0)');
+          grad.addColorStop(1, `rgba(0, 0, 0, ${activeFilter.vignette})`);
+          ctx.fillStyle = grad;
+          ctx.fillRect(0, 0, w, h);
+          ctx.restore();
+        }
+
+        if (grainPattern && activeFilter.grain && activeFilter.grain > 0) {
+          ctx.save();
+          ctx.globalAlpha = activeFilter.grain;
+          const ox = (Math.random() * 64) | 0;
+          const oy = (Math.random() * 64) | 0;
+          ctx.translate(-ox, -oy);
+          ctx.fillStyle = grainPattern;
+          ctx.fillRect(ox, oy, w + 64, h + 64);
+          ctx.restore();
+        }
+
+        if (activeFilter.letterbox) {
+          const barH = Math.max(12, Math.round(h * 0.11));
+          ctx.fillStyle = '#060606';
+          ctx.fillRect(0, 0, w, barH);
+          ctx.fillRect(0, h - barH, w, barH);
         }
       }
-
-      if (activeFilter.vignette > 0) {
-        ctx.save();
-        const outerR = Math.hypot(w, h) * 0.56;
-        const grad = ctx.createRadialGradient(w * 0.5, h * 0.5, outerR * 0.35, w * 0.5, h * 0.5, outerR);
-        grad.addColorStop(0, 'rgba(0, 0, 0, 0)');
-        grad.addColorStop(1, `rgba(0, 0, 0, ${activeFilter.vignette})`);
-        ctx.fillStyle = grad;
-        ctx.fillRect(0, 0, w, h);
-        ctx.restore();
-      }
-
-      if (grainPattern && activeFilter.grain && activeFilter.grain > 0) {
-        ctx.save();
-        ctx.globalAlpha = activeFilter.grain;
-        const ox = (Math.random() * 64) | 0;
-        const oy = (Math.random() * 64) | 0;
-        ctx.translate(-ox, -oy);
-        ctx.fillStyle = grainPattern;
-        ctx.fillRect(ox, oy, w + 64, h + 64);
-        ctx.restore();
-      }
-
-      if (activeFilter.letterbox) {
-        const barH = Math.max(12, Math.round(h * 0.11));
-        ctx.fillStyle = '#060606';
-        ctx.fillRect(0, 0, w, barH);
-        ctx.fillRect(0, h - barH, w, barH);
-      }
-    }
+    } catch {}
   };
 
   const timerId = window.setInterval(drawFrame, 1000 / 28);
   drawFrame();
 
-  const capturedStream = canvas.captureStream(28);
-  const filteredTrack = capturedStream.getVideoTracks()[0];
+  let capturedStream: MediaStream | null = null;
+  try {
+    capturedStream = typeof canvas.captureStream === 'function' ? canvas.captureStream(28) : null;
+  } catch {
+    capturedStream = null;
+  }
+  const filteredTrack = capturedStream?.getVideoTracks()[0];
   if (!filteredTrack) {
     window.clearInterval(timerId);
+    faceTracker?.dispose();
+    faceTracker = null;
     video.srcObject = null;
+    video.remove();
     return null;
   }
   filteredTrack.enabled = initialSourceTrack.enabled;
@@ -404,10 +435,12 @@ export function createFilteredVideoPipeline(
       if (destroyed) return;
       destroyed = true;
       window.clearInterval(timerId);
+      video.removeEventListener('loadedmetadata', syncCanvasDimensions);
       faceTracker?.dispose();
       faceTracker = null;
       video.pause();
       video.srcObject = null;
+      video.remove();
       try {
         filteredTrack.stop();
       } catch {}

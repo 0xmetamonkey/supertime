@@ -299,13 +299,21 @@ export function useWebRTC(options?: UseWebRTCOptions) {
 
   // ---- Real-time Camera Film Filters (Zero-renegotiation WebRTC swap) ----
   const syncOutgoingVideoTrack = useCallback(async (stream: MediaStream, nextTrack: MediaStreamTrack) => {
-    const existing = stream.getVideoTracks()[0];
-    if (existing && existing !== nextTrack) {
-      stream.removeTrack(existing);
-    }
+    // Add the replacement track before removing the outgoing one so local <video>
+    // decoders never observe an empty track list and stall/black-out mid-swap.
     if (!stream.getVideoTracks().includes(nextTrack)) {
       stream.addTrack(nextTrack);
     }
+    stream.getVideoTracks().forEach((track) => {
+      if (track !== nextTrack) {
+        stream.removeTrack(track);
+      }
+    });
+
+    const refreshedStream = new MediaStream(stream.getTracks());
+    localStreamRef.current = refreshedStream;
+    setLocalStream(refreshedStream);
+
     const pc = pcRef.current;
     if (pc && pc.signalingState !== 'closed') {
       const videoSender = findSenderByKind(pc, 'video');
@@ -317,35 +325,54 @@ export function useWebRTC(options?: UseWebRTCOptions) {
         }
       }
     }
+    return refreshedStream;
   }, []);
 
   const applyFilterToStream = useCallback(
     async (filterId: CameraFilterId, maskId: FaceMaskId, streamOverride?: MediaStream | null) => {
       if (isScreenSharingRef.current) return;
       const stream = streamOverride || localStreamRef.current;
-      const rawTrack = rawVideoTrackRef.current || stream?.getVideoTracks()[0] || null;
+      const liveStreamVideo = stream?.getVideoTracks().find((t) => t.readyState === 'live') || null;
+      const rawTrack =
+        rawVideoTrackRef.current && rawVideoTrackRef.current.readyState === 'live'
+          ? rawVideoTrackRef.current
+          : liveStreamVideo;
       if (!stream || !rawTrack) return;
       rawVideoTrackRef.current = rawTrack;
 
       if (filterId === 'natural' && maskId === 'none') {
-        if (filterPipelineRef.current) {
-          filterPipelineRef.current.destroy();
-          filterPipelineRef.current = null;
-        }
+        const previousPipeline = filterPipelineRef.current;
+        filterPipelineRef.current = null;
         await syncOutgoingVideoTrack(stream, rawTrack);
+        if (previousPipeline) {
+          previousPipeline.destroy();
+        }
         return;
       }
 
-      if (filterPipelineRef.current) {
+      if (filterPipelineRef.current && filterPipelineRef.current.track.readyState === 'live') {
         filterPipelineRef.current.setFilter(filterId);
         filterPipelineRef.current.setMask(maskId);
         return;
       }
 
-      const pipeline = createFilteredVideoPipeline(rawTrack, filterId, maskId);
-      if (!pipeline) return;
-      filterPipelineRef.current = pipeline;
-      await syncOutgoingVideoTrack(stream, pipeline.track);
+      if (filterPipelineRef.current) {
+        filterPipelineRef.current.destroy();
+        filterPipelineRef.current = null;
+      }
+
+      try {
+        const pipeline = createFilteredVideoPipeline(rawTrack, filterId, maskId);
+        if (!pipeline) {
+          await syncOutgoingVideoTrack(stream, rawTrack);
+          return;
+        }
+        filterPipelineRef.current = pipeline;
+        await syncOutgoingVideoTrack(stream, pipeline.track);
+      } catch (err) {
+        console.warn('[WebRTC] Filtered pipeline failed, falling back to raw camera:', err);
+        await syncOutgoingVideoTrack(stream, rawTrack);
+      }
     },
     [syncOutgoingVideoTrack]
   );
@@ -635,16 +662,17 @@ export function useWebRTC(options?: UseWebRTCOptions) {
       }
 
       // Push newly acquired tracks onto an existing PeerConnection so the remote peer stays in sync
+      const currentOutStream = localStreamRef.current || stream;
       const activePc = pcRef.current;
       if (activePc && activePc.signalingState !== 'closed') {
-        const outVideo = stream.getVideoTracks()[0];
+        const outVideo = currentOutStream.getVideoTracks()[0];
         if (outVideo && !isScreenSharingRef.current) {
           const vs = findSenderByKind(activePc, 'video');
           if (vs) {
             await vs.replaceTrack(outVideo).catch(() => {});
           }
         }
-        const outAudio = stream.getAudioTracks()[0];
+        const outAudio = currentOutStream.getAudioTracks()[0];
         if (outAudio) {
           const as = findSenderByKind(activePc, 'audio');
           if (as && as.track !== outAudio) {
@@ -653,11 +681,11 @@ export function useWebRTC(options?: UseWebRTCOptions) {
         }
       }
 
-      setLocalStream(stream);
+      setLocalStream(currentOutStream);
       setHasCameraPermission(true);
       setError(null);
 
-      return stream;
+      return currentOutStream;
     } catch (err: unknown) {
       let errMsg = 'Camera / Microphone access denied';
       if (err instanceof Error) {
@@ -736,10 +764,15 @@ export function useWebRTC(options?: UseWebRTCOptions) {
               if (sender) await sender.replaceTrack(newTrack);
               else pc.addTrack(newTrack, stream);
             }
-            const currentVid = stream.getVideoTracks()[0];
-            if (currentVid && currentVid !== oldTrack) stream.removeTrack(currentVid);
-            if (stream.getVideoTracks().includes(oldTrack)) stream.removeTrack(oldTrack);
-            stream.addTrack(newTrack);
+            if (!stream.getVideoTracks().includes(newTrack)) {
+              stream.addTrack(newTrack);
+            }
+            stream.getVideoTracks().forEach((t) => {
+              if (t !== newTrack) stream.removeTrack(t);
+            });
+            const refreshedStream = new MediaStream(stream.getTracks());
+            localStreamRef.current = refreshedStream;
+            setLocalStream(refreshedStream);
           }
           oldTrack.stop();
           setSelectedCameraId(deviceId);
@@ -756,8 +789,13 @@ export function useWebRTC(options?: UseWebRTCOptions) {
               pc.addTrack(newTrack, stream);
             }
           }
+          if (!stream.getAudioTracks().includes(newTrack)) {
+            stream.addTrack(newTrack);
+          }
           stream.removeTrack(oldTrack);
-          stream.addTrack(newTrack);
+          const refreshedStream = new MediaStream(stream.getTracks());
+          localStreamRef.current = refreshedStream;
+          setLocalStream(refreshedStream);
           oldTrack.stop();
           setSelectedMicId(deviceId);
           try {

@@ -1240,7 +1240,7 @@ export default function CallStage({
                 )}
               </button>
 
-              {canPiP && Boolean(remotePeer?.videoTrack) && (
+              {canPiP && (isVideo ? Boolean(remotePeer?.videoTrack) : Boolean(remotePeer)) && (
                 <button
                   type="button"
                   onClick={() => void togglePiP()}
