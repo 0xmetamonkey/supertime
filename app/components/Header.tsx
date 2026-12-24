@@ -20,6 +20,7 @@ import {
   LogOut,
   MessageSquare,
   Check,
+  UserPlus,
 } from 'lucide-react';
 import Link from 'next/link';
 import SupertimeLogo from './SupertimeLogo';
@@ -64,6 +65,7 @@ export default function Header() {
   }>>([]);
   const [chatsFetchedAt, setChatsFetchedAt] = useState<number>(0);
   const [isLoadingChats, setIsLoadingChats] = useState(false);
+  const [isArtist, setIsArtist] = useState(false);
 
   const burgerMenuRef = useRef<HTMLDivElement | null>(null);
   const profileMenuRef = useRef<HTMLDivElement | null>(null);
@@ -75,6 +77,7 @@ export default function Header() {
     router.prefetch('/explore');
     router.prefetch('/dashboard');
     router.prefetch('/studio');
+    router.prefetch('/studio/invite-a-friend');
     router.prefetch('/supertalks');
   }, [router]);
 
@@ -93,6 +96,30 @@ export default function Header() {
       .catch((err) => console.error('Failed to load recent chats:', err))
       .finally(() => setIsLoadingChats(false));
   };
+
+  // Check if the logged-in user is an artist so artist-only menu options stay hidden from non-artists
+  useEffect(() => {
+    if (!isSignedIn) {
+      setIsArtist(false);
+      return;
+    }
+
+    let cancelled = false;
+    fetch('/api/referral')
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (!cancelled) {
+          setIsArtist(Boolean(data?.isArtist) || Boolean(user?.username));
+        }
+      })
+      .catch(() => {
+        if (!cancelled) setIsArtist(Boolean(user?.username));
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [isSignedIn, user?.username]);
 
   const handleUpgradeSubmit = async () => {
     if (!isSignedIn) {
@@ -707,6 +734,17 @@ export default function Header() {
                         >
                           <User className="w-4 h-4 text-muted" />
                           <span>View Public Profile</span>
+                        </Link>
+                      )}
+
+                      {isArtist && (
+                        <Link
+                          href="/studio/invite-a-friend"
+                          onClick={() => setIsProfileMenuOpen(false)}
+                          className="flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-medium text-foreground hover:bg-background transition-colors"
+                        >
+                          <UserPlus className="w-4 h-4 text-muted" strokeWidth={1.5} />
+                          <span>Invite a Friend</span>
                         </Link>
                       )}
 
