@@ -758,7 +758,7 @@ io.on('connection', (socket) => {
     socket.to(roomId).emit('partner_activity', { activity });
   });
 
-  // 5d. Live location display update during call
+  // 5d. Live location display update (in queue or during active call)
   socket.on('location_update', (data = {}) => {
     if (!allowSocketEvent(socket.id, 'activity', 10, 10000)) return;
     const roomId = data.roomId || socketToRoom.get(socket.id);
@@ -766,6 +766,10 @@ io.on('connection', (socket) => {
     const meta = socketMeta.get(socket.id);
     if (meta) {
       meta.location = location;
+    }
+    const queuedEntry = queue.find((u) => u.socketId === socket.id);
+    if (queuedEntry) {
+      queuedEntry.location = location;
     }
     if (!roomId) return;
     socket.to(roomId).emit('partner_location', { location });

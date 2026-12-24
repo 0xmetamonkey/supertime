@@ -433,7 +433,7 @@ export function useRouletteSocket({
 
   const updateLocation = useCallback((location: string, roomId?: string) => {
     if (!socketRef.current || !socketRef.current.connected) return;
-    const targetRoom = roomId || activeRoomId;
+    const targetRoom = roomId || activeRoomId || undefined;
     socketRef.current.emit('location_update', { roomId: targetRoom, location });
   }, [activeRoomId]);
 

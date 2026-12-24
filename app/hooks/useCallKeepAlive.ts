@@ -1,6 +1,11 @@
 'use client';
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
+
+const subscribePiPSupport = () => () => {};
+const getPiPSupportedClient = () =>
+  typeof document !== 'undefined' && Boolean(document.pictureInPictureEnabled);
+const getPiPSupportedServer = () => false;
 
 interface UseCallKeepAliveOptions {
   active: boolean;
@@ -35,16 +40,122 @@ export function useCallKeepAlive({
 }: UseCallKeepAliveOptions) {
   const wakeLockRef = useRef<WakeLockSentinel | null>(null);
   const [isPiPActive, setIsPiPActive] = useState(false);
-  const [canPiP, setCanPiP] = useState(false);
+  const canPiP = useSyncExternalStore(
+    subscribePiPSupport,
+    getPiPSupportedClient,
+    getPiPSupportedServer
+  );
+  const audioPiPRef = useRef<{
+    video: HTMLVideoElement;
+    canvas: HTMLCanvasElement;
+    timerId: number;
+    stream: MediaStream;
+  } | null>(null);
 
   const onToggleMuteRef = useRef(onToggleMute);
-  onToggleMuteRef.current = onToggleMute;
   const onHangUpRef = useRef(onHangUp);
-  onHangUpRef.current = onHangUp;
   const onResumeRef = useRef(onResume);
-  onResumeRef.current = onResume;
   const getPiPVideoRef = useRef(getPiPVideoElement);
-  getPiPVideoRef.current = getPiPVideoElement;
+  const titleRef = useRef(title);
+  const subtitleRef = useRef(subtitle);
+  const isMutedRef = useRef(isMuted);
+
+  useEffect(() => {
+    onToggleMuteRef.current = onToggleMute;
+    onHangUpRef.current = onHangUp;
+    onResumeRef.current = onResume;
+    getPiPVideoRef.current = getPiPVideoElement;
+    titleRef.current = title;
+    subtitleRef.current = subtitle;
+    isMutedRef.current = isMuted;
+  });
+
+  const cleanupAudioPiPFallback = useCallback(() => {
+    const inst = audioPiPRef.current;
+    if (!inst) return;
+    audioPiPRef.current = null;
+    window.clearInterval(inst.timerId);
+    try {
+      inst.stream.getTracks().forEach((t) => t.stop());
+    } catch {}
+    inst.video.pause();
+    inst.video.srcObject = null;
+    inst.video.remove();
+  }, []);
+
+  const getOrCreateAudioPiPVideo = useCallback(async (): Promise<HTMLVideoElement | null> => {
+    if (typeof document === 'undefined') return null;
+    if (audioPiPRef.current) return audioPiPRef.current.video;
+
+    const canvas = document.createElement('canvas');
+    canvas.width = 360;
+    canvas.height = 200;
+    const ctx = canvas.getContext('2d');
+    if (!ctx || typeof canvas.captureStream !== 'function') return null;
+
+    let phase = 0;
+    const drawAudioCard = () => {
+      phase += 0.35;
+      ctx.fillStyle = '#09090b';
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+      // Subtle monochrome concentric voice rings
+      const cx = canvas.width / 2;
+      const cy = 84;
+      const pulse = 36 + Math.sin(phase) * 5;
+      ctx.beginPath();
+      ctx.arc(cx, cy, pulse, 0, Math.PI * 2);
+      ctx.strokeStyle = isMutedRef.current ? 'rgba(244, 63, 94, 0.35)' : 'rgba(52, 211, 153, 0.45)';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+
+      ctx.beginPath();
+      ctx.arc(cx, cy, 26, 0, Math.PI * 2);
+      ctx.fillStyle = '#18181b';
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.25)';
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+
+      const label = (titleRef.current || 'Supertime').trim();
+      ctx.fillStyle = '#ffffff';
+      ctx.font = '600 18px system-ui, -apple-system, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText(label[0]?.toUpperCase() || 'S', cx, cy + 6);
+
+      ctx.font = '600 15px system-ui, -apple-system, sans-serif';
+      ctx.fillStyle = '#f4f4f5';
+      ctx.fillText(label.slice(0, 26), cx, 148);
+
+      ctx.font = '500 11px system-ui, -apple-system, sans-serif';
+      ctx.fillStyle = isMutedRef.current ? '#fb7185' : '#34d399';
+      ctx.fillText(
+        isMutedRef.current ? 'Muted · Supertime Audio' : `${subtitleRef.current || 'Live Voice · Supertime'}`,
+        cx,
+        172
+      );
+    };
+
+    drawAudioCard();
+    const timerId = window.setInterval(drawAudioCard, 120);
+    const stream = canvas.captureStream(8);
+    const video = document.createElement('video');
+    video.muted = true;
+    video.defaultMuted = true;
+    video.playsInline = true;
+    video.autoplay = true;
+    video.setAttribute('aria-hidden', 'true');
+    video.style.cssText =
+      'position:fixed;left:-9999px;top:-9999px;width:1px;height:1px;opacity:0;pointer-events:none;';
+    document.body?.appendChild(video);
+    video.srcObject = stream;
+    try {
+      await video.play();
+    } catch {}
+
+    audioPiPRef.current = { video, canvas, timerId, stream };
+    return video;
+  }, []);
 
   const acquireWakeLock = useCallback(async () => {
     if (!active || typeof document === 'undefined' || document.visibilityState !== 'visible') return;
@@ -70,8 +181,19 @@ export function useCallKeepAlive({
 
   const enterPiP = useCallback(async () => {
     if (typeof document === 'undefined' || !document.pictureInPictureEnabled) return false;
-    const videoEl = getPiPVideoRef.current?.();
-    if (!videoEl || videoEl.readyState < 1) return false;
+    let videoEl = getPiPVideoRef.current?.();
+    if (!videoEl) {
+      videoEl = await getOrCreateAudioPiPVideo();
+    }
+    if (!videoEl) return false;
+    if (videoEl.readyState < 1) {
+      await new Promise<void>((resolve) => {
+        const done = () => resolve();
+        videoEl?.addEventListener('loadedmetadata', done, { once: true });
+        window.setTimeout(done, 450);
+      });
+    }
+    if (videoEl.readyState < 1) return false;
     try {
       if (document.pictureInPictureElement === videoEl) {
         setIsPiPActive(true);
@@ -81,13 +203,17 @@ export function useCallKeepAlive({
         await document.exitPictureInPicture().catch(() => {});
       }
       videoEl.disablePictureInPicture = false;
+      if (videoEl.paused) {
+        await videoEl.play().catch(() => {});
+      }
       await videoEl.requestPictureInPicture();
       setIsPiPActive(true);
       return true;
     } catch {
+      cleanupAudioPiPFallback();
       return false;
     }
-  }, []);
+  }, [cleanupAudioPiPFallback, getOrCreateAudioPiPVideo]);
 
   const exitPiP = useCallback(async () => {
     if (typeof document === 'undefined') return;
@@ -96,8 +222,9 @@ export function useCallKeepAlive({
         await document.exitPictureInPicture();
       } catch {}
     }
+    cleanupAudioPiPFallback();
     setIsPiPActive(false);
-  }, []);
+  }, [cleanupAudioPiPFallback]);
 
   const togglePiP = useCallback(async () => {
     if (typeof document !== 'undefined' && document.pictureInPictureElement) {
@@ -110,13 +237,13 @@ export function useCallKeepAlive({
   // Detect PiP capability & keep autoPictureInPicture armed on the remote video element
   useEffect(() => {
     if (typeof document === 'undefined') return;
-    setCanPiP(Boolean(document.pictureInPictureEnabled));
 
     if (!active) {
       if (document.pictureInPictureElement) {
         document.exitPictureInPicture().catch(() => {});
       }
-      setIsPiPActive(false);
+      cleanupAudioPiPFallback();
+      queueMicrotask(() => setIsPiPActive(false));
       return;
     }
 
@@ -132,7 +259,16 @@ export function useCallKeepAlive({
     syncPiPTarget();
 
     const onEnterPiP = () => setIsPiPActive(true);
-    const onLeavePiP = () => setIsPiPActive(false);
+    const onLeavePiP = () => {
+      setIsPiPActive(false);
+      cleanupAudioPiPFallback();
+      // Closing a native PiP window pauses its source <video>; immediately resume media so video/audio keep flowing.
+      const videoEl = getPiPVideoRef.current?.();
+      if (videoEl && videoEl.srcObject && videoEl.paused) {
+        videoEl.play().catch(() => {});
+      }
+      onResumeRef.current?.();
+    };
     document.addEventListener('enterpictureinpicture', onEnterPiP, true);
     document.addEventListener('leavepictureinpicture', onLeavePiP, true);
 
@@ -140,7 +276,7 @@ export function useCallKeepAlive({
       document.removeEventListener('enterpictureinpicture', onEnterPiP, true);
       document.removeEventListener('leavepictureinpicture', onLeavePiP, true);
     };
-  }, [active, videoReady]);
+  }, [active, videoReady, cleanupAudioPiPFallback]);
 
   // Register WakeLock + Foreground recovery (`visibilitychange` / `pageshow` / `focus`)
   useEffect(() => {
