@@ -1111,7 +1111,7 @@ function GlobalStudioRecorderInner({ username }: { username: string }) {
               </button>
               <button
                 type="button"
-                aria-label="Publish draft to Feast"
+                aria-label="Publish draft to Posts"
                 onClick={handlePublish}
                 disabled={isSaving || (!draftText && mediaBlocks.length === 0 && !isRecording && audioChunksRef.current.length === 0)}
                 className={`px-5 h-10 rounded-full font-semibold text-sm transition-all disabled:opacity-30 flex items-center gap-2 cursor-pointer ${
