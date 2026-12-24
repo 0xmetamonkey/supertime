@@ -6,7 +6,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import ChatHeader from './ChatHeader';
 import MessageBubble from './MessageBubble';
 import ChatInput from './ChatInput';
-import { useChatConnection, type ChatUser } from './useChatConnection';
+import { buildReplyPreview, useChatConnection, type ChatUser } from './useChatConnection';
 import { getProfileImage } from '../../../actions';
 import { startRingbackTone, unlockSoundEffects, type CallToneController } from '../../../utils/soundEffects';
 
@@ -33,8 +33,10 @@ export default function ActiveChatWindow({ user, recipient, balance = 0, onBack,
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
   const [recipientRates, setRecipientRates] = useState<{ videoRate: number; audioRate: number } | null>(null);
+  const [highlightedMsgId, setHighlightedMsgId] = useState<string | null>(null);
   const messagesScrollRef = useRef<HTMLDivElement>(null);
   const hasInitialScrollRef = useRef(false);
+  const highlightTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const SuperCallRef = useRef<any>(null);
   const callerRingbackRef = useRef<CallToneController | null>(null);
   const ringingCancelRef = useRef<{
@@ -310,7 +312,25 @@ export default function ActiveChatWindow({ user, recipient, balance = 0, onBack,
   // Reset instant bottom-snap whenever switching recipient or reloading chat
   useEffect(() => {
     hasInitialScrollRef.current = false;
+    setHighlightedMsgId(null);
   }, [recipient]);
+
+  useEffect(() => {
+    return () => {
+      if (highlightTimerRef.current) clearTimeout(highlightTimerRef.current);
+    };
+  }, []);
+
+  const handleJumpToMessage = useCallback((messageId: string) => {
+    const el = document.getElementById(`chat-msg-${messageId}`);
+    if (!el) return;
+    el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    setHighlightedMsgId(messageId);
+    if (highlightTimerRef.current) clearTimeout(highlightTimerRef.current);
+    highlightTimerRef.current = setTimeout(() => {
+      setHighlightedMsgId((prev) => (prev === messageId ? null : prev));
+    }, 1400);
+  }, []);
 
   // Snap instantly to latest message on open; smooth-scroll only for new incoming/sent messages near bottom
   useEffect(() => {
@@ -409,15 +429,20 @@ export default function ActiveChatWindow({ user, recipient, balance = 0, onBack,
                         message={msg}
                         isMe={msg.from?.toLowerCase() === user.username?.toLowerCase()}
                         formatTime={chat.formatTime}
+                        isHighlighted={highlightedMsgId === msg.id}
+                        onReply={chat.startReply}
+                        onJumpToMessage={handleJumpToMessage}
                         onStartCall={handleStartCall}
                         onQuickReply={async (replyText) => {
                           const messageId = Math.random().toString(36).slice(2);
+                          const replyTo = buildReplyPreview(msg);
                           const msgObj = {
                             id: messageId,
                             from: user.username,
                             fromEmail: user.email,
                             text: replyText,
                             timestamp: Date.now(),
+                            replyTo,
                             status: (chat.recipientOnline ? 'opened' : 'sent') as 'opened' | 'sent',
                           };
                           chat.addMessage(msgObj);
@@ -431,6 +456,7 @@ export default function ActiveChatWindow({ user, recipient, balance = 0, onBack,
                                 from: user.username,
                                 fromEmail: user.email,
                                 to: recipient,
+                                replyTo,
                                 status: msgObj.status,
                               }),
                             });
@@ -465,6 +491,8 @@ export default function ActiveChatWindow({ user, recipient, balance = 0, onBack,
           mentions={chat.mentions}
           setMentions={chat.setMentions}
           selectMention={chat.selectMention}
+          replyingTo={chat.replyingTo}
+          onCancelReply={chat.cancelReply}
         />
       </div>
 

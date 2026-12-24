@@ -4,6 +4,13 @@ import { useState, useEffect, useRef, useCallback } from 'react';
 import Ably from 'ably';
 import { TEAM_MEMBERS } from '../../../config';
 
+export interface ChatReplyTo {
+  id: string;
+  from: string;
+  text: string;
+  type?: ChatMessage['type'];
+}
+
 export interface ChatMessage {
   id: string;
   from: string;
@@ -14,8 +21,41 @@ export interface ChatMessage {
   type?: 'text' | 'audio' | 'card' | 'gallery' | 'image' | 'ping';
   /** Optional metadata for rich messages */
   meta?: Record<string, any>;
+  /** Optional quoted message when replying to a specific message */
+  replyTo?: ChatReplyTo;
   /** Optional delivery/read status */
   status?: 'sent' | 'delivered' | 'opened';
+}
+
+export function buildReplyPreview(msg: ChatMessage): ChatReplyTo {
+  const raw = typeof msg.text === 'string' ? msg.text.trim() : '';
+  let preview = raw;
+
+  if (!preview) {
+    if (msg.type === 'ping') {
+      const note = typeof msg.meta?.note === 'string' ? msg.meta.note.trim() : '';
+      preview = note ? `Buzz: ${note}` : 'Buzz ping';
+    } else if (msg.type === 'audio') {
+      preview = 'Voice message';
+    } else if (msg.type === 'image') {
+      if (msg.meta?.fileType?.startsWith('image/')) preview = 'Photo';
+      else if (msg.meta?.fileType?.startsWith('video/')) preview = 'Video';
+      else preview = msg.meta?.fileName || 'Attachment';
+    } else if (msg.type === 'gallery') {
+      preview = 'Photo gallery';
+    } else if (msg.type === 'card') {
+      preview = 'Card';
+    } else {
+      preview = 'Message';
+    }
+  }
+
+  return {
+    id: msg.id,
+    from: msg.from,
+    text: preview.length > 160 ? `${preview.slice(0, 157)}...` : preview,
+    ...(msg.type ? { type: msg.type } : {}),
+  };
 }
 
 export interface ChatUser {
@@ -63,6 +103,7 @@ export function useChatConnection(user: ChatUser, recipient?: string) {
   const [loading, setLoading] = useState(true);
   const [typingUsers, setTypingUsers] = useState<Map<string, number>>(new Map());
   const [mentions, setMentions] = useState<{ show: boolean, query: string, index: number }>({ show: false, query: '', index: 0 });
+  const [replyingTo, setReplyingTo] = useState<ChatReplyTo | null>(null);
   const bottomRef = useRef<HTMLDivElement>(null);
   const ablyRef = useRef<Ably.Realtime | null>(null);
   const seenIdsRef = useRef<Set<string>>(new Set());
@@ -84,6 +125,7 @@ export function useChatConnection(user: ChatUser, recipient?: string) {
   useEffect(() => {
     // Reset state for new recipient
     setMessages([]);
+    setReplyingTo(null);
     setLoading(true);
     setConnected(false);
     seenIdsRef.current = new Set();
@@ -237,12 +279,21 @@ export function useChatConnection(user: ChatUser, recipient?: string) {
     channel.publish('typing', { from: user.username }).catch(() => { });
   }, [user.username, channelName]);
 
+  const startReply = useCallback((msg: ChatMessage) => {
+    setReplyingTo(buildReplyPreview(msg));
+  }, []);
+
+  const cancelReply = useCallback(() => {
+    setReplyingTo(null);
+  }, []);
+
   const sendMessage = useCallback(async () => {
     const text = input.trim();
     if (!text) return;
 
     const messageId = Math.random().toString(36).slice(2);
     const initialStatus = recipientOnline ? 'opened' : 'sent';
+    const currentReply = replyingTo;
     const msg: ChatMessage = {
       id: messageId,
       from: user.username,
@@ -250,11 +301,13 @@ export function useChatConnection(user: ChatUser, recipient?: string) {
       text,
       timestamp: Date.now(),
       status: initialStatus,
+      ...(currentReply ? { replyTo: currentReply } : {}),
     };
 
     // Optimistic update
     addMessage(msg);
     setInput('');
+    setReplyingTo(null);
     playSound('send');
 
     // Persist via API (which also publishes to Ably server-side)
@@ -268,13 +321,14 @@ export function useChatConnection(user: ChatUser, recipient?: string) {
           from: user.username,
           fromEmail: user.email,
           to: recipient, // Optional recipient for DMs
-          status: initialStatus
+          status: initialStatus,
+          ...(currentReply ? { replyTo: currentReply } : {}),
         }),
       });
     } catch (e) {
       console.error('[Chat] Failed to send:', e);
     }
-  }, [input, user, recipient, recipientOnline, addMessage]);
+  }, [input, user, recipient, recipientOnline, replyingTo, addMessage]);
 
   const sendMediaMessage = useCallback(async (file: File) => {
     // 1. Upload file to /api/upload
@@ -291,6 +345,7 @@ export function useChatConnection(user: ChatUser, recipient?: string) {
       const isImage = file.type.startsWith('image/');
       const isVideo = file.type.startsWith('video/');
       const initialStatus = recipientOnline ? 'opened' : 'sent';
+      const currentReply = replyingTo;
 
       const msg: ChatMessage = {
         id: messageId,
@@ -300,6 +355,7 @@ export function useChatConnection(user: ChatUser, recipient?: string) {
         timestamp: Date.now(),
         type: 'image',
         status: initialStatus,
+        ...(currentReply ? { replyTo: currentReply } : {}),
         meta: {
           url: fileUrl,
           fileName: file.name,
@@ -311,6 +367,7 @@ export function useChatConnection(user: ChatUser, recipient?: string) {
 
       // Optimistic update
       addMessage(msg);
+      setReplyingTo(null);
       playSound('send');
 
       // Persist via API
@@ -325,13 +382,14 @@ export function useChatConnection(user: ChatUser, recipient?: string) {
           to: recipient,
           type: 'image',
           meta: msg.meta,
-          status: initialStatus
+          status: initialStatus,
+          ...(currentReply ? { replyTo: currentReply } : {}),
         }),
       });
     } catch (e) {
       console.error('[Chat] Failed to send media:', e);
     }
-  }, [user, recipient, recipientOnline, addMessage]);
+  }, [user, recipient, recipientOnline, replyingTo, addMessage]);
 
   const formatTime = useCallback((ts: number) => {
     const d = new Date(ts);
@@ -399,6 +457,10 @@ export function useChatConnection(user: ChatUser, recipient?: string) {
     typingUsers,
     mentions,
     setMentions,
+    replyingTo,
+    setReplyingTo,
+    startReply,
+    cancelReply,
     bottomRef,
     isDM,
     addMessage,

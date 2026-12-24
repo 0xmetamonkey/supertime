@@ -1,8 +1,9 @@
 'use client';
 
 import React, { useState, useRef, useEffect } from 'react';
-import { Paperclip, Send, Zap, Image, FileText, Video, X, Loader2 } from 'lucide-react';
+import { Paperclip, Send, Zap, Image, FileText, Video, X, Loader2, Reply } from 'lucide-react';
 import { TEAM_MEMBERS } from '../../../config';
+import type { ChatReplyTo } from './useChatConnection';
 
 interface ChatInputProps {
   input: string;
@@ -12,6 +13,8 @@ interface ChatInputProps {
   mentions: { show: boolean; query: string; index: number };
   setMentions: React.Dispatch<React.SetStateAction<{ show: boolean; query: string; index: number }>>;
   selectMention: (username: string) => void;
+  replyingTo?: ChatReplyTo | null;
+  onCancelReply?: () => void;
 }
 
 export default function ChatInput({
@@ -22,12 +25,21 @@ export default function ChatInput({
   mentions,
   setMentions,
   selectMention,
+  replyingTo,
+  onCancelReply,
 }: ChatInputProps) {
   const [showAttachMenu, setShowAttachMenu] = useState(false);
   const [uploading, setUploading] = useState(false);
   const attachMenuRef = useRef<HTMLDivElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const textInputRef = useRef<HTMLInputElement>(null);
   const [fileAccept, setFileAccept] = useState('');
+
+  useEffect(() => {
+    if (replyingTo) {
+      textInputRef.current?.focus();
+    }
+  }, [replyingTo]);
 
   const filteredMembers = TEAM_MEMBERS.filter(m =>
     m.username.toLowerCase().includes(mentions.query.toLowerCase())
@@ -95,6 +107,8 @@ export default function ChatInput({
       } else if (e.key === 'Escape') {
         setMentions({ show: false, query: '', index: 0 });
       }
+    } else if (e.key === 'Escape' && replyingTo && onCancelReply) {
+      onCancelReply();
     }
   };
 
@@ -191,6 +205,32 @@ export default function ChatInput({
         </div>
       )}
 
+      {/* Replying-to preview bar */}
+      {replyingTo && (
+        <div className="mb-2 px-3 py-2 rounded-xl bg-background/90 border border-border/70 border-l-2 border-l-foreground flex items-center justify-between gap-2.5 animate-fade-in">
+          <div className="flex items-start gap-2 min-w-0 flex-1">
+            <Reply className="w-3.5 h-3.5 text-muted shrink-0 mt-0.5" />
+            <div className="min-w-0 flex-1">
+              <p className="text-[11px] font-semibold text-foreground leading-tight">
+                Replying to @{replyingTo.from}
+              </p>
+              <p className="text-xs text-muted truncate mt-0.5">
+                {replyingTo.text}
+              </p>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={onCancelReply}
+            className="w-6 h-6 rounded-full flex items-center justify-center text-muted hover:text-foreground hover:bg-surface transition-colors shrink-0 cursor-pointer"
+            title="Cancel reply"
+            aria-label="Cancel reply"
+          >
+            <X className="w-3.5 h-3.5" />
+          </button>
+        </div>
+      )}
+
       {/* Input Container */}
       <form
         onSubmit={(e) => { e.preventDefault(); onSend(); }}
@@ -218,6 +258,7 @@ export default function ChatInput({
 
         {/* Text input */}
         <input
+          ref={textInputRef}
           type="text"
           value={input}
           onChange={(e) => onInputChange(e.target.value)}
