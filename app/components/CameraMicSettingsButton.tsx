@@ -23,6 +23,11 @@ interface CameraMicSettingsButtonProps {
   cameraFallbackLabel?: string;
   effectToggles?: CameraEffectToggles;
   onToggleEffect?: (key: keyof CameraEffectToggles) => void;
+  doubleTapRecord?: boolean;
+  onToggleDoubleTapRecord?: () => void;
+  palmRecord?: boolean;
+  palmRecordStatus?: 'idle' | 'loading' | 'ready' | 'error';
+  onTogglePalmRecord?: () => void;
   buttonSizeClass?: string;
 }
 
@@ -58,6 +63,11 @@ export default function CameraMicSettingsButton({
   cameraFallbackLabel = 'Default Camera',
   effectToggles,
   onToggleEffect,
+  doubleTapRecord,
+  onToggleDoubleTapRecord,
+  palmRecord,
+  palmRecordStatus = 'idle',
+  onTogglePalmRecord,
   buttonSizeClass = 'w-10 h-10',
 }: CameraMicSettingsButtonProps) {
   const [isOpen, setIsOpen] = useState(false);
@@ -121,7 +131,7 @@ export default function CameraMicSettingsButton({
       </button>
 
       {isOpen && (
-        <div className="absolute right-0 top-12 w-72 max-w-[calc(100vw-2rem)] p-3.5 rounded-2xl bg-neutral-950/95 backdrop-blur-2xl border border-white/15 shadow-2xl text-white space-y-3 z-50">
+        <div className="absolute right-0 top-12 w-[min(18rem,calc(100vw-1.5rem))] max-h-[calc(100dvh-7.5rem)] overflow-y-auto overscroll-contain p-3 rounded-2xl bg-neutral-950/95 backdrop-blur-2xl border border-white/15 shadow-2xl text-white space-y-2.5 z-50">
           <div className="flex items-center justify-between">
             <span className="text-[11px] font-semibold uppercase tracking-wider text-neutral-400">
               Camera &amp; Mic
@@ -266,6 +276,67 @@ export default function CameraMicSettingsButton({
                     </button>
                   );
                 })}
+                {onToggleDoubleTapRecord && (
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={Boolean(doubleTapRecord)}
+                    onClick={onToggleDoubleTapRecord}
+                    className="w-full flex items-center justify-between gap-2 px-2.5 py-2 rounded-xl bg-white/5 hover:bg-white/10 transition-colors text-left cursor-pointer"
+                  >
+                    <div className="min-w-0">
+                      <div className="text-xs font-medium text-white">Double-tap Record</div>
+                      <div className="text-[10px] text-neutral-400 truncate">Double-tap mirror to record</div>
+                    </div>
+                    <span
+                      className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors ${
+                        doubleTapRecord ? 'bg-emerald-500' : 'bg-white/20'
+                      }`}
+                    >
+                      <span
+                        className={`inline-block h-3.5 w-3.5 transform rounded-full bg-white transition-transform ${
+                          doubleTapRecord ? 'translate-x-4.5' : 'translate-x-1'
+                        }`}
+                      />
+                    </span>
+                  </button>
+                )}
+                {onTogglePalmRecord && (
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={Boolean(palmRecord)}
+                    onClick={onTogglePalmRecord}
+                    className="w-full flex items-center justify-between gap-2 px-2.5 py-2 rounded-xl bg-white/5 hover:bg-white/10 transition-colors text-left cursor-pointer"
+                  >
+                    <div className="min-w-0">
+                      <div className="text-xs font-medium text-white flex items-center gap-1.5">
+                        <span>Palm to Record</span>
+                        {palmRecordStatus === 'loading' && (
+                          <span className="text-[9px] text-neutral-400">(loading…)</span>
+                        )}
+                        {palmRecordStatus === 'ready' && palmRecord && (
+                          <span className="text-[9px] text-emerald-400">(ready)</span>
+                        )}
+                        {palmRecordStatus === 'error' && (
+                          <span className="text-[9px] text-red-400">(failed)</span>
+                        )}
+                      </div>
+                      <div className="text-[10px] text-neutral-400 truncate">Hold open palm → 3-2-1</div>
+                    </div>
+                    <span
+                      className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors ${
+                        palmRecord ? 'bg-emerald-500' : 'bg-white/20'
+                      }`}
+                    >
+                      <span
+                        className={`inline-block h-3.5 w-3.5 transform rounded-full bg-white transition-transform ${
+                          palmRecord ? 'translate-x-4.5' : 'translate-x-1'
+                        }`}
+                      />
+                    </span>
+                  </button>
+                )}
               </div>
             </div>
           )}

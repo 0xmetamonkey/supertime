@@ -1,31 +1,51 @@
-/* eslint-disable @next/next/no-html-link-for-pages */
 'use client';
 
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
+import { useRouter } from 'next/navigation';
 import {
-  Video,
-  Mic,
   Save,
   Check,
-  Monitor,
-  Moon,
   Sun,
   PhoneCall,
-  Calendar,
-  ExternalLink,
-  Zap,
   Sparkles,
   CreditCard,
-  Radio,
+  Palette,
+  Lock,
+  RotateCcw,
+  ChevronRight,
+  User,
+  Video,
+  AtSign,
+  ShieldCheck,
+  Copy,
+  Zap,
 } from 'lucide-react';
 import { useTheme } from '../../components/ThemeProvider';
+import {
+  ACCENT_PRESETS,
+  ACCENT_STORAGE_KEY,
+  getContrastForeground,
+  normalizeAccentHex,
+  type Theme,
+} from '../../lib/theme';
 import { useAlertDialog } from '../../components/AlertDialog';
+import UpgradeModal from '../../components/UpgradeModal';
+import { resolveBookingRates } from '../../lib/bookingSlider';
+import type { PlanTier } from '../../lib/quotas';
 
 interface SettingsClientProps {
   username?: string;
+  plan?: PlanTier;
+  isPro?: boolean;
+  hasIntroVideo?: boolean;
+  onEditProfile?: () => void;
   initialSettings: {
     videoRate: number;
     audioRate: number;
+    hourlyRate?: number | null;
+    dailyRate?: number | null;
+    weeklyRate?: number | null;
+    monthlyRate?: number | null;
     isAcceptingCalls?: boolean;
     subscriptionPrice?: number;
     upiId?: string;
@@ -34,29 +54,91 @@ interface SettingsClientProps {
     isZoomConnected?: boolean;
     roomType?: 'audio' | 'video';
     isRoomFree?: boolean;
+    accentColor?: string | null;
   };
 }
 
-export default function SettingsClient({ initialSettings }: SettingsClientProps) {
-  const { theme, setTheme } = useTheme();
+const PLAN_LABELS: Record<PlanTier, string> = {
+  free: 'Free',
+  pro: 'Pro',
+  pro_plus: 'Pro Plus',
+  enterprise: 'Enterprise',
+};
+
+const THEME_OPTIONS: { id: Theme; label: string }[] = [
+  { id: 'system', label: 'System' },
+  { id: 'light', label: 'Light' },
+  { id: 'parchment', label: 'Parchment' },
+  { id: 'dark', label: 'Dark' },
+];
+
+type ExpandableSection = 'accent' | 'pricing' | 'pass' | 'payout' | null;
+
+export default function SettingsClient({
+  username,
+  initialSettings,
+  plan = 'free',
+  isPro = false,
+  hasIntroVideo = false,
+  onEditProfile,
+}: SettingsClientProps) {
+  const router = useRouter();
+  const { theme, setTheme, accentColor, setAccentColor } = useTheme();
   const { alert: customAlert, AlertDialog } = useAlertDialog();
 
-  // Instant Availability state (Uber Driver Online model)
-  const [isAcceptingCalls, setIsAcceptingCalls] = useState<boolean>(initialSettings.isAcceptingCalls ?? true);
+  const [openRow, setOpenRow] = useState<ExpandableSection>('accent');
+  const [hexDraft, setHexDraft] = useState(accentColor ?? initialSettings.accentColor ?? '#E91E8C');
+  const [savedAccent, setSavedAccent] = useState<string | null>(initialSettings.accentColor ?? null);
+  const [isSavingAccent, setIsSavingAccent] = useState(false);
+  const [accentSaveSuccess, setAccentSaveSuccess] = useState(false);
+  const [isUpgradeOpen, setIsUpgradeOpen] = useState(false);
+  const [copiedHandle, setCopiedHandle] = useState(false);
+
+  useEffect(() => {
+    if (
+      typeof window !== 'undefined' &&
+      !window.localStorage.getItem(ACCENT_STORAGE_KEY) &&
+      initialSettings.accentColor
+    ) {
+      setAccentColor(initialSettings.accentColor);
+    }
+  }, [initialSettings.accentColor, setAccentColor]);
+
+  useEffect(() => {
+    const handleOpen = () => setIsUpgradeOpen(true);
+    const handleUpgraded = () => router.refresh();
+    window.addEventListener('supertime:open-upgrade', handleOpen);
+    window.addEventListener('supertime:plan-upgraded', handleUpgraded);
+    return () => {
+      window.removeEventListener('supertime:open-upgrade', handleOpen);
+      window.removeEventListener('supertime:plan-upgraded', handleUpgraded);
+    };
+  }, [router]);
 
   // Pricing & Payouts
   const [pendingVideoRate, setPendingVideoRate] = useState(initialSettings.videoRate ?? 100);
   const [pendingAudioRate, setPendingAudioRate] = useState(initialSettings.audioRate ?? 50);
+  const [pendingHourlyRate, setPendingHourlyRate] = useState<string>(
+    initialSettings.hourlyRate ? String(initialSettings.hourlyRate) : ''
+  );
+  const [pendingDailyRate, setPendingDailyRate] = useState<string>(
+    initialSettings.dailyRate ? String(initialSettings.dailyRate) : ''
+  );
+  const [pendingWeeklyRate, setPendingWeeklyRate] = useState<string>(
+    initialSettings.weeklyRate ? String(initialSettings.weeklyRate) : ''
+  );
+  const [pendingMonthlyRate, setPendingMonthlyRate] = useState<string>(
+    initialSettings.monthlyRate ? String(initialSettings.monthlyRate) : ''
+  );
   const [pendingSubPrice, setPendingSubPrice] = useState(initialSettings.subscriptionPrice ?? 199);
   const [pendingUpiId, setPendingUpiId] = useState(initialSettings.upiId ?? '');
 
-  // Integrations state
-  const [videoProvider, setVideoProvider] = useState<string>(initialSettings.videoProvider || 'supercalls');
-  const [isGoogleConnected, setIsGoogleConnected] = useState<boolean>(initialSettings.isGoogleConnected || false);
-  const [isZoomConnected, setIsZoomConnected] = useState<boolean>(initialSettings.isZoomConnected || false);
-
   const [isSaving, setIsSaving] = useState(false);
   const [saveSuccess, setSaveSuccess] = useState(false);
+
+  const toggleSection = (key: Exclude<ExpandableSection, null>) => {
+    setOpenRow((prev) => (prev === key ? null : key));
+  };
 
   const saveSettings = async () => {
     const videoTokens = Math.round(Number(pendingVideoRate));
@@ -82,26 +164,28 @@ export default function SettingsClient({ initialSettings }: SettingsClientProps)
     try {
       const res = await fetch('/api/studio/update', {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
+        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           videoRate: videoTokens,
           audioRate: audioTokens,
-          isAcceptingCalls,
+          hourlyRate: pendingHourlyRate.trim() ? Number(pendingHourlyRate) : null,
+          dailyRate: pendingDailyRate.trim() ? Number(pendingDailyRate) : null,
+          weeklyRate: pendingWeeklyRate.trim() ? Number(pendingWeeklyRate) : null,
+          monthlyRate: pendingMonthlyRate.trim() ? Number(pendingMonthlyRate) : null,
           subscriptionPrice: pendingSubPrice,
           upiId: pendingUpiId.trim(),
-          videoProvider,
-        })
+          accentColor,
+        }),
       });
       if (!res.ok) {
         const err = await res.json().catch(() => ({}));
         throw new Error(err.error || 'Failed to save settings.');
       }
+      setSavedAccent(accentColor);
       setPendingVideoRate(videoTokens);
       setPendingAudioRate(audioTokens);
       setSaveSuccess(true);
-      setTimeout(() => setSaveSuccess(false), 3000);
+      setTimeout(() => setSaveSuccess(false), 2500);
     } catch (e) {
       customAlert({
         title: 'Save Failed',
@@ -113,290 +197,600 @@ export default function SettingsClient({ initialSettings }: SettingsClientProps)
     }
   };
 
-  const SectionHeader = ({ id, title, icon, children }: { id: string; title: string; icon: React.ReactNode; children?: React.ReactNode }) => (
-    <div className="border-b border-gray-100 dark:border-border pb-4 mb-6 flex justify-between items-center transition-colors">
-      <div className="flex items-center gap-3">
-        {icon}
-        <h3 className="text-lg font-medium text-gray-900 dark:text-foreground">{title}</h3>
-      </div>
-      {children}
-    </div>
-  );
+  const saveAccentColor = async (nextColor: string | null) => {
+    setIsSavingAccent(true);
+    setAccentSaveSuccess(false);
+    try {
+      const res = await fetch('/api/studio/update', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ accentColor: nextColor }),
+      });
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        throw new Error(err.error || 'Failed to save button color.');
+      }
+      setSavedAccent(nextColor);
+      setAccentSaveSuccess(true);
+      setTimeout(() => setAccentSaveSuccess(false), 2500);
+    } catch (e) {
+      customAlert({
+        title: 'Save Failed',
+        message: e instanceof Error ? e.message : 'Failed to save button color.',
+        variant: 'error',
+      });
+    } finally {
+      setIsSavingAccent(false);
+    }
+  };
+
+  const handleCopyProfileLink = () => {
+    if (!username || typeof navigator === 'undefined') return;
+    void navigator.clipboard.writeText(`https://supertime.wtf/${username}`);
+    setCopiedHandle(true);
+    setTimeout(() => setCopiedHandle(false), 2000);
+  };
+
+  const activePresetName =
+    ACCENT_PRESETS.find((p) => p.hex === accentColor)?.name ||
+    (accentColor ? accentColor : 'Monochrome');
+
+  const autoDefaults = resolveBookingRates({
+    videoRate: pendingVideoRate,
+    audioRate: pendingAudioRate,
+  });
+
+  const handleProfileAction = () => {
+    if (onEditProfile) {
+      onEditProfile();
+    } else {
+      router.push('/dashboard?tab=settings&section=profile');
+    }
+  };
 
   return (
-    <div className="font-sans transition-colors duration-200">
-      <div className="flex items-center justify-between mb-8">
-        <div>
-          <h2 className="text-2xl font-medium tracking-tight text-gray-900 dark:text-foreground">Calls, Rates & Availability</h2>
-          <p className="text-sm text-muted mt-1">Control your live status, call pricing, and believer memberships.</p>
-        </div>
+    <div
+      data-custom-accent={accentColor ? 'true' : undefined}
+      style={
+        accentColor
+          ? ({
+              '--accent': accentColor,
+              '--accent-fg': getContrastForeground(accentColor),
+            } as React.CSSProperties)
+          : undefined
+      }
+      className="max-w-2xl mx-auto w-full font-sans transition-colors duration-200 pb-10 space-y-6"
+    >
+      {/* HEADER */}
+      <div className="flex items-center justify-between gap-3">
+        <h2 className="text-2xl sm:text-3xl font-semibold tracking-tight text-foreground">
+          Settings
+        </h2>
         <button
-          onClick={saveSettings}
+          type="button"
+          onClick={() => saveSettings()}
           disabled={isSaving}
-          className={`flex items-center gap-2 px-6 py-2.5 rounded-lg font-medium text-sm transition-all disabled:opacity-50 ${saveSuccess ? 'bg-green-500 text-white' : 'bg-gray-900 dark:bg-foreground text-white dark:text-background hover:opacity-90'}`}
+          className={`btn btn-primary rounded-full px-4 sm:px-5 py-2 text-xs sm:text-sm font-semibold disabled:opacity-50 shrink-0 ${
+            saveSuccess ? 'opacity-90' : ''
+          }`}
         >
-          {saveSuccess ? <><Check className="w-4 h-4" /> Saved</> : isSaving ? 'Saving...' : <><Save className="w-4 h-4" /> Save Settings</>}
+          {saveSuccess ? (
+            <>
+              <Check className="w-3.5 h-3.5" /> Saved
+            </>
+          ) : isSaving ? (
+            'Saving...'
+          ) : (
+            <>
+              <Save className="w-3.5 h-3.5" /> Save changes
+            </>
+          )}
         </button>
       </div>
 
-      <div className="grid lg:grid-cols-2 gap-6">
-        {/* LEFT COLUMN: AVAILABILITY & RATES */}
-        <div className="space-y-6">
-          {/* INSTANT AVAILABILITY (UBER ONLINE TOGGLE) */}
-          <div className="bg-white dark:bg-surface border border-gray-100 dark:border-border p-6 rounded-2xl shadow-sm transition-colors">
-            <SectionHeader id="availability" title="Instant Availability" icon={<Radio className="w-5 h-5 text-neo-green" />} />
-            
-            <div className="flex items-center justify-between p-4 bg-gray-50 dark:bg-zinc-900/50 border border-border rounded-xl">
-              <div className="space-y-1">
-                <div className="flex items-center gap-2">
-                  <span className={`w-2.5 h-2.5 rounded-full ${isAcceptingCalls ? 'bg-green-500 animate-pulse' : 'bg-gray-300 dark:bg-zinc-600'}`} />
-                  <h4 className="text-sm font-semibold text-gray-900 dark:text-foreground">
-                    {isAcceptingCalls ? 'Available for Instant Calls' : 'Offline / Scheduled Only'}
-                  </h4>
-                </div>
-                <p className="text-xs text-muted max-w-sm">
-                  {isAcceptingCalls 
-                    ? 'You appear as "Available Now" on Explore. Believers can call you instantly.' 
-                    : 'Instant calling is paused. Believers can only book scheduled timeslots.'}
-                </p>
-              </div>
+      {/* GROUP 1: PROFILE (ON TOP) */}
+      <section className="space-y-2">
+        <h3 className="text-[11px] font-semibold uppercase tracking-[0.08em] text-muted px-1">
+          Profile
+        </h3>
+        <div className="bg-white dark:bg-surface border border-border rounded-2xl overflow-hidden divide-y divide-border/70">
+          <button
+            type="button"
+            onClick={handleProfileAction}
+            className="w-full px-4 sm:px-5 py-3.5 flex items-center justify-between gap-3 text-left hover:bg-foreground/[0.025] transition-colors cursor-pointer"
+          >
+            <div className="flex items-center gap-3 min-w-0">
+              <User className="w-4 h-4 text-muted shrink-0" />
+              <span className="text-sm font-medium text-foreground">Edit Profile &amp; Bio</span>
+            </div>
+            <div className="flex items-center gap-2 shrink-0 max-w-[55%]">
+              <span className="text-xs sm:text-sm text-muted truncate">
+                Cover, avatar, MoveMe, FAQs
+              </span>
+              <ChevronRight className="w-4 h-4 text-muted shrink-0" />
+            </div>
+          </button>
 
-              <button
-                type="button"
-                onClick={() => setIsAcceptingCalls(!isAcceptingCalls)}
-                className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none ${
-                  isAcceptingCalls ? 'bg-green-500' : 'bg-gray-200 dark:bg-zinc-700'
-                }`}
-              >
+          <button
+            type="button"
+            onClick={handleProfileAction}
+            className="w-full px-4 sm:px-5 py-3.5 flex items-center justify-between gap-3 text-left hover:bg-foreground/[0.025] transition-colors cursor-pointer"
+          >
+            <div className="flex items-center gap-3 min-w-0">
+              <Video className="w-4 h-4 text-muted shrink-0" />
+              <span className="text-sm font-medium text-foreground">30s Intro Video</span>
+            </div>
+            <div className="flex items-center gap-2 shrink-0">
+              <span className="text-xs sm:text-sm text-muted">
+                {hasIntroVideo ? 'Recorded' : 'Manage'}
+              </span>
+              <ChevronRight className="w-4 h-4 text-muted shrink-0" />
+            </div>
+          </button>
+        </div>
+      </section>
+
+      {/* GROUP 2: PREFERENCES */}
+      <section className="space-y-2">
+        <h3 className="text-[11px] font-semibold uppercase tracking-[0.08em] text-muted px-1">
+          Preferences
+        </h3>
+        <div className="bg-white dark:bg-surface border border-border rounded-2xl overflow-hidden divide-y divide-border/70">
+          {/* Theme Row (responsive: wraps cleanly on small phones) */}
+          <div className="px-4 sm:px-5 py-3.5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+            <div className="flex items-center gap-3 min-w-0">
+              <Sun className="w-4 h-4 text-muted shrink-0" />
+              <span className="text-sm font-medium text-foreground">Theme</span>
+            </div>
+            <div className="flex flex-wrap items-center gap-1.5">
+              {THEME_OPTIONS.map((opt) => {
+                const isSelected = theme === opt.id;
+                return (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    onClick={() => setTheme(opt.id)}
+                    className={`px-3 py-1 rounded-full border text-xs transition-all cursor-pointer ${
+                      isSelected
+                        ? 'border-foreground text-foreground font-semibold bg-foreground/[0.06]'
+                        : 'border-border text-muted hover:text-foreground hover:border-foreground/40'
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* Button Accent Row (expandable) */}
+          <div>
+            <button
+              type="button"
+              onClick={() => toggleSection('accent')}
+              className="w-full px-4 sm:px-5 py-3.5 flex items-center justify-between gap-3 text-left hover:bg-foreground/[0.025] transition-colors cursor-pointer"
+            >
+              <div className="flex items-center gap-3 min-w-0">
+                <Palette className="w-4 h-4 text-muted shrink-0" />
+                <span className="text-sm font-medium text-foreground">Button Accent</span>
+              </div>
+              <div className="flex items-center gap-2 shrink-0 max-w-[55%]">
                 <span
-                  className={`pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow ring-0 transition duration-200 ease-in-out ${
-                    isAcceptingCalls ? 'translate-x-5' : 'translate-x-0'
+                  className="w-3 h-3 rounded-full border border-border shrink-0"
+                  style={{ backgroundColor: accentColor ?? 'var(--foreground)' }}
+                />
+                <span className="text-xs sm:text-sm text-muted truncate">{activePresetName}</span>
+                <ChevronRight
+                  className={`w-4 h-4 text-muted shrink-0 transition-transform duration-150 ${
+                    openRow === 'accent' ? 'rotate-90' : ''
                   }`}
                 />
-              </button>
-            </div>
-          </div>
+              </div>
+            </button>
 
-          {/* CALL PRICING */}
-          <div className="bg-white dark:bg-surface border border-gray-100 dark:border-border p-6 rounded-2xl shadow-sm transition-colors">
-            <SectionHeader id="rates" title="1:1 Session Pricing" icon={<PhoneCall className="w-5 h-5 text-gray-400" />} />
-            
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <div>
-                <label className="text-xs font-semibold text-gray-700 dark:text-gray-300 block mb-2 flex items-center gap-1.5">
-                  <Video className="w-3.5 h-3.5 text-neo-pink" /> Video Call (per min)
-                </label>
-                <div className="relative">
-                  <input
-                    type="number"
-                    min={10}
-                    max={1000000}
-                    step={1}
-                    value={pendingVideoRate}
-                    onChange={(e) => setPendingVideoRate(Number(e.target.value))}
-                    className="w-full bg-gray-50 dark:bg-background border border-gray-200 dark:border-border rounded-xl pl-3.5 pr-20 py-2.5 text-sm font-semibold text-gray-900 dark:text-foreground outline-none focus:ring-1 focus:ring-blue-500 transition-all"
-                    placeholder="100"
-                  />
-                  <span className="absolute right-3 top-1/2 -translate-y-1/2 text-muted font-medium text-[11px] pointer-events-none">
-                    TKN / min
-                  </span>
+            {openRow === 'accent' && (
+              <div className="px-4 sm:pl-12 sm:pr-5 pb-4 pt-1 space-y-3 bg-foreground/[0.015]">
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setAccentColor(null)}
+                    title="Monochrome (Default)"
+                    className={`h-8 px-3 rounded-full border text-xs font-semibold inline-flex items-center gap-1.5 transition-all cursor-pointer ${
+                      accentColor === null
+                        ? 'border-foreground bg-foreground text-background'
+                        : 'border-border bg-transparent text-foreground hover:border-foreground/50'
+                    }`}
+                  >
+                    <span className="w-3 h-3 rounded-full bg-foreground border border-border" />
+                    Mono
+                  </button>
+
+                  {ACCENT_PRESETS.map((preset) => {
+                    const isActive = accentColor === preset.hex;
+                    return (
+                      <button
+                        key={preset.id}
+                        type="button"
+                        title={`${preset.name} (${preset.hex})`}
+                        onClick={() => {
+                          setHexDraft(preset.hex);
+                          setAccentColor(preset.hex);
+                        }}
+                        style={{
+                          backgroundColor: preset.hex,
+                          color: getContrastForeground(preset.hex),
+                        }}
+                        className={`h-8 w-8 rounded-full border flex items-center justify-center transition-transform cursor-pointer ${
+                          isActive
+                            ? 'ring-2 ring-offset-2 ring-offset-background ring-foreground scale-105 border-transparent'
+                            : 'border-black/10 dark:border-white/15 hover:scale-105'
+                        }`}
+                      >
+                        {isActive && <Check className="w-3.5 h-3.5" />}
+                      </button>
+                    );
+                  })}
+
+                  {isPro ? (
+                    <label className="h-8 px-2.5 rounded-full border border-border bg-background flex items-center gap-2 cursor-pointer">
+                      <input
+                        type="color"
+                        value={accentColor ?? hexDraft}
+                        onChange={(e) => {
+                          const normalized = normalizeAccentHex(e.target.value);
+                          if (normalized) {
+                            setHexDraft(normalized);
+                            setAccentColor(normalized);
+                          }
+                        }}
+                        aria-label="Pick custom button accent color"
+                        className="w-4 h-4 rounded-full cursor-pointer border-0 bg-transparent p-0"
+                      />
+                      <span className="font-mono text-[11px] font-semibold text-foreground">
+                        {accentColor ?? 'Custom'}
+                      </span>
+                    </label>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => setIsUpgradeOpen(true)}
+                      className="h-8 px-3 rounded-full border border-border bg-background text-xs font-medium text-foreground inline-flex items-center gap-1.5 hover:border-foreground/50 transition-colors cursor-pointer"
+                    >
+                      <Lock className="w-3 h-3 text-muted" />
+                      Upgrade to unlock more color
+                    </button>
+                  )}
+                </div>
+
+                <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                  <div className="flex items-center gap-2 text-xs text-muted">
+                    <span>Shown on your public supertime.wtf profile · Custom picker with Pro</span>
+                    {accentColor && (
+                      <button
+                        type="button"
+                        onClick={() => setAccentColor(null)}
+                        className="inline-flex items-center gap-1 text-xs font-medium text-foreground hover:underline cursor-pointer"
+                      >
+                        <RotateCcw className="w-3 h-3" /> Reset
+                      </button>
+                    )}
+                  </div>
+                  <button
+                    type="button"
+                    disabled={isSavingAccent}
+                    onClick={() => saveAccentColor(accentColor)}
+                    className="btn btn-primary rounded-full px-3.5 py-1.5 text-xs font-semibold disabled:opacity-50"
+                  >
+                    {accentSaveSuccess ? (
+                      <>
+                        <Check className="w-3 h-3" /> Saved
+                      </>
+                    ) : isSavingAccent ? (
+                      'Saving...'
+                    ) : accentColor !== savedAccent ? (
+                      'Save Color'
+                    ) : (
+                      'Saved'
+                    )}
+                  </button>
                 </div>
               </div>
-
-              <div>
-                <label className="text-xs font-semibold text-gray-700 dark:text-gray-300 block mb-2 flex items-center gap-1.5">
-                  <Mic className="w-3.5 h-3.5 text-blue-500" /> Audio Call (per min)
-                </label>
-                <div className="relative">
-                  <input
-                    type="number"
-                    min={10}
-                    max={1000000}
-                    step={1}
-                    value={pendingAudioRate}
-                    onChange={(e) => setPendingAudioRate(Number(e.target.value))}
-                    className="w-full bg-gray-50 dark:bg-background border border-gray-200 dark:border-border rounded-xl pl-3.5 pr-20 py-2.5 text-sm font-semibold text-gray-900 dark:text-foreground outline-none focus:ring-1 focus:ring-blue-500 transition-all"
-                    placeholder="50"
-                  />
-                  <span className="absolute right-3 top-1/2 -translate-y-1/2 text-muted font-medium text-[11px] pointer-events-none">
-                    TKN / min
-                  </span>
-                </div>
-              </div>
-            </div>
-            <p className="text-[11px] text-muted mt-3">
-              Set your rate from <strong>10</strong> up to <strong>1,000,000 tokens per minute</strong>. Fans are billed per minute in tokens during 1:1 calls.
-            </p>
-          </div>
-
-          {/* BELIEVER MONTHLY PASS (SUBSCRIPTION) */}
-          <div className="bg-white dark:bg-surface border border-gray-100 dark:border-border p-6 rounded-2xl shadow-sm transition-colors">
-            <SectionHeader id="subscription" title="Believer Monthly Pass" icon={<Sparkles className="w-5 h-5 text-neo-yellow" />} />
-            
-            <div className="space-y-3">
-              <div>
-                <label className="text-xs font-semibold text-gray-700 dark:text-gray-300 block mb-2">
-                  Monthly Membership Price
-                </label>
-                <div className="relative">
-                  <span className="absolute left-3 top-1/2 -translate-y-1/2 text-muted font-medium text-sm">₹</span>
-                  <input
-                    type="number"
-                    min="0"
-                    value={pendingSubPrice}
-                    onChange={(e) => setPendingSubPrice(Number(e.target.value))}
-                    className="w-full bg-gray-50 dark:bg-background border border-gray-200 dark:border-border rounded-xl pl-8 pr-3 py-2.5 text-sm font-semibold text-gray-900 dark:text-foreground outline-none focus:ring-1 focus:ring-blue-500 transition-all"
-                    placeholder="199"
-                  />
-                </div>
-              </div>
-              <p className="text-xs text-muted leading-relaxed">
-                Fans who subscribe as your <strong>Believers</strong> get monthly recurring call credits and direct messaging access in your Inbox.
-              </p>
-            </div>
+            )}
           </div>
         </div>
+      </section>
 
-        {/* RIGHT COLUMN: PAYOUTS & INTEGRATIONS */}
-        <div className="space-y-6">
-          {/* UPI PAYOUT ACCOUNT */}
-          <div className="bg-white dark:bg-surface border border-gray-100 dark:border-border p-6 rounded-2xl shadow-sm transition-colors">
-            <SectionHeader id="payout" title="Earnings Payout (UPI)" icon={<CreditCard className="w-5 h-5 text-green-500" />} />
-            
-            <div className="space-y-3">
-              <div>
-                <label className="text-xs font-semibold text-gray-700 dark:text-gray-300 block mb-2">
-                  Your UPI ID (VPA)
-                </label>
-                <input
-                  type="text"
-                  value={pendingUpiId}
-                  onChange={(e) => setPendingUpiId(e.target.value)}
-                  placeholder="e.g. username@okhdfcbank or 9876543210@paytm"
-                  className="w-full bg-gray-50 dark:bg-background border border-gray-200 dark:border-border rounded-xl px-4 py-2.5 text-sm font-medium text-gray-900 dark:text-foreground outline-none focus:ring-1 focus:ring-blue-500 transition-all"
+      {/* GROUP 3: CALLS & PAYOUTS */}
+      <section className="space-y-2">
+        <h3 className="text-[11px] font-semibold uppercase tracking-[0.08em] text-muted px-1">
+          Calls &amp; Payouts
+        </h3>
+        <div className="bg-white dark:bg-surface border border-border rounded-2xl overflow-hidden divide-y divide-border/70">
+          {/* 1:1 Session Pricing */}
+          <div>
+            <button
+              type="button"
+              onClick={() => toggleSection('pricing')}
+              className="w-full px-4 sm:px-5 py-3.5 flex items-center justify-between gap-3 text-left hover:bg-foreground/[0.025] transition-colors cursor-pointer"
+            >
+              <div className="flex items-center gap-3 min-w-0">
+                <PhoneCall className="w-4 h-4 text-muted shrink-0" />
+                <span className="text-sm font-medium text-foreground">1:1 Session Pricing</span>
+              </div>
+              <div className="flex items-center gap-2 shrink-0 max-w-[55%]">
+                <span className="text-xs sm:text-sm text-muted truncate">
+                  {pendingVideoRate} Video · {pendingAudioRate} Audio
+                </span>
+                <ChevronRight
+                  className={`w-4 h-4 text-muted shrink-0 transition-transform duration-150 ${
+                    openRow === 'pricing' ? 'rotate-90' : ''
+                  }`}
                 />
               </div>
-              <p className="text-xs text-muted">
-                Withdrawals from your Wallet will be credited directly to this UPI address.
-              </p>
-            </div>
+            </button>
+
+            {openRow === 'pricing' && (
+              <div className="px-4 sm:pl-12 sm:pr-5 pb-4 pt-1 space-y-4 bg-foreground/[0.015]">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 [&>div]:min-w-0">
+                  <div>
+                    <label className="text-[11px] font-semibold text-muted block mb-1">
+                      Video Call (TKN / min)
+                    </label>
+                    <input
+                      type="number"
+                      min={10}
+                      max={1000000}
+                      step={1}
+                      value={pendingVideoRate}
+                      onChange={(e) => setPendingVideoRate(Number(e.target.value))}
+                      className="min-w-0 w-full bg-background border border-border rounded-xl px-3 py-2 text-sm font-medium text-foreground outline-none focus:border-foreground"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-[11px] font-semibold text-muted block mb-1">
+                      Audio Call (TKN / min)
+                    </label>
+                    <input
+                      type="number"
+                      min={10}
+                      max={1000000}
+                      step={1}
+                      value={pendingAudioRate}
+                      onChange={(e) => setPendingAudioRate(Number(e.target.value))}
+                      className="min-w-0 w-full bg-background border border-border rounded-xl px-3 py-2 text-sm font-medium text-foreground outline-none focus:border-foreground"
+                    />
+                  </div>
+                </div>
+
+                <div>
+                  <div className="flex items-center justify-between mb-2">
+                    <span className="text-[11px] font-semibold text-muted">
+                      Booking Slider Overrides (Optional)
+                    </span>
+                    <span className="text-[11px] text-muted">Blank = auto</span>
+                  </div>
+                  <div className="grid grid-cols-1 min-[420px]:grid-cols-2 sm:grid-cols-4 gap-2.5 [&>div]:min-w-0">
+                    {[
+                      { label: 'Hourly (₹)', val: pendingHourlyRate, set: setPendingHourlyRate, ph: autoDefaults.hourlyRate },
+                      { label: 'Daily (₹)', val: pendingDailyRate, set: setPendingDailyRate, ph: autoDefaults.dailyRate },
+                      { label: 'Weekly (₹)', val: pendingWeeklyRate, set: setPendingWeeklyRate, ph: autoDefaults.weeklyRate },
+                      { label: 'Monthly (₹)', val: pendingMonthlyRate, set: setPendingMonthlyRate, ph: autoDefaults.monthlyRate },
+                    ].map((tier) => (
+                      <div key={tier.label}>
+                        <label className="text-[11px] text-muted block mb-1">{tier.label}</label>
+                        <input
+                          type="number"
+                          min={10}
+                          max={10000000}
+                          value={tier.val}
+                          onChange={(e) => tier.set(e.target.value)}
+                          placeholder={`₹${tier.ph.toLocaleString('en-IN')}`}
+                          className="min-w-0 w-full bg-background border border-border rounded-xl px-2.5 py-1.5 text-xs font-medium text-foreground outline-none focus:border-foreground"
+                        />
+                      </div>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="flex justify-end">
+                  <button
+                    type="button"
+                    onClick={() => saveSettings()}
+                    disabled={isSaving}
+                    className="btn btn-primary rounded-full px-4 py-1.5 text-xs font-semibold"
+                  >
+                    {isSaving ? 'Saving...' : 'Save Pricing'}
+                  </button>
+                </div>
+              </div>
+            )}
           </div>
 
-          {/* MEETING & VIDEO PREFERENCES */}
-          <div className="bg-white dark:bg-surface border border-gray-100 dark:border-border p-6 rounded-2xl shadow-sm transition-colors">
-            <SectionHeader id="integrations" title="Live Meeting Engine" icon={<Calendar className="w-5 h-5 text-gray-400" />} />
-            <div className="space-y-4">
-              <div>
-                <label className="block text-xs font-medium text-gray-400 mb-2">Meeting Service</label>
-                <select
-                  value={videoProvider}
-                  onChange={(e) => setVideoProvider(e.target.value)}
-                  className="w-full bg-gray-50 dark:bg-background border border-gray-200 dark:border-border rounded-xl p-3 font-medium text-sm outline-none text-gray-900 dark:text-foreground"
-                >
-                  <option value="supercalls">Supercalls (In-Browser Instant Call, default)</option>
-                  <option value="googlemeet" disabled={!isGoogleConnected}>
-                    Google Meet {!isGoogleConnected && '(Connect calendar first)'}
-                  </option>
-                  <option value="zoom" disabled={!isZoomConnected}>
-                    Zoom Rooms {!isZoomConnected && '(Connect Zoom first)'}
-                  </option>
-                </select>
-                <p className="text-[11px] text-muted mt-2">
-                  For instant Uber-style calls, Supercalls connects believers and creators in zero-setup WebRTC rooms immediately.
+          {/* Believer Monthly Pass */}
+          <div>
+            <button
+              type="button"
+              onClick={() => toggleSection('pass')}
+              className="w-full px-4 sm:px-5 py-3.5 flex items-center justify-between gap-3 text-left hover:bg-foreground/[0.025] transition-colors cursor-pointer"
+            >
+              <div className="flex items-center gap-3 min-w-0">
+                <Sparkles className="w-4 h-4 text-muted shrink-0" />
+                <span className="text-sm font-medium text-foreground">Believer Monthly Pass</span>
+              </div>
+              <div className="flex items-center gap-2 shrink-0">
+                <span className="text-xs sm:text-sm text-muted">₹{pendingSubPrice} / mo</span>
+                <ChevronRight
+                  className={`w-4 h-4 text-muted shrink-0 transition-transform duration-150 ${
+                    openRow === 'pass' ? 'rotate-90' : ''
+                  }`}
+                />
+              </div>
+            </button>
+
+            {openRow === 'pass' && (
+              <div className="px-4 sm:pl-12 sm:pr-5 pb-4 pt-1 space-y-3 bg-foreground/[0.015]">
+                <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
+                  <div className="flex-1 max-w-xs">
+                    <label className="text-[11px] font-semibold text-muted block mb-1">
+                      Monthly Membership Price (₹)
+                    </label>
+                    <input
+                      type="number"
+                      min={0}
+                      value={pendingSubPrice}
+                      onChange={(e) => setPendingSubPrice(Number(e.target.value))}
+                      className="w-full bg-background border border-border rounded-xl px-3 py-2 text-sm font-medium text-foreground outline-none focus:border-foreground"
+                    />
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => saveSettings()}
+                    disabled={isSaving}
+                    className="btn btn-primary rounded-full px-4 py-1.5 text-xs font-semibold self-start sm:self-auto"
+                  >
+                    {isSaving ? 'Saving...' : 'Save Pass'}
+                  </button>
+                </div>
+                <p className="text-xs text-muted">
+                  Believers get monthly recurring call credits and direct messaging access in your Inbox.
                 </p>
               </div>
-
-              {/* Connected Accounts */}
-              <div className="pt-2 border-t border-gray-100 dark:border-border space-y-2">
-                <div className="flex items-center justify-between p-3 bg-gray-50 dark:bg-background rounded-xl border border-gray-150 dark:border-border">
-                  <div className="text-xs font-medium text-gray-900 dark:text-foreground">Google Calendar / Meet</div>
-                  {isGoogleConnected ? (
-                    <span className="text-xs font-semibold text-green-600 dark:text-green-400 flex items-center gap-1">
-                      <Check className="w-3.5 h-3.5" /> Connected
-                    </span>
-                  ) : (
-                    <a
-                      href="/api/auth/google"
-                      className="inline-flex items-center gap-1 px-3 py-1.5 bg-gray-900 dark:bg-foreground text-white dark:text-background text-xs font-medium rounded-lg hover:opacity-90 transition-opacity"
-                    >
-                      Connect <ExternalLink className="w-3 h-3" />
-                    </a>
-                  )}
-                </div>
-
-                <div className="flex items-center justify-between p-3 bg-gray-50 dark:bg-background rounded-xl border border-gray-150 dark:border-border">
-                  <div className="text-xs font-medium text-gray-900 dark:text-foreground">Zoom Video Rooms</div>
-                  {isZoomConnected ? (
-                    <span className="text-xs font-semibold text-green-600 dark:text-green-400 flex items-center gap-1">
-                      <Check className="w-3.5 h-3.5" /> Connected
-                    </span>
-                  ) : (
-                    <a
-                      href="/api/auth/zoom"
-                      className="inline-flex items-center gap-1 px-3 py-1.5 bg-gray-900 dark:bg-foreground text-white dark:text-background text-xs font-medium rounded-lg hover:opacity-90 transition-opacity"
-                    >
-                      Connect <ExternalLink className="w-3 h-3" />
-                    </a>
-                  )}
-                </div>
-              </div>
-            </div>
+            )}
           </div>
 
-          {/* THEME PREFERENCE */}
-          <div className="bg-white dark:bg-surface border border-gray-100 dark:border-border p-6 rounded-2xl shadow-sm transition-colors">
-            <SectionHeader id="appearance" title="Interface Appearance" icon={<Sun className="w-5 h-5 text-gray-400" />} />
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-              <button
-                onClick={() => setTheme('light')}
-                className={`p-3 rounded-xl border flex flex-col items-center gap-2 transition-all ${
-                  theme === 'light'
-                    ? 'border-blue-500 bg-blue-50/50 dark:bg-blue-950/20 text-blue-600 dark:text-blue-400 font-semibold'
-                    : 'border-gray-200 dark:border-border text-gray-600 dark:text-gray-400 hover:border-gray-300'
-                }`}
-              >
-                <Sun className="w-5 h-5" />
-                <span className="text-xs">Light</span>
-              </button>
-              <button
-                onClick={() => setTheme('parchment')}
-                className={`p-3 rounded-xl border flex flex-col items-center gap-2 transition-all ${
-                  theme === 'parchment'
-                    ? 'border-[#9D3C23] bg-[#F1EBDD] text-[#1D160B] font-semibold'
-                    : 'border-gray-200 dark:border-border text-gray-600 dark:text-gray-400 hover:border-gray-300'
-                }`}
-              >
-                <span className="w-5 h-5 rounded-full border border-[#DBD5C7] bg-[#F1EBDD] flex items-center justify-center">
-                  <span className="w-2 h-2 rounded-full bg-[#9D3C23]" />
+          {/* Earnings Payout (UPI) */}
+          <div>
+            <button
+              type="button"
+              onClick={() => toggleSection('payout')}
+              className="w-full px-4 sm:px-5 py-3.5 flex items-center justify-between gap-3 text-left hover:bg-foreground/[0.025] transition-colors cursor-pointer"
+            >
+              <div className="flex items-center gap-3 min-w-0">
+                <CreditCard className="w-4 h-4 text-muted shrink-0" />
+                <span className="text-sm font-medium text-foreground">Earnings Payout (UPI)</span>
+              </div>
+              <div className="flex items-center gap-2 shrink-0 max-w-[52%]">
+                <span className="text-xs sm:text-sm text-muted truncate">
+                  {pendingUpiId.trim() || 'Not set'}
                 </span>
-                <span className="text-xs">Parchment</span>
-              </button>
-              <button
-                onClick={() => setTheme('dark')}
-                className={`p-3 rounded-xl border flex flex-col items-center gap-2 transition-all ${
-                  theme === 'dark'
-                    ? 'border-blue-500 bg-blue-50/50 dark:bg-blue-950/20 text-blue-600 dark:text-blue-400 font-semibold'
-                    : 'border-gray-200 dark:border-border text-gray-600 dark:text-gray-400 hover:border-gray-300'
-                }`}
-              >
-                <Moon className="w-5 h-5" />
-                <span className="text-xs">Dark</span>
-              </button>
-              <button
-                onClick={() => setTheme('system')}
-                className={`p-3 rounded-xl border flex flex-col items-center gap-2 transition-all ${
-                  theme === 'system'
-                    ? 'border-blue-500 bg-blue-50/50 dark:bg-blue-950/20 text-blue-600 dark:text-blue-400 font-semibold'
-                    : 'border-gray-200 dark:border-border text-gray-600 dark:text-gray-400 hover:border-gray-300'
-                }`}
-              >
-                <Monitor className="w-5 h-5" />
-                <span className="text-xs">System</span>
-              </button>
-            </div>
+                <ChevronRight
+                  className={`w-4 h-4 text-muted shrink-0 transition-transform duration-150 ${
+                    openRow === 'payout' ? 'rotate-90' : ''
+                  }`}
+                />
+              </div>
+            </button>
+
+            {openRow === 'payout' && (
+              <div className="px-4 sm:pl-12 sm:pr-5 pb-4 pt-1 space-y-3 bg-foreground/[0.015]">
+                <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
+                  <div className="flex-1">
+                    <label className="text-[11px] font-semibold text-muted block mb-1">
+                      Your UPI ID (VPA)
+                    </label>
+                    <input
+                      type="text"
+                      value={pendingUpiId}
+                      onChange={(e) => setPendingUpiId(e.target.value)}
+                      placeholder="username@okhdfcbank or 9876543210@paytm"
+                      className="w-full bg-background border border-border rounded-xl px-3 py-2 text-sm font-medium text-foreground outline-none focus:border-foreground"
+                    />
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => saveSettings()}
+                    disabled={isSaving}
+                    className="btn btn-primary rounded-full px-4 py-1.5 text-xs font-semibold self-start sm:self-auto"
+                  >
+                    {isSaving ? 'Saving...' : 'Save UPI'}
+                  </button>
+                </div>
+                <p className="text-xs text-muted">
+                  Withdrawals from your Wallet settle directly to this UPI address.
+                </p>
+              </div>
+            )}
           </div>
         </div>
-      </div>
+      </section>
+
+      {/* GROUP 4: ACCESS */}
+      <section className="space-y-2">
+        <h3 className="text-[11px] font-semibold uppercase tracking-[0.08em] text-muted px-1">
+          Access
+        </h3>
+        <div className="bg-white dark:bg-surface border border-border rounded-2xl overflow-hidden divide-y divide-border/70">
+          <button
+            type="button"
+            onClick={() => !isPro && setIsUpgradeOpen(true)}
+            className="w-full px-4 sm:px-5 py-3.5 flex items-center justify-between gap-3 text-left hover:bg-foreground/[0.025] transition-colors cursor-pointer"
+          >
+            <div className="flex items-center gap-3 min-w-0">
+              <ShieldCheck className="w-4 h-4 text-muted shrink-0" />
+              <span className="text-sm font-medium text-foreground">Plan</span>
+            </div>
+            <div className="flex items-center gap-2 shrink-0">
+              <span className="text-xs font-semibold px-2.5 py-0.5 rounded-full border border-border bg-background text-foreground">
+                {PLAN_LABELS[plan]}
+              </span>
+              <ChevronRight className="w-4 h-4 text-muted shrink-0" />
+            </div>
+          </button>
+
+          {username && (
+            <button
+              type="button"
+              onClick={handleCopyProfileLink}
+              className="w-full px-4 sm:px-5 py-3.5 flex items-center justify-between gap-3 text-left hover:bg-foreground/[0.025] transition-colors cursor-pointer"
+            >
+              <div className="flex items-center gap-3 min-w-0">
+                <AtSign className="w-4 h-4 text-muted shrink-0" />
+                <span className="text-sm font-medium text-foreground">Public Handle</span>
+              </div>
+              <div className="flex items-center gap-2 shrink-0 max-w-[55%]">
+                <span className="text-xs sm:text-sm text-muted truncate">
+                  {copiedHandle ? 'Copied!' : `supertime.wtf/${username}`}
+                </span>
+                {copiedHandle ? (
+                  <Check className="w-3.5 h-3.5 text-foreground shrink-0" />
+                ) : (
+                  <Copy className="w-3.5 h-3.5 text-muted shrink-0" />
+                )}
+              </div>
+            </button>
+          )}
+        </div>
+      </section>
+
+      {/* BOTTOM PRO UPGRADE CARD (SHOWN TO FREE USERS) */}
+      {!isPro && (
+        <div
+          className="rounded-2xl border border-border p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4"
+          style={{
+            background:
+              'linear-gradient(125deg, color-mix(in srgb, var(--accent) 8%, var(--surface)) 0%, var(--surface) 100%)',
+          }}
+        >
+          <div className="space-y-1">
+            <div className="flex items-center gap-2 text-sm font-semibold text-foreground">
+              <Zap className="w-4 h-4" />
+              <span>Supertime Pro &amp; Pro Plus</span>
+            </div>
+            <p className="text-xs text-muted">
+              Unlock the custom hex color picker, 500+ call minutes, and priority matching queue.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => setIsUpgradeOpen(true)}
+            className="btn btn-primary rounded-full px-5 py-2 text-xs font-semibold shrink-0 self-start sm:self-auto"
+          >
+            Upgrade
+          </button>
+        </div>
+      )}
+
+      <UpgradeModal isOpen={isUpgradeOpen} onClose={() => setIsUpgradeOpen(false)} />
       {AlertDialog}
     </div>
   );

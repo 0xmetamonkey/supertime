@@ -31,12 +31,12 @@ export default function AcousticPresenceFace({
 
   return (
     <div className="relative flex flex-col items-center justify-center select-none">
-      {/* Subtle Live Presence emerald mist */}
+      {/* Subtle Live Presence monochrome glow */}
       <div
         className="absolute w-72 h-72 rounded-full pointer-events-none transition-transform duration-150"
         style={{
           background:
-            'radial-gradient(circle, rgba(16,185,129,0.16) 0%, rgba(16,185,129,0.04) 48%, rgba(6,6,6,0) 72%)',
+            'radial-gradient(circle, rgba(255,255,255,0.12) 0%, rgba(255,255,255,0.03) 48%, rgba(6,6,6,0) 72%)',
           transform: `scale(${outerRingScale})`,
         }}
       />
@@ -50,7 +50,7 @@ export default function AcousticPresenceFace({
           className="absolute inset-3 rounded-full border transition-colors duration-200"
           style={{
             borderColor: isSpeaking
-              ? 'rgba(16, 185, 129, 0.35)'
+              ? 'rgba(255, 255, 255, 0.38)'
               : 'rgba(255, 255, 255, 0.06)',
           }}
         />
@@ -86,7 +86,7 @@ export default function AcousticPresenceFace({
           {/* Voice-reactive crescent smile */}
           <path
             d={`M 62 118 Q 120 ${smileDepth} 178 118`}
-            stroke={isSpeaking ? '#10B981' : 'currentColor'}
+            stroke="currentColor"
             strokeWidth={isSpeaking ? 9 : 8}
             strokeLinecap="round"
             fill="none"
@@ -97,7 +97,7 @@ export default function AcousticPresenceFace({
           {status === 'live' && (
             <path
               d={`M ${94 - energy * 18} 160 Q 120 ${160 + energy * 14} ${146 + energy * 18} 160`}
-              stroke="rgba(16, 185, 129, 0.7)"
+              stroke="rgba(255, 255, 255, 0.72)"
               strokeWidth="3"
               strokeLinecap="round"
               fill="none"
@@ -112,7 +112,7 @@ export default function AcousticPresenceFace({
         <span
           className={`w-1.5 h-1.5 rounded-full ${
             status === 'live'
-              ? 'bg-[#10B981] shadow-[0_0_8px_#10B981]'
+              ? 'bg-white shadow-[0_0_8px_rgba(255,255,255,0.85)]'
               : 'bg-white/60 animate-pulse'
           }`}
         />

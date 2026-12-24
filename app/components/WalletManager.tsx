@@ -143,20 +143,32 @@ export default function WalletManager({ onBalanceChange, onWalletUpdate }: Walle
   };
 
   useEffect(() => {
+    let lastFetchedAt = Date.now();
     fetchBalance();
-    const interval = setInterval(fetchBalance, 10000);
+
+    const handleWalletEvent = () => {
+      lastFetchedAt = Date.now();
+      fetchBalance();
+    };
 
     const handleVisibilityChange = () => {
       if (typeof document !== 'undefined' && !document.hidden) {
+        // Avoid rapid refetch bursts when switching tabs.
+        if (Date.now() - lastFetchedAt < 30_000) return;
+        lastFetchedAt = Date.now();
         fetchBalance();
       }
     };
+
+    window.addEventListener('supertime:wallet-updated', handleWalletEvent);
+    window.addEventListener('supertime:plan-upgraded', handleWalletEvent);
     if (typeof document !== 'undefined') {
       document.addEventListener('visibilitychange', handleVisibilityChange);
     }
 
     return () => {
-      clearInterval(interval);
+      window.removeEventListener('supertime:wallet-updated', handleWalletEvent);
+      window.removeEventListener('supertime:plan-upgraded', handleWalletEvent);
       if (typeof document !== 'undefined') {
         document.removeEventListener('visibilitychange', handleVisibilityChange);
       }

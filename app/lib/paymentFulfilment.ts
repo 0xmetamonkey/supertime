@@ -1,4 +1,4 @@
-import { kv } from '@vercel/kv';
+import { kv } from '@/app/lib/kv';
 import crypto from 'crypto';
 import { getRazorpayInstance } from './razorpay';
 import { getPlanOption, type AccountPlan, type BillingCycle } from './plans';

@@ -1,5 +1,5 @@
 'use server';
-import { kv } from "@vercel/kv";
+import { kv } from '@/app/lib/kv';
 import { auth, currentUser } from "@clerk/nextjs/server";
 import { redirect } from "next/navigation";
 import { unstable_cache, revalidateTag } from "next/cache";
@@ -259,7 +259,12 @@ export async function getCreatorProfileData(ownerEmail: string) {
     displayName,
     introVideo,
     moveMe,
-    moveMeSupporters
+    moveMeSupporters,
+    hRate,
+    dRate,
+    wRate,
+    mRate,
+    accentColor
   ] = await kv.mget<[
     boolean | null,
     Record<string, string> | null,
@@ -279,7 +284,12 @@ export async function getCreatorProfileData(ownerEmail: string) {
     string | null,
     string | null,
     any | null,
-    any[] | null
+    any[] | null,
+    number | null,
+    number | null,
+    number | null,
+    number | null,
+    string | null
   ]>(
     `user:${ownerEmail}:verified`,
     `user:${ownerEmail}:socials`,
@@ -299,7 +309,12 @@ export async function getCreatorProfileData(ownerEmail: string) {
     `user:${ownerEmail}:displayName`,
     `user:${ownerEmail}:introVideo`,
     `user:${ownerEmail}:moveMe`,
-    `user:${ownerEmail}:moveMeSupporters`
+    `user:${ownerEmail}:moveMeSupporters`,
+    `user:${ownerEmail}:rate:hourly`,
+    `user:${ownerEmail}:rate:daily`,
+    `user:${ownerEmail}:rate:weekly`,
+    `user:${ownerEmail}:rate:monthly`,
+    `user:${ownerEmail}:accentColor`
   );
 
   return {
@@ -307,6 +322,10 @@ export async function getCreatorProfileData(ownerEmail: string) {
     socials: socials || {},
     videoRate: vRate !== null && vRate !== undefined ? Number(vRate) : 100,
     audioRate: aRate !== null && aRate !== undefined ? Number(aRate) : 50,
+    hourlyRate: hRate !== null && hRate !== undefined ? Number(hRate) : null,
+    dailyRate: dRate !== null && dRate !== undefined ? Number(dRate) : null,
+    weeklyRate: wRate !== null && wRate !== undefined ? Number(wRate) : null,
+    monthlyRate: mRate !== null && mRate !== undefined ? Number(mRate) : null,
     profileImage: pImage ? String(pImage) : "",
     coverImage: cImage ? String(cImage) : "",
     roomType: roomType || 'audio',
@@ -321,7 +340,8 @@ export async function getCreatorProfileData(ownerEmail: string) {
     displayName: displayName || "",
     introVideo: introVideo ? String(introVideo) : "",
     moveMe: moveMe || null,
-    moveMeSupporters: moveMeSupporters || []
+    moveMeSupporters: moveMeSupporters || [],
+    accentColor: typeof accentColor === 'string' && /^#[0-9a-fA-F]{6}$/.test(accentColor.trim()) ? accentColor.trim().toUpperCase() : null,
   };
 }
 

@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { kv } from '@vercel/kv';
+import { kv } from '@/app/lib/kv';
 import { getIdentity, matchesIdentity } from '@/app/lib/identity';
 import { publishAblyRest, sendDataPush } from '@/app/lib/push';
 import { sendEmail } from '@/app/lib/email';

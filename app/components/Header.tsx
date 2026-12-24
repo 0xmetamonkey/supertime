@@ -11,22 +11,17 @@ import {
   LayoutDashboard,
   Maximize,
   Minimize2,
-  ShieldCheck,
   Menu,
   X,
   Search,
   ChevronDown,
   User,
   Zap,
-  Sparkles,
   LogOut,
-  Calendar,
-  HelpCircle,
   MessageSquare,
   Check,
 } from 'lucide-react';
 import Link from 'next/link';
-import SafetyModal from './SafetyModal';
 import SupertimeLogo from './SupertimeLogo';
 import { useAlertDialog } from './AlertDialog';
 import { startPlanUpgrade, planSuccessMessage } from '@/app/lib/planCheckout';
@@ -43,18 +38,31 @@ export default function Header() {
   const { alert: customAlert, AlertDialog } = useAlertDialog();
 
   const [isFullscreen, setIsFullscreen] = useState(false);
-  const [isSafetyOpen, setIsSafetyOpen] = useState(false);
-  const [isBurgerMenuOpen, setIsBurgerMenuOpen] = useState(false);
-  const [isProfileMenuOpen, setIsProfileMenuOpen] = useState(false);
+  const [activeMenu, setActiveMenu] = useState<{ kind: 'burger' | 'profile' | 'upgrade' | 'chats'; path: string } | null>(null);
+  const isBurgerMenuOpen = activeMenu?.kind === 'burger' && activeMenu.path === pathname;
+  const isProfileMenuOpen = activeMenu?.kind === 'profile' && activeMenu.path === pathname;
+  const isUpgradeOpen = activeMenu?.kind === 'upgrade' && activeMenu.path === pathname;
+  const isChatsOpen = activeMenu?.kind === 'chats' && activeMenu.path === pathname;
+
+  const setIsBurgerMenuOpen = (open: boolean) => setActiveMenu(open ? { kind: 'burger', path: pathname } : null);
+  const setIsProfileMenuOpen = (open: boolean) => setActiveMenu(open ? { kind: 'profile', path: pathname } : null);
+  const setIsUpgradeOpen = (open: boolean) => setActiveMenu(open ? { kind: 'upgrade', path: pathname } : null);
+  const setIsChatsOpen = (open: boolean) => setActiveMenu(open ? { kind: 'chats', path: pathname } : null);
+
   const [hasUnreadChats, setHasUnreadChats] = useState(false);
-  const [isUpgradeOpen, setIsUpgradeOpen] = useState(false);
-  const [isChatsOpen, setIsChatsOpen] = useState(false);
+  const showUnreadDot = hasUnreadChats && pathname !== '/chat';
 
   const [selectedUpgradePlan, setSelectedUpgradePlan] = useState<'pro' | 'pro_plus'>('pro_plus');
   const [billingCycle, setBillingCycle] = useState<'weekly' | 'monthly'>('monthly');
   const [isUpgrading, setIsUpgrading] = useState(false);
 
-  const [conversations, setConversations] = useState<any[]>([]);
+  const [conversations, setConversations] = useState<Array<{
+    with: string;
+    profileImage?: string;
+    timestamp?: number;
+    lastMessage?: string;
+  }>>([]);
+  const [chatsFetchedAt, setChatsFetchedAt] = useState<number>(0);
   const [isLoadingChats, setIsLoadingChats] = useState(false);
 
   const burgerMenuRef = useRef<HTMLDivElement | null>(null);
@@ -70,22 +78,21 @@ export default function Header() {
     router.prefetch('/supertalks');
   }, [router]);
 
-  // Fetch recent chats when chats dropdown opens
-  useEffect(() => {
-    if (isChatsOpen && isSignedIn) {
-      setHasUnreadChats(false);
-      setIsLoadingChats(true);
-      fetch('/api/chat/inbox')
-        .then((res) => res.json())
-        .then((data) => {
-          if (data?.conversations) {
-            setConversations(data.conversations.slice(0, 5));
-          }
-        })
-        .catch((err) => console.error('Failed to load recent chats:', err))
-        .finally(() => setIsLoadingChats(false));
-    }
-  }, [isChatsOpen, isSignedIn]);
+  const loadRecentChats = () => {
+    if (!isSignedIn) return;
+    setHasUnreadChats(false);
+    setIsLoadingChats(true);
+    fetch('/api/chat/inbox')
+      .then((res) => res.json())
+      .then((data) => {
+        setChatsFetchedAt(Date.now());
+        if (data?.conversations) {
+          setConversations(data.conversations.slice(0, 5));
+        }
+      })
+      .catch((err) => console.error('Failed to load recent chats:', err))
+      .finally(() => setIsLoadingChats(false));
+  };
 
   const handleUpgradeSubmit = async () => {
     if (!isSignedIn) {
@@ -119,10 +126,9 @@ export default function Header() {
   };
 
   // Format relative timestamp
-  const formatTimestamp = (ts: number) => {
-    if (!ts) return '';
-    const now = Date.now();
-    const diff = now - ts;
+  const formatTimestamp = (ts?: number) => {
+    if (!ts || !chatsFetchedAt) return '';
+    const diff = Math.max(0, chatsFetchedAt - ts);
     if (diff < 60000) return 'now';
     if (diff < 3600000) return `${Math.floor(diff / 60000)}m`;
     if (diff < 86400000) return `${Math.floor(diff / 3600000)}h`;
@@ -132,13 +138,11 @@ export default function Header() {
   // Listen for global open upgrade event
   useEffect(() => {
     const handleOpenUpgrade = () => {
-      setIsUpgradeOpen(true);
-      setIsChatsOpen(false);
-      setIsProfileMenuOpen(false);
+      setActiveMenu({ kind: 'upgrade', path: pathname });
     };
     window.addEventListener('supertime:open-upgrade', handleOpenUpgrade);
     return () => window.removeEventListener('supertime:open-upgrade', handleOpenUpgrade);
-  }, []);
+  }, [pathname]);
 
   // Listen for unread chat events from GlobalChatListener
   useEffect(() => {
@@ -151,36 +155,17 @@ export default function Header() {
     };
   }, []);
 
-  // Clear unread when viewing chat
-  useEffect(() => {
-    if (pathname === '/chat' || (pathname === '/dashboard' && typeof window !== 'undefined' && window.location.search.includes('tab=inbox'))) {
-      setHasUnreadChats(false);
-    }
-  }, [pathname]);
-
-  // Close menus on navigation
-  useEffect(() => {
-    setIsBurgerMenuOpen(false);
-    setIsProfileMenuOpen(false);
-    setIsUpgradeOpen(false);
-    setIsChatsOpen(false);
-  }, [pathname]);
-
   // Click outside to close menus
   useEffect(() => {
     const handleClickOutside = (event: MouseEvent) => {
       const target = event.target as Node;
-      if (burgerMenuRef.current && !burgerMenuRef.current.contains(target)) {
-        setIsBurgerMenuOpen(false);
-      }
-      if (profileMenuRef.current && !profileMenuRef.current.contains(target)) {
-        setIsProfileMenuOpen(false);
-      }
-      if (upgradeMenuRef.current && !upgradeMenuRef.current.contains(target)) {
-        setIsUpgradeOpen(false);
-      }
-      if (chatsMenuRef.current && !chatsMenuRef.current.contains(target)) {
-        setIsChatsOpen(false);
+      if (
+        !burgerMenuRef.current?.contains(target) &&
+        !profileMenuRef.current?.contains(target) &&
+        !upgradeMenuRef.current?.contains(target) &&
+        !chatsMenuRef.current?.contains(target)
+      ) {
+        setActiveMenu(null);
       }
     };
 
@@ -216,22 +201,22 @@ export default function Header() {
 
   return (
     <>
-      <header className="border-b border-border/50 py-3 bg-background/95 backdrop-blur-md sticky top-0 z-40">
-        <div className="w-full max-w-7xl mx-auto px-4 sm:px-6 md:px-8 flex justify-between items-center">
+      <header className="border-b border-border/50 py-2.5 bg-background/95 backdrop-blur-md sticky top-0 z-40">
+        <div className="w-full max-w-7xl mx-auto px-3 sm:px-6 md:px-8 flex flex-nowrap justify-between items-center gap-2 min-w-0">
           {/* Brand Logo */}
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-2 shrink-0">
             <Link
               href="/"
-              className="flex items-center gap-2.5 group cursor-pointer select-none"
+              className="flex items-center gap-2 group cursor-pointer select-none whitespace-nowrap shrink-0"
             >
-              <div className="flex items-center justify-center translate-y-[3.5px]">
+              <div className="flex items-center justify-center translate-y-[3px] shrink-0">
                 <SupertimeLogo size="md" variant="mark" className="group-hover:scale-105 active:scale-95 transition-transform" />
               </div>
-              <div className="flex items-center gap-1">
-                <span className="text-xl font-bold tracking-tight text-foreground leading-none group-hover:opacity-90">
+              <div className="flex items-center gap-1 whitespace-nowrap">
+                <span className="text-lg sm:text-xl font-bold tracking-tight text-foreground leading-none group-hover:opacity-90 whitespace-nowrap">
                   supertime.
                 </span>
-                <span className="text-[7.5px] font-bold uppercase tracking-wider bg-white/[0.08] text-muted-foreground px-1.5 py-[2px] rounded-full">
+                <span className="text-[7.5px] font-bold uppercase tracking-wider bg-white/[0.08] text-muted-foreground px-1.5 py-[2px] rounded-full shrink-0">
                   Beta
                 </span>
               </div>
@@ -239,17 +224,16 @@ export default function Header() {
           </div>
 
           {/* Right Controls Area */}
-          <div className="flex items-center gap-2 sm:gap-3">
+          <div className="flex items-center flex-nowrap gap-1.5 sm:gap-3 shrink-0">
             {/* Corner Search Button */}
             <Link
               href="/explore"
-              className="flex items-center gap-2 px-3 sm:px-3.5 py-1.5 rounded-full bg-surface/80 hover:bg-surface border border-border/80 text-xs font-medium text-muted hover:text-foreground transition-all cursor-pointer shadow-2xs group"
+              className="flex items-center gap-2 p-2 sm:px-3.5 sm:py-1.5 rounded-full bg-surface/80 hover:bg-surface border border-border/80 text-xs font-medium text-muted hover:text-foreground transition-all cursor-pointer shadow-2xs group whitespace-nowrap shrink-0"
               title="Search artists"
               aria-label="Search artists"
             >
-              <Search className="w-3.5 h-3.5 text-muted group-hover:text-foreground transition-colors" />
+              <Search className="w-3.5 h-3.5 text-muted group-hover:text-foreground transition-colors shrink-0" />
               <span className="hidden sm:inline">Search artists...</span>
-              <span className="sm:hidden text-xs">Search</span>
             </Link>
 
             {/* Permanent Wallet & Currency Pill */}
@@ -296,7 +280,7 @@ export default function Header() {
                         onClick={() => setIsBurgerMenuOpen(false)}
                         className="flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-medium text-foreground hover:bg-background transition-colors"
                       >
-                        <Compass className="w-4 h-4 text-cyan-500" />
+                        <Compass className="w-4 h-4 text-muted" />
                         <span>How It Works</span>
                       </Link>
 
@@ -312,49 +296,7 @@ export default function Header() {
                         <span>Upgrade</span>
                       </button>
 
-                      <Link
-                        href="/supertalks"
-                        onClick={() => setIsBurgerMenuOpen(false)}
-                        className="flex items-center justify-between px-3 py-2 rounded-xl text-xs font-medium text-foreground hover:bg-background transition-colors"
-                      >
-                        <span className="flex items-center gap-2.5">
-                          <Zap className="w-4 h-4 text-amber-500" />
-                          <span>⚡ Supertalks</span>
-                        </span>
-                        <span className="text-[10px] font-bold text-emerald-500">Live</span>
-                      </Link>
-
-                      <Link
-                        href="/about"
-                        onClick={() => setIsBurgerMenuOpen(false)}
-                        className="flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-medium text-foreground hover:bg-background transition-colors"
-                      >
-                        <HelpCircle className="w-4 h-4 text-blue-500" />
-                        <span>About</span>
-                      </Link>
-
-                      <Link
-                        href="/roadmap"
-                        onClick={() => setIsBurgerMenuOpen(false)}
-                        className="flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-medium text-foreground hover:bg-background transition-colors"
-                      >
-                        <Calendar className="w-4 h-4 text-purple-500" />
-                        <span>Roadmap</span>
-                      </Link>
-
                       <div className="border-t border-border/50 my-1" />
-
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setIsBurgerMenuOpen(false);
-                          setIsSafetyOpen(true);
-                        }}
-                        className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-medium text-foreground hover:bg-background transition-colors cursor-pointer text-left"
-                      >
-                        <ShieldCheck className="w-4 h-4 text-emerald-500" />
-                        <span>Safety Guidelines</span>
-                      </button>
 
                       <button
                         type="button"
@@ -363,13 +305,13 @@ export default function Header() {
                       >
                         <span className="flex items-center gap-2.5">
                           {theme === 'dark' ? (
-                            <Sun className="w-4 h-4 text-amber-400" />
+                            <Sun className="w-4 h-4 text-muted" />
                           ) : theme === 'parchment' ? (
-                            <span className="w-4 h-4 rounded-full border border-[#DBD5C7] bg-[#F1EBDD] flex items-center justify-center">
-                              <span className="w-1.5 h-1.5 rounded-full bg-[#9D3C23]" />
+                            <span className="w-4 h-4 rounded-full border border-border bg-[#F1EBDD] flex items-center justify-center">
+                              <span className="w-1.5 h-1.5 rounded-full bg-foreground" />
                             </span>
                           ) : (
-                            <Moon className="w-4 h-4 text-slate-700" />
+                            <Moon className="w-4 h-4 text-muted" />
                           )}
                           <span>Theme</span>
                         </span>
@@ -382,7 +324,7 @@ export default function Header() {
                         className="w-full flex items-center justify-between px-3 py-2 rounded-xl text-xs font-medium text-foreground hover:bg-background transition-colors cursor-pointer text-left"
                       >
                         <span className="flex items-center gap-2.5">
-                          {isFullscreen ? <Minimize2 className="w-4 h-4 text-emerald-400" /> : <Maximize className="w-4 h-4 text-muted" />}
+                          {isFullscreen ? <Minimize2 className="w-4 h-4 text-muted" /> : <Maximize className="w-4 h-4 text-muted" />}
                           <span>Fullscreen</span>
                         </span>
                       </button>
@@ -437,7 +379,7 @@ export default function Header() {
 
                   {/* Horizontal 2-Option Upgrade Dropdown */}
                   {isUpgradeOpen && (
-                    <div className="absolute right-0 sm:right-auto sm:left-1/2 sm:-translate-x-1/2 mt-2 w-[92vw] sm:w-[500px] rounded-2xl bg-surface/95 backdrop-blur-2xl border border-border shadow-2xl p-4 z-50 animate-in fade-in slide-in-from-top-2 duration-150">
+                    <div className="absolute right-0 mt-2 w-[min(92vw,500px)] max-h-[calc(100dvh-5rem)] overflow-y-auto rounded-2xl bg-surface/95 backdrop-blur-2xl border border-border shadow-2xl p-4 z-50 animate-in fade-in slide-in-from-top-2 duration-150">
                       {/* Dropdown Header & Cycle Switcher */}
                       <div className="pb-3 mb-3 border-b border-border/50 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-left">
                         <div>
@@ -599,9 +541,9 @@ export default function Header() {
                   <button
                     type="button"
                     onClick={() => {
-                      setIsChatsOpen(!isChatsOpen);
-                      setIsUpgradeOpen(false);
-                      setIsProfileMenuOpen(false);
+                      const next = !isChatsOpen;
+                      setIsChatsOpen(next);
+                      if (next) loadRecentChats();
                     }}
                     className={`relative flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-full border transition-all cursor-pointer shadow-2xs group ${
                       isChatsOpen
@@ -613,7 +555,7 @@ export default function Header() {
                   >
                     <MessageSquare className="w-3.5 h-3.5 text-muted group-hover:text-foreground transition-colors" strokeWidth={1.5} />
                     <span className="text-xs font-medium hidden sm:inline">Chats</span>
-                    {hasUnreadChats && (
+                    {showUnreadDot && (
                       <span className="w-1.5 h-1.5 rounded-full bg-foreground animate-pulse" />
                     )}
                   </button>
@@ -700,7 +642,7 @@ export default function Header() {
                   <button
                     type="button"
                     onClick={() => setIsProfileMenuOpen(!isProfileMenuOpen)}
-                    className="flex items-center gap-1.5 p-0.5 rounded-full hover:ring-2 hover:ring-purple-500/50 transition-all cursor-pointer select-none"
+                    className="flex items-center gap-1.5 p-0.5 rounded-full hover:ring-2 hover:ring-foreground/25 transition-all cursor-pointer select-none"
                     title="Artist account menu"
                     aria-label="Open artist profile menu"
                   >
@@ -708,7 +650,7 @@ export default function Header() {
                       {user?.imageUrl ? (
                         <img src={user.imageUrl} alt={user.fullName || 'Artist'} className="w-full h-full object-cover" />
                       ) : (
-                        <div className="w-full h-full bg-purple-500/10 text-purple-600 flex items-center justify-center font-bold text-xs">
+                        <div className="w-full h-full bg-surface text-foreground flex items-center justify-center font-bold text-xs">
                           {(user?.firstName || 'A').charAt(0)}
                         </div>
                       )}
@@ -727,7 +669,7 @@ export default function Header() {
                         <p className="text-[11px] text-muted truncate">
                           {user?.primaryEmailAddress?.emailAddress}
                         </p>
-                        <span className="inline-block mt-1 text-[9px] font-semibold uppercase tracking-wider text-purple-600 dark:text-purple-400 bg-purple-500/10 border border-purple-500/20 px-1.5 py-0.5 rounded">
+                        <span className="inline-block mt-1 text-[9px] font-semibold uppercase tracking-wider text-muted bg-background border border-border px-1.5 py-0.5 rounded">
                           Artist Account
                         </span>
                       </div>
@@ -738,7 +680,7 @@ export default function Header() {
                         onClick={() => setIsProfileMenuOpen(false)}
                         className="flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-medium text-foreground hover:bg-background transition-colors"
                       >
-                        <LayoutDashboard className="w-4 h-4 text-purple-500" />
+                        <LayoutDashboard className="w-4 h-4 text-muted" />
                         <span>Artist Studio / Dashboard</span>
                       </Link>
 
@@ -749,11 +691,11 @@ export default function Header() {
                         className="flex items-center justify-between px-3 py-2 rounded-xl text-xs font-medium text-foreground hover:bg-background transition-colors"
                       >
                         <span className="flex items-center gap-2.5">
-                          <MessageSquare className="w-4 h-4 text-emerald-500" />
+                          <MessageSquare className="w-4 h-4 text-muted" />
                           <span>Chats / Inbox</span>
                         </span>
-                        {hasUnreadChats && (
-                          <span className="w-2 h-2 rounded-full bg-purple-500 animate-pulse" />
+                        {showUnreadDot && (
+                          <span className="w-2 h-2 rounded-full bg-foreground animate-pulse" />
                         )}
                       </Link>
 
@@ -763,134 +705,86 @@ export default function Header() {
                           onClick={() => setIsProfileMenuOpen(false)}
                           className="flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-medium text-foreground hover:bg-background transition-colors"
                         >
-                          <User className="w-4 h-4 text-cyan-500" />
+                          <User className="w-4 h-4 text-muted" />
                           <span>View Public Profile</span>
                         </Link>
                       )}
 
                       <div className="border-t border-border/50 my-1" />
 
-                    <Link
-                      href="/supertalks"
-                      onClick={() => setIsProfileMenuOpen(false)}
-                      className="flex items-center justify-between px-3 py-2 rounded-xl text-xs font-medium text-foreground hover:bg-background transition-colors"
-                    >
-                      <span className="flex items-center gap-2.5">
-                        <Zap className="w-4 h-4 text-amber-500" />
-                        <span>⚡ Supertalks</span>
-                      </span>
-                      <span className="text-[10px] font-bold text-emerald-500">Live</span>
-                    </Link>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setIsProfileMenuOpen(false);
+                          setIsUpgradeOpen(true);
+                        }}
+                        className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-medium text-foreground hover:bg-background transition-colors cursor-pointer text-left"
+                      >
+                        <Zap className="w-4 h-4 text-muted" strokeWidth={1.5} />
+                        <span>Upgrade</span>
+                      </button>
 
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setIsProfileMenuOpen(false);
-                        setIsUpgradeOpen(true);
-                      }}
-                      className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-medium text-foreground hover:bg-background transition-colors cursor-pointer text-left"
-                    >
-                      <Zap className="w-4 h-4 text-muted" strokeWidth={1.5} />
-                      <span>Upgrade</span>
-                    </button>
+                      <Link
+                        href="/#how-it-works"
+                        onClick={() => setIsProfileMenuOpen(false)}
+                        className="flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-medium text-foreground hover:bg-background transition-colors"
+                      >
+                        <Compass className="w-4 h-4 text-muted" />
+                        <span>How It Works</span>
+                      </Link>
 
-                    <Link
-                      href="/#how-it-works"
-                      onClick={() => setIsProfileMenuOpen(false)}
-                      className="flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-medium text-foreground hover:bg-background transition-colors"
-                    >
-                      <Compass className="w-4 h-4 text-muted" />
-                      <span>How It Works</span>
-                    </Link>
+                      <div className="border-t border-border/50 my-1" />
 
-                    <Link
-                      href="/about"
-                      onClick={() => setIsProfileMenuOpen(false)}
-                      className="flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-medium text-foreground hover:bg-background transition-colors"
-                    >
-                      <HelpCircle className="w-4 h-4 text-blue-500" />
-                      <span>About</span>
-                    </Link>
+                      {/* Theme & Fullscreen */}
+                      <button
+                        type="button"
+                        onClick={() => setTheme(theme === 'dark' ? 'parchment' : theme === 'parchment' ? 'light' : 'dark')}
+                        className="w-full flex items-center justify-between px-3 py-2 rounded-xl text-xs font-medium text-foreground hover:bg-background transition-colors cursor-pointer text-left"
+                      >
+                        <span className="flex items-center gap-2.5">
+                          {theme === 'dark' ? (
+                            <Sun className="w-4 h-4 text-muted" />
+                          ) : theme === 'parchment' ? (
+                            <span className="w-4 h-4 rounded-full border border-border bg-[#F1EBDD] flex items-center justify-center">
+                              <span className="w-1.5 h-1.5 rounded-full bg-foreground" />
+                            </span>
+                          ) : (
+                            <Moon className="w-4 h-4 text-muted" />
+                          )}
+                          <span>Theme</span>
+                        </span>
+                        <span className="text-[10px] text-muted capitalize">{theme}</span>
+                      </button>
 
-                    <Link
-                      href="/roadmap"
-                      onClick={() => setIsProfileMenuOpen(false)}
-                      className="flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-medium text-foreground hover:bg-background transition-colors"
-                    >
-                      <Calendar className="w-4 h-4 text-purple-500" />
-                      <span>Roadmap</span>
-                    </Link>
+                      <button
+                        type="button"
+                        onClick={toggleFullscreen}
+                        className="w-full flex items-center justify-between px-3 py-2 rounded-xl text-xs font-medium text-foreground hover:bg-background transition-colors cursor-pointer text-left"
+                      >
+                        <span className="flex items-center gap-2.5">
+                          {isFullscreen ? <Minimize2 className="w-4 h-4 text-muted" /> : <Maximize className="w-4 h-4 text-muted" />}
+                          <span>Fullscreen</span>
+                        </span>
+                      </button>
 
-                    <div className="border-t border-border/50 my-1" />
+                      <div className="border-t border-border/50 my-1" />
 
-                    {/* Safety, Theme, Fullscreen */}
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setIsProfileMenuOpen(false);
-                        setIsSafetyOpen(true);
-                      }}
-                      className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-medium text-foreground hover:bg-background transition-colors cursor-pointer text-left"
-                    >
-                      <ShieldCheck className="w-4 h-4 text-emerald-500" />
-                      <span>Safety Guidelines</span>
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={() => setTheme(theme === 'dark' ? 'parchment' : theme === 'parchment' ? 'light' : 'dark')}
-                      className="w-full flex items-center justify-between px-3 py-2 rounded-xl text-xs font-medium text-foreground hover:bg-background transition-colors cursor-pointer text-left"
-                    >
-                      <span className="flex items-center gap-2.5">
-                        {theme === 'dark' ? (
-                          <Sun className="w-4 h-4 text-amber-400" />
-                        ) : theme === 'parchment' ? (
-                          <span className="w-4 h-4 rounded-full border border-[#DBD5C7] bg-[#F1EBDD] flex items-center justify-center">
-                            <span className="w-1.5 h-1.5 rounded-full bg-[#9D3C23]" />
-                          </span>
-                        ) : (
-                          <Moon className="w-4 h-4 text-slate-700" />
-                        )}
-                        <span>Theme</span>
-                      </span>
-                      <span className="text-[10px] text-muted capitalize">{theme}</span>
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={toggleFullscreen}
-                      className="w-full flex items-center justify-between px-3 py-2 rounded-xl text-xs font-medium text-foreground hover:bg-background transition-colors cursor-pointer text-left"
-                    >
-                      <span className="flex items-center gap-2.5">
-                        {isFullscreen ? <Minimize2 className="w-4 h-4 text-emerald-400" /> : <Maximize className="w-4 h-4 text-muted" />}
-                        <span>Fullscreen</span>
-                      </span>
-                    </button>
-
-                    <div className="border-t border-border/50 my-1" />
-
-                    <button
-                      type="button"
-                      onClick={() => signOut(() => router.push('/'))}
-                      className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-medium text-rose-500 hover:bg-rose-500/10 transition-colors cursor-pointer text-left"
-                    >
-                      <LogOut className="w-4 h-4" />
-                      <span>Sign out</span>
-                    </button>
-                  </div>
-                )}
-              </div>
-            </>
-          )}
+                      <button
+                        type="button"
+                        onClick={() => signOut(() => router.push('/'))}
+                        className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-medium text-muted hover:text-foreground hover:bg-background transition-colors cursor-pointer text-left"
+                      >
+                        <LogOut className="w-4 h-4" />
+                        <span>Sign out</span>
+                      </button>
+                    </div>
+                  )}
+                </div>
+              </>
+            )}
           </div>
         </div>
       </header>
-
-      {/* Safety Modal */}
-      <SafetyModal
-        isOpen={isSafetyOpen}
-        onClose={() => setIsSafetyOpen(false)}
-      />
 
       {/* Upgrade outcome dialog */}
       {AlertDialog}

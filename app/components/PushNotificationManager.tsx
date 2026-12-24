@@ -366,14 +366,14 @@ export function PushNotificationManager({ userId }: PushNotificationManagerProps
                 </h3>
                 <p className="text-xs text-muted leading-relaxed mt-0.5">
                   {justEnabled
-                    ? "You're all set — calls, pings, and messages will notify this device."
+                    ? "You're all set — calls, buzzes, and messages will notify this device."
                     : needsIOSInstall
                       ? 'Tap Share, then "Add to Home Screen", and open Supertime from your Home Screen.'
                       : permission === 'denied'
-                        ? 'Allow notifications from your browser’s site settings icon in the address bar so pings and calls can reach you.'
+                        ? 'Allow notifications from your browser’s site settings icon in the address bar so buzzes and calls can reach you.'
                         : needsRetry
                           ? 'Notifications are allowed, but this device could not be registered. Tap Retry below.'
-                          : 'Get notified right away when someone pings, calls, or messages you — even when the app is closed.'}
+                          : 'Get notified right away when someone buzzes, calls, or messages you — even when the app is closed.'}
                 </p>
                 {errorMessage && !needsRetry && (
                   <p className="text-xs text-red-500 mt-1.5">{errorMessage}</p>

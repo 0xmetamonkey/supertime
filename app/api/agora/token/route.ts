@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { RtcTokenBuilder, RtcRole } from 'agora-token';
 import { currentUser } from "@clerk/nextjs/server";
-import { kv } from '@vercel/kv';
+import { kv } from '@/app/lib/kv';
 
 // Hash UID to ensure consistency with client-side hashing
 // This MUST match the hashUID function in CallStage.tsx

@@ -251,7 +251,7 @@ export default function MessageBubble({ message, isMe, formatTime, onStartCall, 
 
               {/* Note / Pitch */}
               <p className="text-sm leading-relaxed break-words whitespace-pre-wrap">
-                {note || (isPaid ? 'Requested a paid sesh right now.' : 'Pinged to grab your attention!')}
+                {note || (isPaid ? 'Requested a paid sesh right now.' : 'Buzzed to grab your attention!')}
               </p>
 
               {/* Quick Response Actions */}
@@ -265,8 +265,8 @@ export default function MessageBubble({ message, isMe, formatTime, onStartCall, 
                         setRepliedPing(true);
                         onQuickReply(
                           isPaid
-                            ? `⚡ Got your paid ${duration}m ${mode} sesh ping — I'm ready! Go ahead and ring me.`
-                            : `⚡ Got your free ${duration}m ${mode} sesh ping — I'm here!`
+                            ? `⚡ Got your paid ${duration}m ${mode} sesh buzz — I'm ready! Go ahead and ring me.`
+                            : `⚡ Got your free ${duration}m ${mode} sesh buzz — I'm here!`
                         );
                       }}
                       className="inline-flex items-center gap-1.5 text-xs font-semibold px-3 py-1.5 rounded-lg bg-[#FACC15] hover:bg-[#FDE047] text-zinc-950 transition-all active:scale-95 disabled:opacity-50 cursor-pointer"

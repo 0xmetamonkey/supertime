@@ -1,17 +1,20 @@
-import { NextResponse } from 'next/server';
+import { NextRequest, NextResponse } from 'next/server';
 import { currentUser } from '@clerk/nextjs/server';
-import { kv } from '@vercel/kv';
+import { kv } from '@/app/lib/kv';
 import { ADMIN_EMAILS } from '../../../config';
 import { WithdrawalRequest } from '@/app/lib/economics';
 
 export const dynamic = 'force-dynamic';
+
+const ADMIN_DATA_CACHE_TTL_MS = 30_000;
+let adminDataCache: { payload: Record<string, unknown>; expiresAt: number } | null = null;
 
 const hasKV = Boolean(
   process.env.KV_URL ||
     (process.env.KV_REST_API_URL && process.env.KV_REST_API_TOKEN)
 );
 
-export async function GET() {
+export async function GET(req: NextRequest) {
   const user = await currentUser();
   const emails = (user?.emailAddresses || [])
     .map((e) => e.emailAddress?.toLowerCase().trim())
@@ -31,6 +34,13 @@ export async function GET() {
         kvConnected: false,
       },
     });
+  }
+
+  const { searchParams } = new URL(req.url);
+  const forceFresh = searchParams.get('fresh') === '1';
+  const now = Date.now();
+  if (!forceFresh && adminDataCache && adminDataCache.expiresAt > now) {
+    return NextResponse.json(adminDataCache.payload);
   }
 
   const [ownerKeys, balanceKeys, withdrawableKeys, verifiedKeys, disabledKeys, liveKeys, withdrawals] =
@@ -175,9 +185,11 @@ export async function GET() {
     (a, b) => (b.lastSeenAt || 0) - (a.lastSeenAt || 0) || b.balance - a.balance
   );
 
-  return NextResponse.json({
+  const payload = {
     users: userList,
     withdrawals: withdrawals || [],
     config,
-  });
+  };
+  adminDataCache = { payload, expiresAt: now + ADMIN_DATA_CACHE_TTL_MS };
+  return NextResponse.json(payload);
 }

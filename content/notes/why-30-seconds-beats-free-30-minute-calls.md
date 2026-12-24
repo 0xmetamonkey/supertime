@@ -28,6 +28,6 @@ Charging for your time—or gating spontaneous access to 30 focused seconds—do
 
 - Serious clients happily pay for a 15-minute clarity sprint because it saves them weeks of guessing.
 - Curious strangers get a clean, zero-friction 30-second window during live sessions without trapping either person in a 40-minute obligation.
-- Creators keep **90%** of every paid call or digital file sold, with zero monthly software subscription required to hold your link.
+- Creators keep **80%** of every paid call or digital file sold, with zero monthly software subscription required to hold your link.
 
 Claim your personal handle at [supertime.wtf](https://supertime.wtf) and stop giving away whole afternoons for nothing.

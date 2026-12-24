@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { currentUser } from "@clerk/nextjs/server";
-import { kv } from '@vercel/kv';
+import { kv } from '@/app/lib/kv';
 
 // Instagram/Facebook OAuth callback handler
 export async function GET(req: NextRequest) {

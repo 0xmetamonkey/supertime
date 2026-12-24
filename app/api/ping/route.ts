@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { kv } from '@vercel/kv';
+import { kv } from '@/app/lib/kv';
 import { getIdentity, matchesIdentity } from '@/app/lib/identity';
 import { trackPlatformEvent } from '@/app/lib/analytics';
 import { chatRatelimit } from '@/app/lib/ratelimit';
@@ -157,7 +157,7 @@ export async function POST(req: NextRequest) {
           title: `⚡ BUZZ from @${from}!`,
           body: rawMessage
             ? `${typeLabel} ${duration}m ${modeLabel} · "${rawMessage.slice(0, 80)}"`
-            : `@${from} pinged for a ${typeLabel.toLowerCase()} ${duration}m ${modeLabel.toLowerCase()} sesh`,
+            : `@${from} buzzed for a ${typeLabel.toLowerCase()} ${duration}m ${modeLabel.toLowerCase()} sesh`,
           caller: String(from),
           to: toNormalized,
           pingType,

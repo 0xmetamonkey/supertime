@@ -14,9 +14,11 @@ interface Post {
   isLocked: boolean;
   createdAt: number;
   imageUrl?: string;
+  videoUrl?: string;
+  audioUrl?: string;
 }
 
-export default function FeastTab({ username }: { username: string }) {
+export default function PostsTab({ username }: { username: string }) {
   const [posts, setPosts] = useState<Post[]>([]);
   const [loading, setLoading] = useState(true);
   const [isEditorOpen, setIsEditorOpen] = useState(false);
@@ -197,13 +199,28 @@ export default function FeastTab({ username }: { username: string }) {
               <div className="col-span-full py-16 text-center bg-surface border border-dashed border-border rounded-2xl">
                 <FileText className="w-8 h-8 text-muted mx-auto mb-3 opacity-50" />
                 <h3 className="text-foreground font-medium mb-1">No posts yet</h3>
-                <p className="text-sm text-muted">Start writing your first feast to share with your audience.</p>
+                <p className="text-sm text-muted">Start writing your first post or share a recording from your archive.</p>
               </div>
             ) : (
               posts.map(post => (
                 <div key={post.id} className="bg-surface border border-border p-5 rounded-2xl shadow-sm flex flex-col group">
                   {post.imageUrl && (
                     <img src={post.imageUrl} alt="" className="w-full h-32 object-cover rounded-xl mb-4" />
+                  )}
+                  {post.videoUrl && (
+                    <video
+                      src={post.videoUrl}
+                      controls
+                      playsInline
+                      className="w-full max-h-56 bg-black object-contain rounded-xl mb-4"
+                    />
+                  )}
+                  {post.audioUrl && (
+                    <audio
+                      src={post.audioUrl}
+                      controls
+                      className="w-full h-10 mb-4"
+                    />
                   )}
                   <div className="flex justify-between items-start mb-2">
                     <h3 className="font-semibold text-foreground line-clamp-1 pr-4">{post.title}</h3>
@@ -236,7 +253,7 @@ export default function FeastTab({ username }: { username: string }) {
           <div className="border-b border-border p-6 flex justify-between items-center bg-background/50">
             <h2 className="text-lg font-semibold text-foreground flex items-center gap-2">
               <FileText className="w-5 h-5 text-muted" /> 
-              {editingId ? 'Edit Post' : 'New Feast'}
+              {editingId ? 'Edit Post' : 'New Post'}
             </h2>
             <div className="flex items-center gap-3">
               <button 

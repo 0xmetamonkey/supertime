@@ -341,7 +341,7 @@ const QRUtil = {
 export class QRCode {
   typeNumber: number;
   errorCorrectLevel: number;
-  modules: boolean[][] = [];
+  modules: (boolean | null)[][] = [];
   moduleCount = 0;
   dataList: QR8BitByte[] = [];
 
@@ -358,7 +358,7 @@ export class QRCode {
     if (row < 0 || this.moduleCount <= row || col < 0 || this.moduleCount <= col) {
       return false;
     }
-    return this.modules[row][col];
+    return this.modules[row][col] === true;
   }
 
   getModuleCount(): number {
@@ -390,7 +390,7 @@ export class QRCode {
     this.moduleCount = this.typeNumber * 4 + 17;
     this.modules = new Array(this.moduleCount);
     for (let row = 0; row < this.moduleCount; row++) {
-      this.modules[row] = new Array(this.moduleCount).fill(false);
+      this.modules[row] = new Array<boolean | null>(this.moduleCount).fill(null);
     }
 
     this.setupPositionProbePattern(0, 0);
@@ -401,7 +401,7 @@ export class QRCode {
     this.setupTypeInfo(test, maskPattern);
 
     if (this.typeNumber >= 7) {
-      // Version info for version 7+
+      this.setupTypeNumber(test);
     }
 
     const data = QRCode.createData(this.typeNumber, this.errorCorrectLevel, this.dataList);
@@ -442,18 +442,12 @@ export class QRCode {
 
   private setupTimingPattern() {
     for (let r = 8; r < this.moduleCount - 8; r++) {
-      if (this.modules[r][6] !== false && this.modules[r][6] !== true) {
-        this.modules[r][6] = r % 2 === 0;
-      } else if (this.modules[r][6] === undefined) {
-        this.modules[r][6] = r % 2 === 0;
-      }
+      if (this.modules[r][6] !== null) continue;
+      this.modules[r][6] = r % 2 === 0;
     }
     for (let c = 8; c < this.moduleCount - 8; c++) {
-      if (this.modules[6][c] !== false && this.modules[6][c] !== true) {
-        this.modules[6][c] = c % 2 === 0;
-      } else if (this.modules[6][c] === undefined) {
-        this.modules[6][c] = c % 2 === 0;
-      }
+      if (this.modules[6][c] !== null) continue;
+      this.modules[6][c] = c % 2 === 0;
     }
   }
 
@@ -463,15 +457,8 @@ export class QRCode {
       for (let j = 0; j < pos.length; j++) {
         const row = pos[i];
         const col = pos[j];
-        if (this.modules[row][col] !== undefined && this.modules[row][col] !== false) {
-          // already set by probe
-          if (
-            (row <= 8 && col <= 8) ||
-            (row <= 8 && col >= this.moduleCount - 8) ||
-            (row >= this.moduleCount - 8 && col <= 8)
-          ) {
-            continue;
-          }
+        if (this.modules[row][col] !== null) {
+          continue;
         }
         for (let r = -2; r <= 2; r++) {
           for (let c = -2; c <= 2; c++) {
@@ -483,6 +470,19 @@ export class QRCode {
           }
         }
       }
+    }
+  }
+
+  private setupTypeNumber(test: boolean) {
+    let d = this.typeNumber << 12;
+    while (QRUtil.getBCHDigit(d) - QRUtil.getBCHDigit(QRUtil.G18) >= 0) {
+      d ^= QRUtil.G18 << (QRUtil.getBCHDigit(d) - QRUtil.getBCHDigit(QRUtil.G18));
+    }
+    const bits = (this.typeNumber << 12) | d;
+    for (let i = 0; i < 18; i++) {
+      const mod = !test && ((bits >> i) & 1) === 1;
+      this.modules[Math.floor(i / 3)][(i % 3) + this.moduleCount - 8 - 3] = mod;
+      this.modules[(i % 3) + this.moduleCount - 8 - 3][Math.floor(i / 3)] = mod;
     }
   }
 

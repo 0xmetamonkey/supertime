@@ -34,6 +34,7 @@ import NetWorthModal from './NetWorthModal';
 import IntroVideoModal from './IntroVideoModal';
 import MoveMeModal from './MoveMeModal';
 import { MoveMeConfig } from '@/app/lib/moveme';
+import { getContrastForeground } from '@/app/lib/theme';
 
 // FAQ Accordion — purely presentational
 function FAQSection({ faqs }: { faqs: { id: string; question: string; answer: string }[] }) {
@@ -93,6 +94,7 @@ export interface ProfileViewProps {
   isPreview?: boolean;
   bio?: string;
   moveMe?: MoveMeConfig | null;
+  accentColor?: string | null;
 }
 
 export default function ProfileView({
@@ -112,6 +114,7 @@ export default function ProfileView({
   isPreview = false,
   bio = '',
   moveMe = null,
+  accentColor = null,
 }: ProfileViewProps) {
   const [profileTab, setProfileTab] = useState<'store' | 'courses' | 'about'>('store');
   const [showQRModal, setShowQRModal] = useState(false);
@@ -127,7 +130,18 @@ export default function ProfileView({
       : 'flex-1 py-4 text-sm font-medium text-[#6B6B6B] hover:text-[#111111] transition-all text-center';
 
   return (
-    <div className={`bg-[#F8F8F6] text-[#111111] font-sans ${isPreview ? '' : 'min-h-screen selection:bg-[#111111] selection:text-white pb-20'}`}>
+    <div
+      data-custom-accent={accentColor ? 'true' : undefined}
+      style={
+        accentColor
+          ? ({
+              '--accent': accentColor,
+              '--accent-fg': getContrastForeground(accentColor),
+            } as React.CSSProperties)
+          : undefined
+      }
+      className={`bg-[#F8F8F6] text-[#111111] font-sans ${isPreview ? '' : 'min-h-screen selection:bg-[#111111] selection:text-white pb-20'}`}
+    >
       <main className={`mx-auto ${isPreview ? 'px-4 pt-4' : 'max-w-4xl px-6 pt-10 md:pt-16'} relative`}>
         {coverImage && (
           <div className={`w-full bg-zinc-200 overflow-hidden rounded-2xl border border-[#E8E8E8] shadow-sm mb-6 ${isPreview ? 'h-24' : 'h-40 md:h-48'}`}>
@@ -324,7 +338,7 @@ export default function ProfileView({
                           </div>
                           <div className={`mt-5 pt-4 border-t border-[#F1F1F1] flex justify-between items-center`}>
                             <span className={`font-semibold text-[#111111] ${isPreview ? 'text-sm' : 'text-lg'}`}>₹{prod.price}</span>
-                            <button className="bg-[#111111] text-white px-4 py-2 rounded-full font-medium text-[11px] hover:bg-zinc-800 transition-colors flex items-center gap-1.5">
+                            <button className="btn btn-primary bg-[#111111] text-white px-4 py-2 rounded-full font-medium text-[11px] transition-colors flex items-center gap-1.5">
                               <ShoppingBag className="w-3.5 h-3.5" /> Buy Now
                             </button>
                           </div>

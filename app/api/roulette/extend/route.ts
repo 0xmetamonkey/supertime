@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { auth, currentUser } from '@clerk/nextjs/server';
 import { processSplitPayment, deductPlatformCredits } from '@/app/lib/economics';
 import { extendRatelimit, checkRateLimit } from '@/app/lib/ratelimit';
-import { kv } from '@vercel/kv';
+import { kv } from '@/app/lib/kv';
 import { trackPlatformEvent } from '@/app/lib/analytics';
 
 export async function POST(req: NextRequest) {

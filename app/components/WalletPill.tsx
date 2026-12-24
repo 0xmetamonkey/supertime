@@ -2,16 +2,14 @@
 
 import React, { useState, useRef, useEffect } from 'react';
 import Link from 'next/link';
-import { Wallet, ArrowRight, Plus, TrendingUp, Globe, Loader2, Coins } from 'lucide-react';
+import { Wallet, ArrowRight, Plus, Loader2 } from 'lucide-react';
 import { useUser, useClerk } from '@clerk/nextjs';
 import { useWallet } from './WalletContext';
-import CurrencySelector from './CurrencySelector';
 import { startWalletTopUp } from '@/app/lib/walletCheckout';
-import { formatCreditUnitValue } from '@/app/lib/networth';
 import { useAlertDialog } from './AlertDialog';
 
 interface WalletPillProps {
-  /** Show a compact currency pill even when the visitor is signed out */
+  /** Show a compact wallet pill even when the visitor is signed out */
   showForGuests?: boolean;
   className?: string;
 }
@@ -26,9 +24,6 @@ export default function WalletPill({ showForGuests = true, className = '' }: Wal
     withdrawable,
     isCreator,
     loaded,
-    currency,
-    currencyConfig,
-    formatCurrency,
     refreshWallet,
   } = useWallet();
   const { alert: customAlert, AlertDialog } = useAlertDialog();
@@ -74,7 +69,7 @@ export default function WalletPill({ showForGuests = true, className = '' }: Wal
       setIsOpen(false);
       await customAlert({
         title: 'Credits Added',
-        message: `${result.newCreditsAdded.toLocaleString()} credits (${formatCurrency(result.amountInr)}) added to your wallet.`,
+        message: `${result.newCreditsAdded.toLocaleString()} credits added to your wallet.`,
         variant: 'success',
       });
     } else if (result.status === 'failed') {
@@ -101,36 +96,16 @@ export default function WalletPill({ showForGuests = true, className = '' }: Wal
               ? 'border-foreground text-foreground bg-surface'
               : 'border-border/80 bg-surface/80 hover:bg-surface text-foreground hover:border-foreground/30'
           }`}
-          title={isSignedIn ? (isCreator ? 'Wallet & Currency' : 'Credits & Recharge') : 'Display Currency'}
-          aria-label={isSignedIn ? (isCreator ? 'Open wallet and currency switcher' : 'Open credits and recharge') : 'Select display currency'}
+          title={isSignedIn ? 'Wallet & Credits' : 'Credits & Wallet'}
+          aria-label={isSignedIn ? 'Open credits wallet' : 'Open wallet'}
         >
+          <Wallet className="w-3.5 h-3.5 text-muted group-hover:text-foreground transition-colors shrink-0" strokeWidth={1.75} />
           {isSignedIn ? (
-            loaded && !isCreator ? (
-              <>
-                <Coins className="w-3.5 h-3.5 text-muted group-hover:text-foreground transition-colors shrink-0" strokeWidth={1.75} />
-                <span className="truncate max-w-[120px] sm:max-w-[160px]">
-                  {balance.toLocaleString()} credits
-                </span>
-              </>
-            ) : (
-              <>
-                <Wallet className="w-3.5 h-3.5 text-muted group-hover:text-foreground transition-colors shrink-0" strokeWidth={1.75} />
-                <span className="truncate max-w-[135px] sm:max-w-[200px]">
-                  {loaded ? `${balance.toLocaleString()} cr · ${formatCurrency(balance)}` : '···'}
-                </span>
-                {loaded && isCreator && (
-                  <span className="hidden sm:inline-block text-[9px] font-mono font-bold uppercase tracking-wider px-1.5 py-0.5 rounded-full bg-background border border-border/80 text-muted">
-                    {currency}
-                  </span>
-                )}
-              </>
-            )
+            <span className="truncate max-w-[135px] sm:max-w-[180px]">
+              {loaded ? `${balance.toLocaleString()} credits` : '···'}
+            </span>
           ) : (
-            <>
-              <Globe className="w-3.5 h-3.5 text-muted group-hover:text-foreground transition-colors shrink-0" strokeWidth={1.75} />
-              <span>{currencyConfig.symbol}</span>
-              <span className="text-[10px] font-mono uppercase">{currency}</span>
-            </>
+            <span>Credits</span>
           )}
         </button>
 
@@ -161,57 +136,29 @@ export default function WalletPill({ showForGuests = true, className = '' }: Wal
                     </Link>
                   </div>
 
-                  {/* Credit Balance, Money Balance & Earnings (Artists only) */}
+                  {/* Credit Balance & Withdrawable Credits */}
                   <div className="rounded-xl bg-background/80 border border-border/70 p-3.5 space-y-2.5">
-                    <div className="flex items-baseline justify-between gap-2">
-                      <div>
-                        <div className="text-[10px] font-semibold uppercase tracking-wider text-muted">
-                          Credit Balance
-                        </div>
-                        <div className="text-2xl font-bold tracking-tight text-foreground tabular-nums mt-0.5">
-                          {loaded ? `${balance.toLocaleString()} credits` : 'Loading...'}
-                        </div>
+                    <div>
+                      <div className="text-[10px] font-semibold uppercase tracking-wider text-muted">
+                        Credit Balance
+                      </div>
+                      <div className="text-2xl font-bold tracking-tight text-foreground tabular-nums mt-0.5">
+                        {balance.toLocaleString()} credits
                       </div>
                     </div>
-
-                    {loaded && (
-                      <div className="pt-2 border-t border-border/50 flex items-center justify-between text-xs">
-                        <span className="text-muted">Money Balance</span>
-                        <span className="font-bold text-foreground tabular-nums">
-                          {formatCurrency(balance)}
-                          <span className="text-[10px] font-normal text-muted ml-1.5">
-                            (1 cr {currency === 'INR' ? '=' : '≈'} {formatCreditUnitValue(currency)})
-                          </span>
-                        </span>
-                      </div>
-                    )}
 
                     <div className="pt-2 border-t border-border/50 flex items-center justify-between text-xs">
-                      <span className="text-muted flex items-center gap-1">
-                        <TrendingUp className="w-3 h-3 text-emerald-500" />
-                        Withdrawable Earnings
-                      </span>
-                      <span className="font-bold text-emerald-600 dark:text-emerald-400 tabular-nums">
-                        {formatCurrency(withdrawable)}
+                      <span className="text-muted">Withdrawable</span>
+                      <span className="font-bold text-foreground tabular-nums">
+                        {withdrawable.toLocaleString()} credits
                       </span>
                     </div>
-                  </div>
-
-                  {/* Display Currency Switcher */}
-                  <div className="space-y-1.5">
-                    <div className="flex items-center justify-between">
-                      <span className="text-[10px] font-semibold uppercase tracking-wider text-muted">
-                        Display Currency
-                      </span>
-                      <span className="text-[10px] text-muted">{currencyConfig.name}</span>
-                    </div>
-                    <CurrencySelector compact className="pb-0.5" />
                   </div>
 
                   {/* Quick Top-up */}
                   <div className="space-y-2">
                     <div className="text-[10px] font-semibold uppercase tracking-wider text-muted flex items-center gap-1">
-                      <Plus className="w-3 h-3" /> Quick Add Funds
+                      <Plus className="w-3 h-3" /> Recharge Credits
                     </div>
                     <div className="grid grid-cols-2 gap-1.5">
                       {TOP_UP_PACKS.map((amt) => (
@@ -220,17 +167,14 @@ export default function WalletPill({ showForGuests = true, className = '' }: Wal
                           type="button"
                           disabled={isToppingUp !== null}
                           onClick={() => handleQuickTopUp(amt)}
-                          className="flex flex-col items-start p-2 rounded-xl border border-border/70 bg-background/60 hover:bg-background hover:border-foreground/30 transition-all cursor-pointer disabled:opacity-50"
+                          className="flex items-center justify-center p-2.5 rounded-xl border border-border/70 bg-background/60 hover:bg-background hover:border-foreground/30 transition-all cursor-pointer disabled:opacity-50"
                         >
                           <span className="text-xs font-bold text-foreground tabular-nums flex items-center gap-1">
                             {isToppingUp === amt ? (
                               <Loader2 className="w-3 h-3 animate-spin" />
                             ) : (
-                              <>+{amt.toLocaleString()} cr</>
+                              <>+{amt.toLocaleString()} credits</>
                             )}
-                          </span>
-                          <span className="text-[10px] text-muted tabular-nums">
-                            {formatCurrency(amt)}
                           </span>
                         </button>
                       ))}
@@ -240,23 +184,21 @@ export default function WalletPill({ showForGuests = true, className = '' }: Wal
               ) : (
                 <>
                   <div className="flex items-center gap-2 border-b border-border/50 pb-2.5">
-                    <Coins className="w-4 h-4 text-foreground" />
+                    <Wallet className="w-4 h-4 text-foreground" />
                     <span className="text-xs font-bold uppercase tracking-wider text-foreground">
                       Credits
                     </span>
                   </div>
 
-                  {/* Believer View: Credits Only */}
                   <div className="rounded-xl bg-background/80 border border-border/70 p-3.5">
                     <div className="text-[10px] font-semibold uppercase tracking-wider text-muted">
                       Credit Balance
                     </div>
                     <div className="text-2xl font-bold tracking-tight text-foreground tabular-nums mt-0.5">
-                      {loaded ? `${balance.toLocaleString()} credits` : 'Loading...'}
+                      {balance.toLocaleString()} credits
                     </div>
                   </div>
 
-                  {/* Believer View: Recharge Button & Credit Packs */}
                   {!showRechargePacks ? (
                     <button
                       type="button"
@@ -293,28 +235,19 @@ export default function WalletPill({ showForGuests = true, className = '' }: Wal
                 </>
               )
             ) : (
-              <>
-                <div className="space-y-2">
-                  <div className="flex items-center justify-between">
-                    <span className="text-xs font-bold text-foreground">Display Currency</span>
-                    <span className="text-[10px] text-muted">{currencyConfig.name}</span>
-                  </div>
-                  <CurrencySelector compact />
-                </div>
-                <div className="pt-2 border-t border-border/50 flex items-center justify-between gap-2">
-                  <span className="text-[11px] text-muted">Sign in to use your wallet</span>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setIsOpen(false);
-                      openSignIn();
-                    }}
-                    className="px-3 py-1.5 rounded-full bg-foreground text-background text-xs font-semibold hover:opacity-90 cursor-pointer"
-                  >
-                    Sign in
-                  </button>
-                </div>
-              </>
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[11px] text-muted">Sign in to view your credits</span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setIsOpen(false);
+                    openSignIn();
+                  }}
+                  className="px-3 py-1.5 rounded-full bg-foreground text-background text-xs font-semibold hover:opacity-90 cursor-pointer"
+                >
+                  Sign in
+                </button>
+              </div>
             )}
           </div>
         )}

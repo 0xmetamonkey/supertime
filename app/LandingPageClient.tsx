@@ -3,7 +3,7 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
-import { Video, Camera, Mic, Sparkles } from 'lucide-react';
+import { Video, Camera, Mic, Sparkles, Globe, Lock } from 'lucide-react';
 import { useUser } from "@clerk/nextjs";
 import { checkAvailability, completeOnboarding } from './actions';
 import Header from './components/Header';
@@ -12,6 +12,7 @@ import CameraMicSettingsButton from './components/CameraMicSettingsButton';
 import { getSavedSpeakerDeviceId, notifyNativeBluetoothWarmup, saveSpeakerDeviceId } from './utils/audioRouting';
 import HowItWorks from './components/landing/HowItWorks';
 import EarningsCalculator from './components/landing/EarningsCalculator';
+import HeroRecorderBar, { type HeroRecorderHandle } from './components/landing/HeroRecorderBar';
 import {
   CameraEffectToggles,
   CameraFilterId,
@@ -34,6 +35,7 @@ import {
   stepFaceMask,
 } from './utils/faceMaskRenderer';
 import { useSwipeFilmGesture } from './hooks/useSwipeFilmGesture';
+import { attachPalmGestureDetector } from './utils/palmGestureDetector';
 
 export default function LandingPageClient({
   session,
@@ -52,6 +54,20 @@ export default function LandingPageClient({
   const [error, setError] = useState('');
   const [onlineCount, setOnlineCount] = useState<number | null>(null);
   const [talkMode, setTalkMode] = useState<'video' | 'audio'>('video');
+  const [prefsOpen, setPrefsOpen] = useState(false);
+  const [prefMatch, setPrefMatch] = useState<'all' | 'f' | 'm'>('all');
+  const [prefRegion, setPrefRegion] = useState<'GLB' | 'IN' | 'US' | 'EU'>('GLB');
+  const [prefMinAge, setPrefMinAge] = useState(18);
+  const [prefMaxAge, setPrefMaxAge] = useState(35);
+  const hasCustomPrefs = prefMatch !== 'all' || prefRegion !== 'GLB' || prefMinAge !== 18 || prefMaxAge !== 35;
+  const [doubleTapRecordEnabled, setDoubleTapRecordEnabled] = useState(true);
+  const [palmGestureEnabled, setPalmGestureEnabled] = useState(false);
+  const [palmHoldProgress, setPalmHoldProgress] = useState(0);
+  const [palmCountdown, setPalmCountdown] = useState<number | null>(null);
+  const [palmStatus, setPalmStatus] = useState<'idle' | 'loading' | 'ready' | 'error'>('idle');
+  const recorderRef = useRef<HeroRecorderHandle | null>(null);
+  const lastTapRef = useRef<number>(0);
+  const countdownTimerRef = useRef<NodeJS.Timeout | null>(null);
   // The server already resolved the session for this request. Use it for the
   // first paint so a signed-in reload never renders the logged-out landing
   // page while Clerk's client bundle is still loading.
@@ -505,10 +521,86 @@ export default function LandingPageClient({
     effectToggles.videoFilters ? cameraFilter : 'natural'
   );
 
+  const cancelPalmCountdown = useCallback(() => {
+    if (countdownTimerRef.current) {
+      clearInterval(countdownTimerRef.current);
+      countdownTimerRef.current = null;
+    }
+    setPalmCountdown(null);
+  }, []);
+
+  const triggerPalmCountdown = useCallback(() => {
+    if (countdownTimerRef.current) return;
+    setPalmCountdown(3);
+    let remaining = 3;
+    countdownTimerRef.current = setInterval(() => {
+      remaining -= 1;
+      if (remaining <= 0) {
+        if (countdownTimerRef.current) {
+          clearInterval(countdownTimerRef.current);
+          countdownTimerRef.current = null;
+        }
+        setPalmCountdown(null);
+        recorderRef.current?.toggleRecording();
+      } else {
+        setPalmCountdown(remaining);
+      }
+    }, 1000);
+  }, []);
+
+  useEffect(() => {
+    if (!isLoggedIn || talkMode !== 'video' || !cameraActive || !palmGestureEnabled) {
+      setPalmHoldProgress(0);
+      setPalmStatus('idle');
+      return;
+    }
+
+    const detector = attachPalmGestureDetector(
+      () => videoRef.current,
+      () => triggerPalmCountdown(),
+      {
+        holdMs: 650,
+        cooldownMs: 5000,
+        onHoldProgress: (p) => setPalmHoldProgress(p),
+        onStatus: (s) => setPalmStatus(s),
+      }
+    );
+
+    return () => {
+      detector.stop();
+      setPalmHoldProgress(0);
+    };
+  }, [cameraActive, isLoggedIn, palmGestureEnabled, talkMode, triggerPalmCountdown]);
+
+  useEffect(() => {
+    return () => {
+      if (countdownTimerRef.current) clearInterval(countdownTimerRef.current);
+    };
+  }, []);
+
+  const handleViewfinderTap = useCallback(
+    (e: React.PointerEvent<HTMLDivElement>) => {
+      if (!doubleTapRecordEnabled) return;
+      const target = e.target as HTMLElement | null;
+      if (!target) return;
+      if (target.closest('[data-no-swipe="true"], button, a, input, select, textarea')) return;
+
+      const now = Date.now();
+      if (now - lastTapRef.current < 320) {
+        lastTapRef.current = 0;
+        recorderRef.current?.toggleRecording();
+      } else {
+        lastTapRef.current = now;
+      }
+    },
+    [doubleTapRecordEnabled]
+  );
+
   if (isLoggedIn) {
     return (
       <div
-        className="h-[100dvh] bg-neutral-950 text-white font-sans select-none touch-none overscroll-none antialiased flex flex-col relative overflow-hidden cursor-grab active:cursor-grabbing"
+        className="fixed inset-0 h-[100dvh] w-full bg-neutral-950 text-white font-sans select-none touch-none overscroll-none antialiased flex flex-col overflow-hidden cursor-grab active:cursor-grabbing"
+        onPointerUp={handleViewfinderTap}
         {...swipeGestureHandlers}
       >
         {/* Always-Visible Top Navigation Bar */}
@@ -578,8 +670,8 @@ export default function LandingPageClient({
             </>
           )}
 
-          {/* Subtle Atmospheric Gradient Vignette so foreground text and icons always pop */}
-          <div className="absolute inset-0 bg-gradient-to-t from-black/85 via-black/25 to-black/50" />
+          {/* Subtle Atmospheric Vignette (no heavy grey band at bottom) */}
+          <div className="absolute inset-0 bg-gradient-to-t from-black/50 via-transparent to-black/30" />
         </div>
 
         {/* Transient Gesture / Film Look Feedback HUD */}
@@ -596,9 +688,58 @@ export default function LandingPageClient({
           </div>
         )}
 
-        {/* Full-Width Top-Right Corner: Compact Round Device Controls Button + Popover */}
+        {/* Samsung-Style Palm Hold Progress Ring */}
+        {palmHoldProgress > 0 && palmCountdown === null && (
+          <div className="fixed inset-0 flex items-center justify-center pointer-events-none z-30">
+            <div className="px-4 py-2 rounded-full bg-black/75 backdrop-blur-xl border border-white/20 text-white shadow-2xl flex items-center gap-2.5">
+              <span className="text-sm">✋</span>
+              <div className="w-16 h-1.5 rounded-full bg-white/20 overflow-hidden">
+                <div
+                  className="h-full bg-white transition-all duration-100"
+                  style={{ width: `${Math.round(palmHoldProgress * 100)}%` }}
+                />
+              </div>
+              <span className="text-[10px] font-mono uppercase tracking-wider text-neutral-300">
+                Hold
+              </span>
+            </div>
+          </div>
+        )}
+
+        {/* Samsung-Style 3-2-1 Palm Countdown Overlay */}
+        {palmCountdown !== null && (
+          <div
+            data-no-swipe="true"
+            onClick={cancelPalmCountdown}
+            className="fixed inset-0 z-40 flex flex-col items-center justify-center bg-black/30 backdrop-blur-[2px] cursor-pointer"
+          >
+            <div className="w-28 h-28 rounded-full bg-black/70 border border-white/30 flex items-center justify-center shadow-2xl">
+              <span className="text-5xl font-bold tracking-tight text-white tabular-nums">
+                {palmCountdown}
+              </span>
+            </div>
+            <span className="mt-3 px-3 py-1 rounded-full bg-black/70 border border-white/15 text-[11px] text-neutral-300">
+              Tap anywhere to cancel
+            </span>
+          </div>
+        )}
+
+        {/* Full-Width Top-Right Corner: Quiet Recorder + Archive + Device Controls */}
         <div className="relative z-30 shrink-0 w-full px-4 sm:px-6 pt-3 sm:pt-4 flex justify-end pointer-events-none">
-          <div className="pointer-events-auto">
+          <div className="pointer-events-auto flex items-center gap-1.5">
+            <HeroRecorderBar
+              ref={recorderRef}
+              talkMode={talkMode}
+              cameraActive={cameraActive}
+              cameraStreamRef={streamRef}
+              videoElementRef={videoRef}
+              maskCanvasRef={maskOverlayRef}
+              selectedAudioId={selectedAudioId}
+              activeFilterLabel={activeFilmPreset.label}
+              activeFilterPreset={activeFilmPreset}
+              faceMaskActive={effectToggles.faceGestures && faceMask !== 'none'}
+              username={savedUsername}
+            />
             <CameraMicSettingsButton
               mode={talkMode}
               videoDevices={videoDevices}
@@ -629,12 +770,17 @@ export default function LandingPageClient({
               cameraFallbackLabel={cameraActive ? 'Camera Connected' : 'Default Camera'}
               effectToggles={effectToggles}
               onToggleEffect={toggleEffect}
+              doubleTapRecord={doubleTapRecordEnabled}
+              onToggleDoubleTapRecord={() => setDoubleTapRecordEnabled((v) => !v)}
+              palmRecord={palmGestureEnabled}
+              palmRecordStatus={palmStatus}
+              onTogglePalmRecord={() => setPalmGestureEnabled((v) => !v)}
             />
           </div>
         </div>
 
-        {/* Always-Visible Foreground Text & CTA */}
-        <main className="relative z-20 flex-1 flex flex-col justify-end w-full max-w-6xl mx-auto px-5 sm:px-8 md:px-12 pb-5 sm:pb-8">
+        {/* Always-Visible Foreground Text & CTA (above transparent bottom nav on phone) */}
+        <main className="relative z-20 flex-1 flex flex-col justify-end w-full max-w-6xl mx-auto px-5 sm:px-8 md:px-12 pb-24 sm:pb-16">
 
           <div className="flex flex-col items-start gap-6">
             {/* Bottom-Left: Hero Text & Action Stack */}
@@ -647,39 +793,237 @@ export default function LandingPageClient({
                 Spontaneous 1-on-1 conversations with real people. Pure human presence.
               </p>
 
-              {/* Media Mode Switcher (Video vs Audio-Only) */}
-              <div className="flex items-center p-1 rounded-2xl bg-black/60 backdrop-blur-xl border border-white/15 shadow-lg max-w-sm">
-                <button
-                  type="button"
-                  onClick={() => setTalkMode('video')}
-                  className={`flex-1 flex items-center justify-center gap-2 py-2 px-3 rounded-xl text-xs font-semibold transition-all cursor-pointer ${
-                    talkMode === 'video'
-                      ? 'bg-white text-black shadow-xs'
-                      : 'text-neutral-300 hover:text-white'
-                  }`}
-                >
-                  <Video className="w-3.5 h-3.5" />
-                  <span>Video Mode</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setTalkMode('audio')}
-                  className={`flex-1 flex items-center justify-center gap-2 py-2 px-3 rounded-xl text-xs font-semibold transition-all cursor-pointer ${
-                    talkMode === 'audio'
-                      ? 'bg-white text-black shadow-xs'
-                      : 'text-neutral-300 hover:text-white'
-                  }`}
-                >
-                  <Mic className="w-3.5 h-3.5" />
-                  <span>Audio Only</span>
-                </button>
+              {/* Compact Media Mode Switcher + Minimal Black Globe Preferences */}
+              <div className="flex items-center gap-2" data-no-swipe="true">
+                <div className="inline-flex items-center p-0.5 rounded-xl bg-black/60 backdrop-blur-xl border border-white/15 shadow-lg">
+                  <button
+                    type="button"
+                    onClick={() => setTalkMode('video')}
+                    className={`flex items-center justify-center gap-1.5 py-1.5 px-3 rounded-[10px] text-[11px] font-semibold transition-all cursor-pointer ${
+                      talkMode === 'video'
+                        ? 'bg-white text-black shadow-xs'
+                        : 'text-neutral-300 hover:text-white'
+                    }`}
+                  >
+                    <Video className="w-3 h-3" />
+                    <span>Video</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setTalkMode('audio')}
+                    className={`flex items-center justify-center gap-1.5 py-1.5 px-3 rounded-[10px] text-[11px] font-semibold transition-all cursor-pointer ${
+                      talkMode === 'audio'
+                        ? 'bg-white text-black shadow-xs'
+                        : 'text-neutral-300 hover:text-white'
+                    }`}
+                  >
+                    <Mic className="w-3 h-3" />
+                    <span>Audio</span>
+                  </button>
+                </div>
+
+                {/* Minimal Black Earth Preferences Button */}
+                <div className="relative">
+                  <button
+                    type="button"
+                    onClick={() => setPrefsOpen((o) => !o)}
+                    aria-label="Preferences"
+                    title="Preferences"
+                    className={`w-8 h-8 rounded-full border flex items-center justify-center transition-all cursor-pointer shadow-lg ${
+                      prefsOpen
+                        ? 'bg-black border-white/40 text-white'
+                        : 'bg-black/80 border-white/15 text-neutral-300 hover:text-white hover:border-white/35'
+                    }`}
+                  >
+                    <Globe className="w-3.5 h-3.5" />
+                  </button>
+
+                  {prefsOpen && (
+                    <div
+                      data-no-swipe="true"
+                      className="absolute bottom-11 left-0 w-72 max-w-[calc(100vw-2rem)] rounded-[22px] bg-[#09090b]/95 backdrop-blur-2xl border border-white/[0.12] overflow-hidden shadow-[0_24px_60px_rgba(0,0,0,0.65)] z-40"
+                    >
+                      {/* Subtle top hairline sheen */}
+                      <div className="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-white/25 to-transparent" />
+
+                      {/* Top Upgrade / Save CTA */}
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setPrefsOpen(false);
+                          window.setTimeout(() => {
+                            window.dispatchEvent(new Event('supertime:open-upgrade'));
+                          }, 0);
+                        }}
+                        className={`w-full px-4 py-3 flex items-center justify-between gap-2 border-b border-white/[0.08] text-left transition-colors cursor-pointer ${
+                          hasCustomPrefs
+                            ? 'bg-white text-black hover:bg-neutral-200'
+                            : 'bg-white/[0.06] hover:bg-white/[0.12] text-white'
+                        }`}
+                      >
+                        <div className="flex items-center gap-2 min-w-0">
+                          <Lock className={`w-3.5 h-3.5 shrink-0 ${hasCustomPrefs ? 'text-black' : 'text-white'}`} />
+                          <span className="text-xs font-semibold tracking-tight truncate">
+                            {hasCustomPrefs ? 'Upgrade to save' : 'Filter with Pro'}
+                          </span>
+                        </div>
+                        <span className={`text-xs shrink-0 ${hasCustomPrefs ? 'text-black/70' : 'text-neutral-400'}`}>→</span>
+                      </button>
+
+                      {/* Interactive filter preview */}
+                      <div className="p-4 space-y-3.5">
+                        {/* Active live line */}
+                        <div className="flex items-center justify-between">
+                          <div className="flex items-center gap-2">
+                            <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 shadow-[0_0_8px_rgba(52,211,153,0.8)]" />
+                            <span className="text-xs font-medium text-white tracking-tight">
+                              {prefMatch === 'all' ? 'Anyone' : prefMatch === 'f' ? 'Women' : 'Men'} · {prefRegion === 'GLB' ? 'Worldwide' : prefRegion}
+                            </span>
+                          </div>
+                          <span className="text-[10px] font-mono uppercase tracking-[0.12em] text-neutral-500">
+                            {hasCustomPrefs ? 'Preview' : 'Live'}
+                          </span>
+                        </div>
+
+                        {/* Match */}
+                        <div className="flex items-center justify-between">
+                          <span className="text-[10px] font-mono uppercase tracking-[0.14em] text-neutral-400">Match</span>
+                          <div className="inline-flex items-center p-0.5 rounded-lg bg-white/[0.05] border border-white/10 text-xs">
+                            {([
+                              { id: 'all', label: 'All' },
+                              { id: 'f', label: '♀' },
+                              { id: 'm', label: '♂' },
+                            ] as const).map((opt) => (
+                              <button
+                                key={opt.id}
+                                type="button"
+                                onClick={() => setPrefMatch(opt.id)}
+                                className={`px-2.5 py-0.5 rounded-md transition-all cursor-pointer ${
+                                  prefMatch === opt.id
+                                    ? 'bg-white text-black font-medium'
+                                    : 'text-neutral-300 hover:text-white'
+                                }`}
+                              >
+                                {opt.label}
+                              </button>
+                            ))}
+                          </div>
+                        </div>
+
+                        {/* Region */}
+                        <div className="flex items-center justify-between">
+                          <span className="text-[10px] font-mono uppercase tracking-[0.14em] text-neutral-400">Region</span>
+                          <div className="flex items-center gap-1 text-[10px] font-mono">
+                            {(['GLB', 'IN', 'US', 'EU'] as const).map((code) => (
+                              <button
+                                key={code}
+                                type="button"
+                                onClick={() => setPrefRegion(code)}
+                                className={`px-1.5 py-0.5 rounded border transition-colors cursor-pointer ${
+                                  prefRegion === code
+                                    ? 'border-white bg-white text-black font-semibold'
+                                    : 'border-white/10 text-neutral-400 hover:text-white hover:border-white/30'
+                                }`}
+                              >
+                                {code}
+                              </button>
+                            ))}
+                          </div>
+                        </div>
+
+                        {/* Interactive Age Range */}
+                        <div className="space-y-2">
+                          <div className="flex items-center justify-between">
+                            <span className="text-[10px] font-mono uppercase tracking-[0.14em] text-neutral-400">Age</span>
+                            <span className="text-[10px] font-mono text-white tabular-nums">
+                              {prefMinAge} — {prefMaxAge}
+                            </span>
+                          </div>
+                          <div className="relative h-5 flex items-center">
+                            <div className="absolute inset-x-0 h-[3px] rounded-full bg-white/15" />
+                            <div
+                              className="absolute h-[3px] rounded-full bg-white/80"
+                              style={{
+                                left: `${((prefMinAge - 18) / (65 - 18)) * 100}%`,
+                                right: `${100 - ((prefMaxAge - 18) / (65 - 18)) * 100}%`,
+                              }}
+                            />
+                            <input
+                              type="range"
+                              min={18}
+                              max={65}
+                              value={prefMinAge}
+                              onChange={(e) => {
+                                const val = Number(e.target.value);
+                                setPrefMinAge(Math.min(val, prefMaxAge - 1));
+                              }}
+                              aria-label="Minimum age"
+                              className="absolute inset-0 w-full appearance-none bg-transparent pointer-events-none [&::-webkit-slider-thumb]:pointer-events-auto [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:w-3 [&::-webkit-slider-thumb]:h-3 [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:bg-white [&::-webkit-slider-thumb]:cursor-pointer [&::-webkit-slider-thumb]:shadow"
+                            />
+                            <input
+                              type="range"
+                              min={18}
+                              max={65}
+                              value={prefMaxAge}
+                              onChange={(e) => {
+                                const val = Number(e.target.value);
+                                setPrefMaxAge(Math.max(val, prefMinAge + 1));
+                              }}
+                              aria-label="Maximum age"
+                              className="absolute inset-0 w-full appearance-none bg-transparent pointer-events-none [&::-webkit-slider-thumb]:pointer-events-auto [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:w-3 [&::-webkit-slider-thumb]:h-3 [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:bg-white [&::-webkit-slider-thumb]:cursor-pointer [&::-webkit-slider-thumb]:shadow"
+                            />
+                          </div>
+                        </div>
+
+                        {/* Save button */}
+                        <div className="pt-1 flex items-center gap-2">
+                          {hasCustomPrefs && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setPrefMatch('all');
+                                setPrefRegion('GLB');
+                                setPrefMinAge(18);
+                                setPrefMaxAge(35);
+                              }}
+                              className="px-3 py-2 rounded-xl bg-white/[0.06] hover:bg-white/[0.12] border border-white/10 text-xs font-medium text-neutral-300 transition-colors cursor-pointer"
+                            >
+                              Reset
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setPrefsOpen(false);
+                              if (hasCustomPrefs) {
+                                window.setTimeout(() => {
+                                  window.dispatchEvent(new Event('supertime:open-upgrade'));
+                                }, 0);
+                              }
+                            }}
+                            className={`flex-1 py-2 rounded-xl text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors cursor-pointer ${
+                              hasCustomPrefs
+                                ? 'bg-white text-black hover:bg-neutral-200'
+                                : 'bg-white/10 text-neutral-300 hover:bg-white/15 border border-white/10'
+                            }`}
+                          >
+                            {hasCustomPrefs && <Lock className="w-3 h-3" />}
+                            <span>{hasCustomPrefs ? 'Save' : 'Done'}</span>
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+                  )}
+                </div>
               </div>
 
               {/* Primary CTA */}
-              <div className="max-w-sm">
+              <div className="max-w-xs w-full">
                 <Link
                   href={supertalksHref}
-                  className="w-full flex items-center justify-center gap-2 py-3.5 px-6 rounded-2xl bg-white text-black font-bold text-sm sm:text-base hover:bg-neutral-200 active:scale-[0.99] transition-all cursor-pointer shadow-2xl"
+                  className="w-full flex items-center justify-center gap-2 py-3.5 px-6 rounded-2xl bg-white text-black font-bold text-sm sm:text-base hover:bg-neutral-200 active:scale-[0.99] transition-all cursor-pointer shadow-2xl whitespace-nowrap"
                 >
                   <span>{talkMode === 'audio' ? 'Start an Audio Supertalk' : 'Start a Supertalk'}</span>
                 </Link>
@@ -688,8 +1032,8 @@ export default function LandingPageClient({
           </div>
         </main>
 
-        {/* Always-Visible Bottom Bar / Footer */}
-        <Footer className="relative z-20 py-2.5 bg-black/55 backdrop-blur-md border-t border-white/10 text-neutral-400" showFearless={false} />
+        {/* Always-Visible Bottom Bar / Footer (desktop only, transparent over mirror) */}
+        <Footer className="hidden md:block relative z-20 py-2 !bg-transparent border-t border-white/10 text-neutral-300" showFearless={false} />
       </div>
     );
   }
