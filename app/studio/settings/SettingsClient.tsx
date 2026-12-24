@@ -30,7 +30,6 @@ import {
 } from '../../lib/theme';
 import { useAlertDialog } from '../../components/AlertDialog';
 import UpgradeModal from '../../components/UpgradeModal';
-import { resolveBookingRates } from '../../lib/bookingSlider';
 import type { PlanTier } from '../../lib/quotas';
 
 interface SettingsClientProps {
@@ -42,10 +41,6 @@ interface SettingsClientProps {
   initialSettings: {
     videoRate: number;
     audioRate: number;
-    hourlyRate?: number | null;
-    dailyRate?: number | null;
-    weeklyRate?: number | null;
-    monthlyRate?: number | null;
     isAcceptingCalls?: boolean;
     subscriptionPrice?: number;
     upiId?: string;
@@ -118,18 +113,6 @@ export default function SettingsClient({
   // Pricing & Payouts
   const [pendingVideoRate, setPendingVideoRate] = useState(initialSettings.videoRate ?? 100);
   const [pendingAudioRate, setPendingAudioRate] = useState(initialSettings.audioRate ?? 50);
-  const [pendingHourlyRate, setPendingHourlyRate] = useState<string>(
-    initialSettings.hourlyRate ? String(initialSettings.hourlyRate) : ''
-  );
-  const [pendingDailyRate, setPendingDailyRate] = useState<string>(
-    initialSettings.dailyRate ? String(initialSettings.dailyRate) : ''
-  );
-  const [pendingWeeklyRate, setPendingWeeklyRate] = useState<string>(
-    initialSettings.weeklyRate ? String(initialSettings.weeklyRate) : ''
-  );
-  const [pendingMonthlyRate, setPendingMonthlyRate] = useState<string>(
-    initialSettings.monthlyRate ? String(initialSettings.monthlyRate) : ''
-  );
   const [pendingSubPrice, setPendingSubPrice] = useState(initialSettings.subscriptionPrice ?? 199);
   const [pendingUpiId, setPendingUpiId] = useState(initialSettings.upiId ?? '');
 
@@ -168,10 +151,6 @@ export default function SettingsClient({
         body: JSON.stringify({
           videoRate: videoTokens,
           audioRate: audioTokens,
-          hourlyRate: pendingHourlyRate.trim() ? Number(pendingHourlyRate) : null,
-          dailyRate: pendingDailyRate.trim() ? Number(pendingDailyRate) : null,
-          weeklyRate: pendingWeeklyRate.trim() ? Number(pendingWeeklyRate) : null,
-          monthlyRate: pendingMonthlyRate.trim() ? Number(pendingMonthlyRate) : null,
           subscriptionPrice: pendingSubPrice,
           upiId: pendingUpiId.trim(),
           accentColor,
@@ -234,11 +213,6 @@ export default function SettingsClient({
   const activePresetName =
     ACCENT_PRESETS.find((p) => p.hex === accentColor)?.name ||
     (accentColor ? accentColor : 'Monochrome');
-
-  const autoDefaults = resolveBookingRates({
-    videoRate: pendingVideoRate,
-    audioRate: pendingAudioRate,
-  });
 
   const handleProfileAction = () => {
     if (onEditProfile) {
@@ -559,36 +533,6 @@ export default function SettingsClient({
                       onChange={(e) => setPendingAudioRate(Number(e.target.value))}
                       className="min-w-0 w-full bg-background border border-border rounded-xl px-3 py-2 text-sm font-medium text-foreground outline-none focus:border-foreground"
                     />
-                  </div>
-                </div>
-
-                <div>
-                  <div className="flex items-center justify-between mb-2">
-                    <span className="text-[11px] font-semibold text-muted">
-                      Booking Slider Overrides (Optional)
-                    </span>
-                    <span className="text-[11px] text-muted">Blank = auto</span>
-                  </div>
-                  <div className="grid grid-cols-1 min-[420px]:grid-cols-2 sm:grid-cols-4 gap-2.5 [&>div]:min-w-0">
-                    {[
-                      { label: 'Hourly (₹)', val: pendingHourlyRate, set: setPendingHourlyRate, ph: autoDefaults.hourlyRate },
-                      { label: 'Daily (₹)', val: pendingDailyRate, set: setPendingDailyRate, ph: autoDefaults.dailyRate },
-                      { label: 'Weekly (₹)', val: pendingWeeklyRate, set: setPendingWeeklyRate, ph: autoDefaults.weeklyRate },
-                      { label: 'Monthly (₹)', val: pendingMonthlyRate, set: setPendingMonthlyRate, ph: autoDefaults.monthlyRate },
-                    ].map((tier) => (
-                      <div key={tier.label}>
-                        <label className="text-[11px] text-muted block mb-1">{tier.label}</label>
-                        <input
-                          type="number"
-                          min={10}
-                          max={10000000}
-                          value={tier.val}
-                          onChange={(e) => tier.set(e.target.value)}
-                          placeholder={`₹${tier.ph.toLocaleString('en-IN')}`}
-                          className="min-w-0 w-full bg-background border border-border rounded-xl px-2.5 py-1.5 text-xs font-medium text-foreground outline-none focus:border-foreground"
-                        />
-                      </div>
-                    ))}
                   </div>
                 </div>
 

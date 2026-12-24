@@ -437,7 +437,7 @@ export default function DashboardClient({ session, username: initialUsername, ro
     { label: 'Overview', icon: LayoutDashboard, id: 'overview' as const },
     { label: 'Bookings', icon: Calendar, id: 'bookings' as const },
     { label: 'Inbox', icon: MessageSquare, id: 'inbox' as const },
-    { label: 'Feast', icon: FileText, id: 'feast' as const },
+    { label: 'Posts', icon: FileText, id: 'feast' as const },
     { label: 'Wallet', icon: Wallet, id: 'wallet' as const },
     ...(isCreator ? [
       { label: 'Settings', icon: Settings, id: 'settings' as const },

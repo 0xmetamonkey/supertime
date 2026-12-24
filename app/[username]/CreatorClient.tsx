@@ -51,8 +51,6 @@ import CreatorLinksSheet from '../components/CreatorLinksSheet';
 import NetWorthModal from '../components/NetWorthModal';
 import IntroVideoModal from '../components/IntroVideoModal';
 import MoveMeModal from '../components/MoveMeModal';
-import BookingSlider, { type BookingSliderSelection } from '../components/BookingSlider';
-import BookingSlotModal, { downloadIcsFile } from '../components/BookingSlotModal';
 import { MoveMeConfig, MoveMeSupporter } from '../lib/moveme';
 import { startRingbackTone, unlockSoundEffects, type CallToneController } from '../utils/soundEffects';
 import { getContrastForeground } from '../lib/theme';
@@ -66,10 +64,6 @@ interface CreatorClientProps {
   socials?: any,
   videoRate?: number;
   audioRate?: number;
-  hourlyRate?: number | null;
-  dailyRate?: number | null;
-  weeklyRate?: number | null;
-  monthlyRate?: number | null;
   profileImage?: string;
   coverImage?: string;
   introVideo?: string;
@@ -143,10 +137,6 @@ export default function CreatorClient({
   socials,
   videoRate = 100,
   audioRate = 50,
-  hourlyRate = null,
-  dailyRate = null,
-  weeklyRate = null,
-  monthlyRate = null,
   profileImage = "",
   coverImage = "",
   introVideo = "",
@@ -322,7 +312,7 @@ export default function CreatorClient({
         amount: order.amount,
         currency: order.currency,
         order_id: order.orderId,
-        name: `Believer Circle: @${username}`,
+        name: `Inner Circle: @${username}`,
         description: `30-Day Access Pass`,
         prefill: {
           email: clerkUser?.emailAddresses?.[0]?.emailAddress || '',
@@ -345,7 +335,7 @@ export default function CreatorClient({
             setIsSubscribed(true);
             customAlert({
               title: 'Welcome!',
-              message: 'Welcome to the Believer Circle!',
+              message: 'Welcome to the Inner Circle!',
               variant: 'success',
             });
           }
@@ -390,22 +380,12 @@ export default function CreatorClient({
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           amount: product.price,
-          ...(product.sliderBooking
-            ? { sliderBooking: product.sliderBooking, bookingDetails }
-            : { productId: product.id, bookingDetails }),
+          productId: product.id,
           creatorUsername: username,
         }),
       });
       const order = await res.json();
-      if (!res.ok || !order.orderId) {
-        customAlert({
-          title: 'Booking Unavailable',
-          message: order?.error || 'Could not start checkout. Please try again.',
-          variant: 'warning',
-        });
-        setBuyingId(null);
-        return;
-      }
+      if (!order.orderId) { setBuyingId(null); return; }
 
       const options = {
         key: order.keyId,
@@ -425,9 +405,7 @@ export default function CreatorClient({
             body: JSON.stringify({
               action: 'verify',
               amount: product.price,
-              ...(product.sliderBooking
-                ? { sliderBooking: product.sliderBooking }
-                : { productId: product.id }),
+              productId: product.id,
               creatorUsername: username,
               razorpay_order_id: response.razorpay_order_id,
               razorpay_payment_id: response.razorpay_payment_id,
@@ -1060,32 +1038,104 @@ export default function CreatorClient({
       )}
       {/* Booking Modal (For Guests & Users) */}
       {showBookingModal && bookingTemplate && (
-        <BookingSlotModal
-          username={username}
-          bookingTemplate={bookingTemplate}
-          isLoggedIn={isLoggedIn}
-          buying={buyingId === bookingTemplate.id}
-          initialDate={bookingDate}
-          initialTime={bookingTime}
-          guestName={guestName}
-          guestEmail={guestEmail}
-          onGuestNameChange={setGuestName}
-          onGuestEmailChange={setGuestEmail}
-          onClose={() => setShowBookingModal(false)}
-          onWarn={(title, message) =>
-            customAlert({ title, message, variant: 'warning' })
-          }
-          onConfirm={({ date, time, guestName: name, guestEmail: email }) => {
-            setBookingDate(date);
-            setBookingTime(time);
-            handleBuyProduct(bookingTemplate, {
-              date,
-              time,
-              guestEmail: email,
-              guestName: name,
-            });
-          }}
-        />
+        <div className="fixed inset-0 z-[600] bg-black/60 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="bg-surface border border-border rounded-3xl w-full max-w-md overflow-hidden shadow-2xl relative">
+            <button onClick={() => setShowBookingModal(false)} className="absolute top-4 right-4 p-2 bg-background rounded-full hover:bg-surface transition-colors">
+              <X className="w-5 h-5 text-muted" />
+            </button>
+            <div className="p-6 md:p-8">
+              <div className="w-12 h-12 bg-neo-pink/10 rounded-2xl flex items-center justify-center mb-6">
+                <Calendar className="w-6 h-6 text-neo-pink" />
+              </div>
+              <h2 className="text-2xl font-bold mb-2 text-foreground">Book 1:1 Session</h2>
+              <p className="text-sm text-muted mb-8">{bookingTemplate.name}</p>
+
+              <div className="space-y-5">
+                <div className="grid grid-cols-2 gap-4">
+                  <div>
+                    <label className="text-xs font-semibold text-muted uppercase tracking-wider mb-2 block">Date</label>
+                    <input
+                      type="date"
+                      min={new Date().toISOString().split('T')[0]}
+                      value={bookingDate}
+                      onChange={(e) => setBookingDate(e.target.value)}
+                      className="w-full bg-background border border-border rounded-xl px-4 py-3 font-medium text-foreground outline-none focus:border-foreground transition-colors"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-xs font-semibold text-muted uppercase tracking-wider mb-2 block">Time</label>
+                    <select
+                      value={bookingTime}
+                      onChange={(e) => setBookingTime(e.target.value)}
+                      className="w-full bg-background border border-border rounded-xl px-4 py-3 font-medium text-foreground outline-none focus:border-foreground transition-colors appearance-none"
+                    >
+                      <option value="" disabled>Select Time</option>
+                      {Array.from({ length: 48 }).map((_, i) => {
+                        const h = Math.floor(i / 2);
+                        const m = i % 2 === 0 ? '00' : '30';
+                        const val = `${h.toString().padStart(2, '0')}:${m}`;
+                        const isPM = h >= 12;
+                        const displayH = h % 12 === 0 ? 12 : h % 12;
+                        const label = `${displayH}:${m} ${isPM ? 'PM' : 'AM'}`;
+                        return <option key={val} value={val}>{label}</option>;
+                      })}
+                    </select>
+                  </div>
+                </div>
+                {!isLoggedIn && (
+                  <>
+                    <div>
+                      <label className="text-xs font-semibold text-muted uppercase tracking-wider mb-2 block">Your Name</label>
+                      <input
+                        type="text"
+                        placeholder="John Doe"
+                        value={guestName}
+                        onChange={(e) => setGuestName(e.target.value)}
+                        className="w-full bg-background border border-border rounded-xl px-4 py-3 font-medium text-foreground outline-none focus:border-foreground transition-colors"
+                      />
+                    </div>
+                    <div>
+                      <label className="text-xs font-semibold text-muted uppercase tracking-wider mb-2 block">Your Email</label>
+                      <input
+                        type="email"
+                        placeholder="john@example.com"
+                        value={guestEmail}
+                        onChange={(e) => setGuestEmail(e.target.value)}
+                        className="w-full bg-background border border-border rounded-xl px-4 py-3 font-medium text-foreground outline-none focus:border-foreground transition-colors"
+                      />
+                    </div>
+                  </>
+                )}
+
+                <button
+                  onClick={() => {
+                    if (!bookingDate || !bookingTime) {
+                      customAlert({
+                        title: 'Select Date & Time',
+                        message: 'Please select a date and time.',
+                        variant: 'warning',
+                      });
+                      return;
+                    }
+                    if (!isLoggedIn && (!guestName || !guestEmail)) {
+                      customAlert({
+                        title: 'Info Required',
+                        message: 'Please enter your name and email.',
+                        variant: 'warning',
+                      });
+                      return;
+                    }
+                    handleBuyProduct(bookingTemplate, { date: bookingDate, time: bookingTime, guestEmail, guestName });
+                  }}
+                  disabled={buyingId === bookingTemplate.id}
+                  className="w-full bg-foreground text-background font-semibold py-4 rounded-xl mt-4 hover:opacity-90 transition-opacity flex items-center justify-center gap-2 disabled:opacity-50"
+                >
+                  {buyingId === bookingTemplate.id ? <><Loader2 className="w-5 h-5 animate-spin" /> Processing...</> : <><ShoppingBag className="w-4 h-4" /> Continue to Payment (₹{bookingTemplate.price})</>}
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
       )}
 
       {/* ── Cover Photo ── */}
@@ -1207,22 +1257,40 @@ export default function CreatorClient({
             </p>
           )}
 
-          {/* Quiet Meta Row: Believe + Believer Count */}
-          <div className="flex items-center justify-center gap-3 mb-4 text-xs">
+          {/* Watch 30s Intro CTA Pill */}
+          {introVideo && (
+            <motion.button
+              whileHover={{ scale: 1.03 }}
+              whileTap={{ scale: 0.97 }}
+              onClick={() => setShowIntroVideoModal(true)}
+              className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-purple-500/10 hover:bg-purple-500/20 text-purple-600 dark:text-purple-400 border border-purple-500/30 text-xs font-semibold tracking-tight shadow-xs mb-3 transition-colors cursor-pointer group"
+              title="Watch 30-second artist introduction"
+            >
+              <span className="w-4 h-4 rounded-full bg-purple-600 text-white flex items-center justify-center shadow-xs group-hover:scale-110 transition-transform">
+                <Play className="w-2.5 h-2.5 ml-0.5 fill-white text-white" />
+              </span>
+              <span>Watch 30s Intro</span>
+            </motion.button>
+          )}
+
+          {/* Believe (Like-style) Button & Simple Believer Count */}
+          <div className="flex items-center justify-center gap-2 mb-2.5">
             {!isOwner && (
               <motion.button
-                whileTap={{ scale: 0.94 }}
+                whileTap={{ scale: 0.92 }}
                 onClick={toggleAdmire}
-                className={`group flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-semibold transition-all duration-200 cursor-pointer ${
+                className={`group flex items-center gap-1.5 px-4 py-2 rounded-full text-xs font-semibold transition-all duration-200 cursor-pointer shadow-2xs ${
                   isAdmiring
-                    ? 'bg-foreground text-background'
-                    : 'bg-surface text-foreground border border-border/80 hover:border-foreground/40'
+                    ? 'bg-rose-500/10 text-rose-600 dark:text-rose-400 border border-rose-500/30 shadow-[0_0_12px_rgba(244,63,94,0.12)]'
+                    : 'bg-surface dark:bg-surface text-foreground border border-border/80 dark:border-white/10 hover:border-foreground/30 hover:bg-foreground/5'
                 }`}
                 title={isAdmiring ? 'Believing' : 'Believe in artist'}
               >
                 <Heart
-                  className={`w-3 h-3 transition-all ${
-                    isAdmiring ? 'fill-current' : 'text-muted group-hover:text-foreground'
+                  className={`w-3.5 h-3.5 transition-all duration-200 ${
+                    isAdmiring
+                      ? 'fill-rose-500 text-rose-500 scale-110'
+                      : 'text-muted group-hover:text-foreground'
                   }`}
                 />
                 <span>{isAdmiring ? 'Believing' : 'Believe'}</span>
@@ -1231,30 +1299,19 @@ export default function CreatorClient({
 
             <button
               onClick={handleFetchAdmirers}
-              className="flex items-center gap-1 text-xs text-muted hover:text-foreground transition-colors cursor-pointer"
+              className="flex items-center gap-1.5 px-3 py-2 rounded-full text-xs font-medium text-muted hover:text-foreground hover:bg-foreground/5 transition-all cursor-pointer"
               title="View all believers"
             >
-              <span className="font-semibold text-foreground tabular-nums">{admirerCount}</span>
+              <span className="font-semibold text-foreground">{admirerCount}</span>
               <span>{admirerCount === 1 ? 'believer' : 'believers'}</span>
             </button>
           </div>
 
-          {/* Single Unified Monochrome Pill Row: Intro · Move Me · Net Worth */}
-          <div className="flex items-center justify-center flex-wrap gap-1.5 mb-2">
-            {introVideo && (
-              <button
-                onClick={() => setShowIntroVideoModal(true)}
-                className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-medium bg-surface border border-border/70 hover:border-foreground/30 hover:bg-foreground/5 text-foreground transition-all active:scale-95 cursor-pointer"
-                title="Watch 30-second artist introduction"
-              >
-                <Play className="w-3 h-3 fill-current" />
-                <span>Intro</span>
-              </button>
-            )}
-
+          {/* Action Row: Move Me & Net Worth Buttons */}
+          <div className="flex items-center justify-center flex-wrap gap-2 mb-6">
             <button
               onClick={() => setIsMoveMeModalOpen(true)}
-              className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-medium bg-surface border border-border/70 hover:border-foreground/30 hover:bg-foreground/5 text-foreground transition-all active:scale-95 cursor-pointer"
+              className="flex items-center gap-1.5 px-4 py-2 rounded-full text-xs font-medium bg-surface dark:bg-surface border border-border/80 dark:border-white/10 hover:border-foreground/30 hover:bg-foreground/5 text-foreground transition-all duration-150 active:scale-95 shadow-2xs cursor-pointer group"
               title={
                 moveMe?.destination
                   ? `${moveMe.direction === 'inward' ? 'Moving inwards' : 'Moving outwards'}: ${moveMe.destination}`
@@ -1262,84 +1319,96 @@ export default function CreatorClient({
               }
             >
               {moveMe?.direction === 'inward' ? (
-                <Compass className="w-3.5 h-3.5 text-muted" />
+                <Compass className="w-3.5 h-3.5 text-amber-500 transition-transform group-hover:scale-110" />
               ) : (
-                <Rocket className="w-3.5 h-3.5 text-muted" />
+                <Rocket className="w-3.5 h-3.5 text-emerald-500 transition-transform group-hover:scale-110" />
               )}
               <span>Move Me</span>
               {moveMe?.destination && (
-                <span className="text-muted max-w-[120px] truncate">· {moveMe.destination}</span>
+                <span className="text-muted max-w-[140px] truncate">· {moveMe.destination}</span>
               )}
+            </button>
+
+            <button
+              onClick={() => setShowNetWorthModal(true)}
+              className="flex items-center gap-1.5 px-4 py-2 rounded-full text-xs font-semibold bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/20 hover:bg-amber-500/20 hover:border-amber-500/30 transition-all duration-150 active:scale-95 shadow-2xs cursor-pointer group"
+              title={`View ${username}'s Net Worth & Artwork Market Valuations`}
+            >
+              <Coins className="w-3.5 h-3.5 text-amber-500 transition-transform group-hover:scale-110" />
+              <span>Net Worth</span>
             </button>
           </div>
         </div>
 
-        {/* ── Quick Actions (Compact, Minimal Hierarchy) ── */}
-        <div className="space-y-2.5 mb-8">
-          {/* Believer Circle */}
-          <div className="bg-surface border border-border/80 rounded-2xl px-4 py-3.5 flex items-center justify-between gap-3">
-            <div className="flex items-center gap-3 min-w-0">
-              <Sparkles className="w-4 h-4 text-amber-500 fill-amber-500/20 shrink-0" />
-              <div className="text-left min-w-0">
-                <h3 className="font-semibold text-foreground text-sm leading-tight truncate">Believer Circle</h3>
-                <p className="text-[11px] text-muted truncate">Exclusive posts &amp; priority</p>
+        {/* ── Quick Actions ── */}
+        <div className="space-y-3 mb-10">
+          
+          {/* Believer Circle / Direct Backing */}
+          <div className="bg-surface border border-border rounded-2xl p-5 flex items-center justify-between shadow-sm">
+            <div className="flex items-start gap-3">
+              <div className="mt-1"><Sparkles className="w-5 h-5 text-amber-500 fill-amber-500/20" /></div>
+              <div className="text-left">
+                <h3 className="font-semibold text-foreground text-sm mb-1">Believer Circle: Back @{username}</h3>
+                <p className="text-[11px] text-muted max-w-[200px] leading-tight">Monthly patron backing, behind-the-scenes art process, and direct live priority.</p>
               </div>
             </div>
             {isSubscribed ? (
-              <button disabled className="bg-background text-foreground border border-border text-xs font-semibold px-3.5 py-2 rounded-xl shrink-0 flex items-center gap-1.5 opacity-80">
+              <button disabled className="bg-background text-foreground border border-border text-xs font-semibold px-4 py-2.5 rounded-lg shrink-0 flex items-center gap-1.5 opacity-70">
                 <Check className="w-3.5 h-3.5 text-green-500" /> Believer
               </button>
             ) : (
-              <button
-                onClick={handleSubscribe}
-                disabled={isSubscribing}
-                className="bg-foreground text-background text-xs font-semibold px-3.5 py-2 rounded-xl shrink-0 hover:opacity-90 transition-opacity disabled:opacity-50 cursor-pointer whitespace-nowrap"
-              >
-                {isSubscribing ? <><Loader2 className="w-3 h-3 animate-spin inline mr-1" /> Loading...</> : '₹199 / mo'}
+              <button onClick={handleSubscribe} disabled={isSubscribing} className="bg-foreground text-background text-xs font-semibold px-4 py-2.5 rounded-lg shrink-0 hover:opacity-90 transition-opacity disabled:opacity-50">
+                {isSubscribing ? <><Loader2 className="w-3.5 h-3.5 animate-spin inline mr-1" /> Loading...</> : 'Back Art · ₹199 / 30 Days'}
               </button>
             )}
           </div>
 
-          {/* 3-Column Session Tiles: Video · Audio · Live */}
-          <div className="grid grid-cols-3 gap-2">
+          {/* Action Stack */}
+          <div className="bg-surface border border-border rounded-2xl overflow-hidden shadow-sm flex flex-col">
             <button
               onClick={() => handleStartCall('video')}
-              className="bg-surface border border-border/80 hover:border-foreground/30 hover:bg-background rounded-2xl py-3 px-2 flex flex-col items-center justify-center gap-1 transition-all active:scale-[0.98] cursor-pointer"
+              className="w-full flex items-center justify-between p-4 border-b border-border hover:bg-background transition-colors text-left group"
             >
-              <Video className="w-4 h-4 text-foreground" />
-              <span className="text-xs font-semibold text-foreground">Video</span>
-              {videoRate ? (
-                <span className="text-[10px] text-muted font-mono">₹{videoRate}/m</span>
-              ) : (
-                <span className="text-[10px] text-muted">1:1 Call</span>
-              )}
+              <div className="flex items-center gap-3">
+                <Video className="w-5 h-5 text-foreground" />
+                <div>
+                  <h4 className="font-semibold text-sm text-foreground">Book a Video Call</h4>
+                  {videoRate ? <p className="text-xs text-muted">₹{videoRate} / min</p> : null}
+                </div>
+              </div>
+              <ArrowRight className="w-4 h-4 text-muted group-hover:text-foreground transition-colors" />
             </button>
-
+            
             <button
               onClick={() => handleStartCall('audio')}
-              className="bg-surface border border-border/80 hover:border-foreground/30 hover:bg-background rounded-2xl py-3 px-2 flex flex-col items-center justify-center gap-1 transition-all active:scale-[0.98] cursor-pointer"
+              className="w-full flex items-center justify-between p-4 border-b border-border hover:bg-background transition-colors text-left group"
             >
-              <Mic className="w-4 h-4 text-foreground" />
-              <span className="text-xs font-semibold text-foreground">Audio</span>
-              {audioRate ? (
-                <span className="text-[10px] text-muted font-mono">₹{audioRate}/m</span>
-              ) : (
-                <span className="text-[10px] text-muted">1:1 Call</span>
-              )}
+              <div className="flex items-center gap-3">
+                <Mic className="w-5 h-5 text-foreground" />
+                <div>
+                  <h4 className="font-semibold text-sm text-foreground">Book an Audio Call</h4>
+                  {audioRate ? <p className="text-xs text-muted">₹{audioRate} / min</p> : null}
+                </div>
+              </div>
+              <ArrowRight className="w-4 h-4 text-muted group-hover:text-foreground transition-colors" />
             </button>
 
             <button
               onClick={handleJoinRoom}
-              className="bg-surface border border-border/80 hover:border-foreground/30 hover:bg-background rounded-2xl py-3 px-2 flex flex-col items-center justify-center gap-1 transition-all active:scale-[0.98] cursor-pointer"
+              className="w-full flex items-center justify-between p-4 hover:bg-background transition-colors text-left group"
             >
-              <span className={`w-2.5 h-2.5 rounded-full my-0.5 ${isCreatorOnline ? 'bg-green-500 animate-pulse' : 'bg-muted/60'}`} />
-              <span className="text-xs font-semibold text-foreground">Live</span>
-              <span className="text-[10px] text-muted">{isCreatorOnline ? 'Join now' : 'Offline'}</span>
+              <div className="flex items-center gap-3">
+                <div className={`w-3 h-3 rounded-full ${isCreatorOnline ? 'bg-green-500 animate-pulse' : 'bg-muted'}`} />
+                <div>
+                  <h4 className="font-semibold text-sm text-foreground">Join Live Room</h4>
+                  <p className="text-xs text-muted">{isCreatorOnline ? "I'm live now!" : "See if I'm live now"}</p>
+                </div>
+              </div>
+              <ArrowRight className="w-4 h-4 text-muted group-hover:text-foreground transition-colors" />
             </button>
           </div>
 
-          {/* 2-Column Direct Actions: Buzz · Message */}
-          <div className="grid grid-cols-2 gap-2">
+          <div className="grid grid-cols-2 gap-3">
             <button
               onClick={() => {
                 if (!isLoggedIn && !isSimulated) {
@@ -1348,23 +1417,20 @@ export default function CreatorClient({
                 }
                 setShowPingModal(true);
               }}
-              className="bg-[#FACC15] hover:bg-[#FDE047] text-zinc-950 rounded-xl py-2.5 px-4 flex items-center justify-center gap-1.5 transition-all font-semibold text-xs active:scale-[0.98] cursor-pointer"
+              className="bg-[#FACC15] hover:bg-[#FDE047] text-zinc-950 rounded-2xl py-3.5 px-4 flex items-center justify-center gap-2 transition-all font-semibold text-sm shadow-[0_6px_20px_rgba(250,204,21,0.25)] active:scale-[0.98] cursor-pointer"
             >
-              <Zap className="w-3.5 h-3.5 fill-zinc-950" />
-              <span>Buzz</span>
+              <Zap className="w-4 h-4 fill-zinc-950" />
+              <span>Ping</span>
             </button>
 
-            <button
-              onClick={() => {
-                if (isOwner) {
-                  showError("This is a preview! Believers will use this to DM you.");
-                  return;
-                }
-                router.push(`/dashboard?tab=inbox&to=${username}`);
-              }}
-              className="bg-surface border border-border/80 hover:border-foreground/30 hover:bg-background rounded-xl py-2.5 px-4 flex items-center justify-center gap-1.5 transition-all font-semibold text-xs text-foreground active:scale-[0.98] cursor-pointer"
-            >
-              <MessageSquare className="w-3.5 h-3.5" />
+            <button onClick={() => {
+              if (isOwner) {
+                showError("This is a preview! Fans will use this to DM you.");
+                return;
+              }
+              router.push(`/dashboard?tab=inbox&to=${username}`);
+            }} className="bg-surface border border-border rounded-2xl py-3.5 px-4 flex items-center justify-center gap-2 hover:bg-background hover:border-foreground/30 transition-all font-semibold text-sm text-foreground shadow-sm active:scale-[0.98] cursor-pointer">
+              <MessageSquare className="w-4 h-4" />
               <span>Message</span>
             </button>
           </div>
@@ -1411,38 +1477,22 @@ export default function CreatorClient({
 
         <hr className="border-border w-full my-8" />
 
-        {/* ── Tab Navigation (Minimal, Balanced 1-Word Order) ── */}
-        <div className="border-b border-border/70 mb-6 sticky top-0 bg-background/85 backdrop-blur-md z-40">
-          <div className="flex items-center gap-1">
-            {([
-              { id: 'sessions', label: 'Sessions' },
-              { id: 'feast', label: 'Posts', count: posts.length },
-              { id: 'products', label: 'Store' },
-              { id: 'about', label: 'About' },
-            ] as const).map((tab) => {
-              const isActive = profileTab === tab.id;
-              return (
-                <button
-                  key={tab.id}
-                  type="button"
-                  onClick={() => setProfileTab(tab.id)}
-                  className={`flex-1 py-3 px-1 text-xs sm:text-sm font-medium tracking-tight transition-colors border-b-2 cursor-pointer whitespace-nowrap flex items-center justify-center gap-1.5 ${
-                    isActive
-                      ? 'border-foreground text-foreground font-semibold'
-                      : 'border-transparent text-muted hover:text-foreground'
-                  }`}
-                >
-                  <span>{tab.label}</span>
-                  {'count' in tab && tab.count > 0 && (
-                    <span className={`text-[10px] font-mono tabular-nums px-1.5 py-0.5 rounded-full leading-none ${
-                      isActive ? 'bg-foreground text-background' : 'bg-surface text-muted'
-                    }`}>
-                      {tab.count}
-                    </span>
-                  )}
-                </button>
-              );
-            })}
+        {/* ── Tab Navigation ── */}
+        <div className="border-b border-border mb-8 sticky top-0 bg-background/80 backdrop-blur-md z-40">
+          <div className="flex">
+            {['sessions', 'products', 'feast', 'about'].map(tab => (
+              <button
+                key={tab}
+                onClick={() => setProfileTab(tab as any)}
+                className={`flex-1 py-4 text-sm font-semibold capitalize transition-colors border-b-2 ${
+                  profileTab === tab
+                    ? 'border-foreground text-foreground'
+                    : 'border-transparent text-muted hover:text-foreground'
+                }`}
+              >
+                {tab === 'products' ? 'Art & Products' : tab === 'sessions' ? 'Seshes' : tab}
+              </button>
+            ))}
           </div>
         </div>
 
@@ -1457,34 +1507,6 @@ export default function CreatorClient({
                 <h2 className="text-xl font-semibold text-foreground">Seshes</h2>
                 <p className="text-sm text-muted">Book a one-on-one session with me.</p>
               </div>
-
-              <BookingSlider
-                username={username}
-                artistName={displayName || `@${username}`}
-                rates={{
-                  videoRate,
-                  audioRate,
-                  hourlyRate,
-                  dailyRate,
-                  weeklyRate,
-                  monthlyRate,
-                }}
-                onBook={(selection: BookingSliderSelection) => {
-                  setBookingTemplate({
-                    id: `slider-${selection.unit}-${selection.duration}-${selection.callType}`,
-                    type: 'booking',
-                    name: selection.sessionTitle,
-                    price: selection.totalPrice,
-                    duration: selection.durationLabel,
-                    sliderBooking: {
-                      unit: selection.unit,
-                      duration: selection.duration,
-                      callType: selection.callType,
-                    },
-                  });
-                  setShowBookingModal(true);
-                }}
-              />
 
               {/* Filtering Pills (Visual Only for now) */}
               <div className="flex gap-2 overflow-x-auto pb-2 scrollbar-hide">
@@ -1591,13 +1613,13 @@ export default function CreatorClient({
             </div>
           )}
 
-          {/* POSTS TAB */}
+          {/* FEAST TAB */}
           {profileTab === 'feast' && (
             <div className="space-y-6">
               <div className="mb-2 flex items-center justify-between gap-4">
                 <div>
-                  <h2 className="text-lg font-semibold tracking-tight text-foreground">Posts</h2>
-                  <p className="text-xs text-muted mt-0.5">Videos, notes, and updates for your circle.</p>
+                  <h2 className="text-xl font-semibold text-foreground">The Feast</h2>
+                  <p className="text-sm text-muted">Exclusive articles, thoughts, and updates.</p>
                 </div>
                 {isOwner && (
                   <Link
@@ -1627,23 +1649,10 @@ export default function CreatorClient({
                       )}
                       
                       <div className="p-6">
-                        <div className="flex flex-wrap items-center gap-2 mb-3">
+                        <div className="flex items-center gap-2 mb-3">
                           <span className="text-[11px] font-semibold tracking-wide text-muted bg-background border border-border px-2.5 py-1 rounded-md">
                             {new Date(post.createdAt || parseInt(post.id) || Date.now()).toLocaleString('en-US', { month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit' })}
                           </span>
-                          {post.expiresAt && !post.isPermanent && !post.imageExpired && (
-                            <span
-                              className="flex items-center gap-1 text-[10px] font-semibold text-rose-600 dark:text-rose-400 bg-rose-500/10 px-2 py-1 rounded-md tabular-nums"
-                              suppressHydrationWarning
-                            >
-                              <Clock className="w-3 h-3" /> {Math.max(1, Math.ceil((post.expiresAt - Date.now()) / 3_600_000)) <= 1 && post.expiresAt - Date.now() < 3_600_000 ? `${Math.max(1, Math.ceil((post.expiresAt - Date.now()) / 60_000))}m left` : `${Math.max(1, Math.ceil((post.expiresAt - Date.now()) / 3_600_000))}h left`}
-                            </span>
-                          )}
-                          {post.imageExpired && (
-                            <span className="flex items-center gap-1 text-[10px] font-semibold text-muted bg-background border border-border px-2 py-1 rounded-md">
-                              <Clock className="w-3 h-3" /> Photo expired
-                            </span>
-                          )}
                           {post.isLocked && (
                             <span className="flex items-center gap-1 text-[10px] font-semibold text-amber-500 bg-amber-500/10 px-2 py-1 rounded-md">
                               <Sparkles className="w-3 h-3" /> Exclusive
@@ -1652,26 +1661,6 @@ export default function CreatorClient({
                         </div>
                         
                         <h3 className="text-xl font-bold text-foreground mb-4">{post.title}</h3>
-
-                        {post.videoUrl && (
-                          <div className="mb-6 relative rounded-xl overflow-hidden bg-black border border-border">
-                            {isLockedAndNotSubscribed ? (
-                              <div className="relative h-56 flex flex-col items-center justify-center bg-zinc-950 text-center p-6">
-                                <Lock className="w-7 h-7 text-white/80 mb-2" />
-                                <p className="text-xs font-medium text-white">Exclusive video for Believers</p>
-                                <p className="text-[11px] text-zinc-400 mt-0.5">Join the Believer Circle to watch.</p>
-                              </div>
-                            ) : (
-                              <video
-                                controls
-                                controlsList="nodownload"
-                                playsInline
-                                src={post.videoUrl}
-                                className="w-full max-h-[420px] object-contain bg-black outline-none"
-                              />
-                            )}
-                          </div>
-                        )}
 
                         {post.audioUrl && (
                           <div className="mb-6">
@@ -1699,10 +1688,10 @@ export default function CreatorClient({
                               <div className="w-12 h-12 bg-amber-500/10 rounded-full flex items-center justify-center mb-3">
                                 <Lock className="w-6 h-6 text-amber-500" />
                               </div>
-                              <h4 className="font-semibold text-foreground mb-1">Believer Exclusive</h4>
-                              <p className="text-xs text-muted mb-4 max-w-[200px]">Join the Believer Circle to unlock the rest of this post.</p>
+                              <h4 className="font-semibold text-foreground mb-1">Subscriber Exclusive</h4>
+                              <p className="text-xs text-muted mb-4 max-w-[200px]">Join the Inner Circle to read and listen to the rest of this Feast.</p>
                               <button onClick={handleSubscribe} disabled={isSubscribing} className="bg-foreground text-background text-xs font-semibold px-5 py-2.5 rounded-lg hover:opacity-90 transition-opacity shadow-sm disabled:opacity-50">
-                                {isSubscribing ? <><Loader2 className="w-3 h-3 animate-spin inline mr-1" /> Processing...</> : 'Join Believer Circle'}
+                                {isSubscribing ? <><Loader2 className="w-3 h-3 animate-spin inline mr-1" /> Processing...</> : 'Join Inner Circle'}
                               </button>
                             </div>
                           )}
@@ -1912,45 +1901,15 @@ export default function CreatorClient({
               {purchasedProduct.type === 'booking' ? (
                 <>
                   <p className="text-xs text-gray-500 mb-4 text-center">Your 1:1 session is confirmed. Use the link below to join at the scheduled time:</p>
-                  <div className="space-y-2.5">
-                    <a
-                      href={purchasedProduct.meetingUrl || purchasedProduct.content || `/${username}`}
-                      target={purchasedProduct.meetingUrl || purchasedProduct.content?.startsWith('http') ? '_blank' : undefined}
-                      rel="noopener noreferrer"
-                      className="btn btn-primary w-full py-3 text-sm"
-                    >
-                      <Video className="w-4 h-4" /> Join Video Stage
-                    </a>
-                    {(purchasedProduct.googleCalendarUrl || purchasedProduct.icsContent) && (
-                      <div className="grid grid-cols-2 gap-2">
-                        {purchasedProduct.googleCalendarUrl && (
-                          <a
-                            href={purchasedProduct.googleCalendarUrl}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-xl border border-border bg-background hover:bg-foreground/5 text-foreground text-xs font-semibold transition-colors"
-                          >
-                            <Calendar className="w-3.5 h-3.5" /> Google Calendar
-                          </a>
-                        )}
-                        {purchasedProduct.icsContent && (
-                          <button
-                            type="button"
-                            onClick={() =>
-                              downloadIcsFile(
-                                `supertime-${username}.ics`,
-                                purchasedProduct.icsContent
-                              )
-                            }
-                            className="flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-xl border border-border bg-background hover:bg-foreground/5 text-foreground text-xs font-semibold transition-colors cursor-pointer"
-                          >
-                            <Download className="w-3.5 h-3.5" /> Download .ics
-                          </button>
-                        )}
-                      </div>
-                    )}
-                  </div>
-                  <p className="text-[11px] text-gray-400 text-center mt-3">A confirmation email with this link and a .ics calendar invite has been sent to your inbox.</p>
+                  <a
+                    href={purchasedProduct.meetingUrl || purchasedProduct.content || `/${username}`}
+                    target={purchasedProduct.meetingUrl || purchasedProduct.content?.startsWith('http') ? '_blank' : undefined}
+                    rel="noopener noreferrer"
+                    className="btn btn-primary w-full py-3 text-sm"
+                  >
+                    <Video className="w-4 h-4" /> Join Video Stage
+                  </a>
+                  <p className="text-[11px] text-gray-400 text-center mt-3">A confirmation email with this link has also been sent to your inbox.</p>
                 </>
               ) : purchasedProduct.type === 'recording' ? (
                 <div className="space-y-4">

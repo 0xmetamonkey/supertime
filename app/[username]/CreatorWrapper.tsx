@@ -16,10 +16,6 @@ interface CreatorWrapperProps {
   socials?: any;
   videoRate?: number;
   audioRate?: number;
-  hourlyRate?: number | null;
-  dailyRate?: number | null;
-  weeklyRate?: number | null;
-  monthlyRate?: number | null;
   profileImage?: string;
   coverImage?: string;
   introVideo?: string;

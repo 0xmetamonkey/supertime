@@ -139,10 +139,6 @@ export default async function CreatorPage({ params }: Props) {
   const socials = { ...(staticProfile.socials || {}) };
   const videoRate = staticProfile.videoRate ?? 100;
   const audioRate = staticProfile.audioRate ?? 50;
-  const hourlyRate = staticProfile.hourlyRate ?? null;
-  const dailyRate = staticProfile.dailyRate ?? null;
-  const weeklyRate = staticProfile.weeklyRate ?? null;
-  const monthlyRate = staticProfile.monthlyRate ?? null;
   const profileImage = staticProfile.profileImage ?? "";
   const coverImage = staticProfile.coverImage ?? "";
   const introVideo = staticProfile.introVideo ?? "";
@@ -174,10 +170,6 @@ export default async function CreatorPage({ params }: Props) {
       socials={socials}
       videoRate={videoRate}
       audioRate={audioRate}
-      hourlyRate={hourlyRate}
-      dailyRate={dailyRate}
-      weeklyRate={weeklyRate}
-      monthlyRate={monthlyRate}
       profileImage={profileImage}
       coverImage={coverImage}
       introVideo={introVideo}

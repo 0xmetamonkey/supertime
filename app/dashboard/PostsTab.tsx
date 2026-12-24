@@ -191,7 +191,7 @@ export default function PostsTab({ username }: { username: string }) {
         <>
           <div className="flex justify-between items-center mb-6">
             <div>
-              <h2 className="text-xl font-semibold text-foreground">The Feast</h2>
+              <h2 className="text-xl font-semibold text-foreground">Posts</h2>
               <p className="text-sm text-muted">Publish exclusive articles, thoughts, and updates.</p>
             </div>
             <button

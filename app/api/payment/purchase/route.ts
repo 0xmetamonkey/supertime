@@ -11,7 +11,6 @@ import { escapeHtml, getCanonicalBaseUrl } from '@/app/lib/sanitize';
 import { createBooking } from '@/app/api/call/book/route';
 import { MoveDirection, MoveMeConfig, MoveMeSupporter } from '@/app/lib/moveme';
 import { trackPlatformEvent } from '@/app/lib/analytics';
-import { computeSliderBooking, ComputedSliderBooking } from '@/app/lib/bookingSlider';
 
 interface Product {
   id: string;
@@ -42,7 +41,7 @@ export async function POST(req: NextRequest) {
     const body = await req.json();
     const { action, amount, productId, creatorUsername,
       razorpay_order_id, razorpay_payment_id, razorpay_signature,
-      bookingDetails, sliderBooking, buyerEmail: providedBuyerEmail, buyerName: providedBuyerName,
+      bookingDetails, buyerEmail: providedBuyerEmail, buyerName: providedBuyerName,
       type: requestedType, moveDirection, moveDestination, donorName, donorNote } = body;
 
     // ─── VERIFY PAYMENT ───
@@ -64,12 +63,7 @@ export async function POST(req: NextRequest) {
       // SECURITY: server-side truth only — amount, product and creator come from
       // the order notes stored at create-order time, never from this request body.
       const notes: Record<string, string> = (order as any).notes || {};
-      if (
-        notes.type !== 'product' &&
-        notes.type !== 'tip' &&
-        notes.type !== 'move' &&
-        notes.type !== 'booking_slider'
-      ) {
+      if (notes.type !== 'product' && notes.type !== 'tip' && notes.type !== 'move') {
         return NextResponse.json({ error: 'Order type mismatch' }, { status: 400 });
       }
       const creatorUsername = notes.creatorUsername || '';
@@ -99,56 +93,39 @@ export async function POST(req: NextRequest) {
 
       // Resolve product name and type
       const isMove = notes.type === 'move';
-      const isSliderBooking = notes.type === 'booking_slider';
       let productName = isMove
         ? (notes.moveDestination ? `Move: ${notes.moveDestination}` : 'Move Me Support')
-        : isSliderBooking
-          ? (notes.sliderSessionTitle || '1:1 Session')
-          : 'Tip';
-      let productType = isSliderBooking ? 'booking' : '';
-      let productDuration = isSliderBooking ? Number(notes.sliderKickoffMinutes) || 30 : 30;
+        : 'Tip';
+      let productType = '';
       if (productId && creatorUsername) {
         const products = (await kv.get<Product[]>(`user_products:${creatorUsername.toLowerCase()}`)) || [];
         const product = products.find((p: Product) => p.id === productId);
         if (product) {
           productName = product.name;
           productType = product.type || '';
-          if (Number((product as any).duration) > 0) {
-            productDuration = Number((product as any).duration);
-          }
         }
       }
 
-      const resolvedBookingDate = bookingDetails?.date || notes.bookingDate || '';
-      const resolvedBookingTime = bookingDetails?.time || notes.bookingTime || '';
-
       let meetingUrl = '';
-      let icsContent = '';
-      let googleCalendarUrl = '';
-      if (productType === 'booking' && creatorUsername && resolvedBookingDate && resolvedBookingTime) {
+      if (productType === 'booking' && creatorUsername && bookingDetails) {
         try {
           const host = getCanonicalBaseUrl(req).replace(/^https?:\/\//, '');
           const bookingResult = await createBooking({
             creatorUsername,
-            date: resolvedBookingDate,
-            time: resolvedBookingTime,
-            templateId: isSliderBooking
-              ? `slider:${notes.sliderUnit || 'min'}:${notes.sliderDuration || '30'}`
-              : productId,
-            type: isSliderBooking ? (notes.sliderCallType || 'video') : productType,
-            duration: productDuration,
-            durationLabel: isSliderBooking ? notes.sliderDurationLabel : undefined,
+            date: bookingDetails.date,
+            time: bookingDetails.time,
+            templateId: productId,
+            type: productType,
+            duration: 30, // Default duration if not specified
             price: amount,
             visitorEmail: buyerEmail,
             paymentId: razorpay_payment_id,
             host
           });
           meetingUrl = bookingResult?.meetingUrl || '';
-          icsContent = bookingResult?.icsContent || '';
-          googleCalendarUrl = bookingResult?.googleCalendarUrl || '';
           
           // Secure the lock permanently now that it's paid
-          const lockKey = `booking_lock:${creatorUsername.toLowerCase()}:${resolvedBookingDate}:${resolvedBookingTime}`;
+          const lockKey = `booking_lock:${creatorUsername.toLowerCase()}:${bookingDetails.date}:${bookingDetails.time}`;
           await kv.set(lockKey, 'booked_paid');
           
           console.log('[Purchase API] 🎥 Meeting created via createBooking:', meetingUrl);
@@ -186,11 +163,11 @@ export async function POST(req: NextRequest) {
           const sales = (await kv.get<Sale[]>(`sales:${creatorEmail}`)) || [];
           sales.unshift({
             id: razorpay_payment_id,
-            productId: productId || (isSliderBooking ? `slider:${notes.sliderUnit || 'min'}:${notes.sliderDuration || '30'}` : isMove ? 'move' : 'tip'),
+            productId: productId || (isMove ? 'move' : 'tip'),
             amount: grossAmount,
             netAmount,
             commission,
-            type: productId ? 'sale' : isSliderBooking ? 'booking' : (isMove ? 'move' : 'tip'),
+            type: productId ? 'sale' : (isMove ? 'move' : 'tip'),
             timestamp: Date.now(),
           });
           await kv.set(`sales:${creatorEmail}`, sales.slice(0, 100));
@@ -345,7 +322,7 @@ export async function POST(req: NextRequest) {
       await markOrderFulfilled(razorpay_order_id, razorpay_payment_id);
 
       void trackPlatformEvent({
-        type: isMove ? 'fundraise_donated' : (productId || isSliderBooking) ? 'payment_product' : 'tip_sent',
+        type: isMove ? 'fundraise_donated' : productId ? 'payment_product' : 'tip_sent',
         path: creatorUsername ? `/${creatorUsername.toLowerCase()}` : '/',
         actorEmail: buyerEmail ? String(buyerEmail).toLowerCase() : undefined,
         targetUsername: creatorUsername ? creatorUsername.toLowerCase() : undefined,
@@ -353,21 +330,7 @@ export async function POST(req: NextRequest) {
         label: productName || (isMove ? 'MoveMe Support' : 'Tip'),
       });
 
-      // Return deliverable if it's a product or slider booking purchase
-      if (isSliderBooking) {
-        return NextResponse.json({
-          success: true,
-          deliverable: {
-            type: 'booking',
-            content: meetingUrl,
-            name: productName,
-            ...(meetingUrl ? { meetingUrl } : {}),
-            ...(icsContent ? { icsContent } : {}),
-            ...(googleCalendarUrl ? { googleCalendarUrl } : {}),
-          }
-        });
-      }
-
+      // Return deliverable if it's a product purchase
       if (productId && creatorUsername) {
         const products = (await kv.get<Product[]>(`user_products:${creatorUsername.toLowerCase()}`)) || [];
         const product = products.find((p: Product) => p.id === productId);
@@ -379,8 +342,6 @@ export async function POST(req: NextRequest) {
               content: product.type === 'booking' ? meetingUrl : product.content,
               name: product.name,
               ...(meetingUrl ? { meetingUrl } : {}),
-              ...(icsContent ? { icsContent } : {}),
-              ...(googleCalendarUrl ? { googleCalendarUrl } : {}),
             }
           });
         }
@@ -397,43 +358,11 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: 'Invalid amount' }, { status: 400 });
     }
 
-    // SECURITY: for product purchases and slider bookings, the server owns the price —
-    // stored creator rates / product prices override any client-claimed amount.
+    // SECURITY: for product purchases the server owns the price — the stored
+    // product price overrides any client-claimed amount (no ₹1 purchases of
+    // expensive products). Tips remain freely choosable.
     let orderAmount = amount;
-    let computedSlider: ComputedSliderBooking | null = null;
-    if (sliderBooking && creatorUsername) {
-      if (!bookingDetails?.date || !bookingDetails?.time) {
-        return NextResponse.json({ error: 'Date and time are required for booking.' }, { status: 400 });
-      }
-      const ownerEmail =
-        (await kv.get<string>(`owner:${String(creatorUsername).toLowerCase()}`)) ||
-        (await kv.get<string>(`owner:${String(creatorUsername)}`));
-      if (!ownerEmail) {
-        return NextResponse.json({ error: 'Creator not found' }, { status: 404 });
-      }
-      const [vRate, aRate, hRate, dRate, wRate, mRate] = await kv.mget<
-        [number | null, number | null, number | null, number | null, number | null, number | null]
-      >(
-        `user:${ownerEmail}:rate:video`,
-        `user:${ownerEmail}:rate:audio`,
-        `user:${ownerEmail}:rate:hourly`,
-        `user:${ownerEmail}:rate:daily`,
-        `user:${ownerEmail}:rate:weekly`,
-        `user:${ownerEmail}:rate:monthly`
-      );
-      computedSlider = computeSliderBooking(sliderBooking, {
-        videoRate: vRate,
-        audioRate: aRate,
-        hourlyRate: hRate,
-        dailyRate: dRate,
-        weeklyRate: wRate,
-        monthlyRate: mRate,
-      });
-      if (!computedSlider) {
-        return NextResponse.json({ error: 'Invalid booking duration or rate' }, { status: 400 });
-      }
-      orderAmount = computedSlider.totalPrice;
-    } else if (productId && creatorUsername) {
+    if (productId && creatorUsername) {
       const products = (await kv.get<Product[]>(`user_products:${creatorUsername.toLowerCase()}`)) || [];
       const product = products.find((p: Product) => p.id === productId);
       if (!product) {
@@ -467,29 +396,13 @@ export async function POST(req: NextRequest) {
       key_secret: process.env.RAZORPAY_KEY_SECRET!,
     });
 
-    const isMoveOrder = !productId && !computedSlider && (requestedType === 'move' || Boolean(moveDestination));
-    const orderType = computedSlider
-      ? 'booking_slider'
-      : productId
-        ? 'product'
-        : isMoveOrder
-          ? 'move'
-          : 'tip';
+    const isMoveOrder = !productId && (requestedType === 'move' || Boolean(moveDestination));
+    const orderType = productId ? 'product' : (isMoveOrder ? 'move' : 'tip');
 
     const orderNotes: Record<string, string> = {
       productId: productId || '',
       creatorUsername: creatorUsername || '',
       type: orderType,
-      ...(computedSlider ? {
-        sliderUnit: computedSlider.unit,
-        sliderDuration: String(computedSlider.duration),
-        sliderCallType: computedSlider.callType,
-        sliderDurationLabel: computedSlider.durationLabel,
-        sliderSessionTitle: computedSlider.sessionTitle,
-        sliderKickoffMinutes: String(computedSlider.kickoffMinutes),
-        bookingDate: String(bookingDetails?.date || ''),
-        bookingTime: String(bookingDetails?.time || ''),
-      } : {}),
       ...(isMoveOrder ? {
         moveDirection: moveDirection === 'inward' ? 'inward' : 'outward',
         moveDestination: typeof moveDestination === 'string' ? moveDestination.trim().slice(0, 100) : '',
@@ -501,7 +414,7 @@ export async function POST(req: NextRequest) {
     const order = await instance.orders.create({
       amount: orderAmount * 100, // paise
       currency: 'INR',
-      receipt: `${computedSlider ? 'slider' : productId ? 'purchase' : (isMoveOrder ? 'move' : 'tip')}_${Date.now()}`,
+      receipt: `${productId ? 'purchase' : (isMoveOrder ? 'move' : 'tip')}_${Date.now()}`,
       notes: orderNotes,
     });
 
