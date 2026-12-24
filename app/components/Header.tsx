@@ -19,14 +19,11 @@ import {
   Zap,
   LogOut,
   MessageSquare,
-  Check,
   UserPlus,
 } from 'lucide-react';
 import Link from 'next/link';
 import SupertimeLogo from './SupertimeLogo';
-import { useAlertDialog } from './AlertDialog';
-import { startPlanUpgrade, planSuccessMessage } from '@/app/lib/planCheckout';
-import { PLAN_NAMES, formatPlanPrice } from '@/app/lib/plans';
+import UpgradeModal from './UpgradeModal';
 import WalletPill from './WalletPill';
 
 export default function Header() {
@@ -34,28 +31,30 @@ export default function Header() {
   const pathname = usePathname();
   const { isSignedIn } = useAuth();
   const { user } = useUser();
-  const { signOut, openSignIn } = useClerk();
+  const { signOut } = useClerk();
   const { theme, setTheme } = useTheme();
-  const { alert: customAlert, AlertDialog } = useAlertDialog();
 
   const [isFullscreen, setIsFullscreen] = useState(false);
-  const [activeMenu, setActiveMenu] = useState<{ kind: 'burger' | 'profile' | 'upgrade' | 'chats'; path: string } | null>(null);
+  const [activeMenu, setActiveMenu] = useState<{ kind: 'burger' | 'profile' | 'chats'; path: string } | null>(null);
+  const [isUpgradeModalOpen, setIsUpgradeModalOpen] = useState(false);
   const isBurgerMenuOpen = activeMenu?.kind === 'burger' && activeMenu.path === pathname;
   const isProfileMenuOpen = activeMenu?.kind === 'profile' && activeMenu.path === pathname;
-  const isUpgradeOpen = activeMenu?.kind === 'upgrade' && activeMenu.path === pathname;
   const isChatsOpen = activeMenu?.kind === 'chats' && activeMenu.path === pathname;
 
   const setIsBurgerMenuOpen = (open: boolean) => setActiveMenu(open ? { kind: 'burger', path: pathname } : null);
   const setIsProfileMenuOpen = (open: boolean) => setActiveMenu(open ? { kind: 'profile', path: pathname } : null);
-  const setIsUpgradeOpen = (open: boolean) => setActiveMenu(open ? { kind: 'upgrade', path: pathname } : null);
+  const setIsUpgradeOpen = (open: boolean) => {
+    if (open) {
+      setActiveMenu(null);
+      setIsUpgradeModalOpen(true);
+    } else {
+      setIsUpgradeModalOpen(false);
+    }
+  };
   const setIsChatsOpen = (open: boolean) => setActiveMenu(open ? { kind: 'chats', path: pathname } : null);
 
   const [hasUnreadChats, setHasUnreadChats] = useState(false);
   const showUnreadDot = hasUnreadChats && pathname !== '/chat';
-
-  const [selectedUpgradePlan, setSelectedUpgradePlan] = useState<'pro' | 'pro_plus'>('pro_plus');
-  const [billingCycle, setBillingCycle] = useState<'weekly' | 'monthly'>('monthly');
-  const [isUpgrading, setIsUpgrading] = useState(false);
 
   const [conversations, setConversations] = useState<Array<{
     with: string;
@@ -69,7 +68,6 @@ export default function Header() {
 
   const burgerMenuRef = useRef<HTMLDivElement | null>(null);
   const profileMenuRef = useRef<HTMLDivElement | null>(null);
-  const upgradeMenuRef = useRef<HTMLDivElement | null>(null);
   const chatsMenuRef = useRef<HTMLDivElement | null>(null);
 
   // Prefetch common routes once so header navigation reacts instantly
@@ -99,10 +97,7 @@ export default function Header() {
 
   // Check if the logged-in user is an artist so artist-only menu options stay hidden from non-artists
   useEffect(() => {
-    if (!isSignedIn) {
-      setIsArtist(false);
-      return;
-    }
+    if (!isSignedIn) return;
 
     let cancelled = false;
     fetch('/api/referral')
@@ -121,37 +116,6 @@ export default function Header() {
     };
   }, [isSignedIn, user?.username]);
 
-  const handleUpgradeSubmit = async () => {
-    if (!isSignedIn) {
-      setIsUpgradeOpen(false);
-      openSignIn({ fallbackRedirectUrl: pathname || '/', signUpFallbackRedirectUrl: pathname || '/' });
-      return;
-    }
-
-    setIsUpgrading(true);
-    const result = await startPlanUpgrade({
-      plan: selectedUpgradePlan,
-      cycle: billingCycle,
-      prefill: {
-        email: user?.primaryEmailAddress?.emailAddress,
-        name: user?.fullName || undefined,
-      },
-    });
-    setIsUpgrading(false);
-
-    if (result.status === 'paid') {
-      setIsUpgradeOpen(false);
-      // Let a live Supertalks session refresh its plan without dropping the call.
-      window.dispatchEvent(new Event('supertime:plan-upgraded'));
-      const msg = planSuccessMessage(result);
-      await customAlert({ ...msg, variant: 'success' });
-      const inCallFlow = pathname?.startsWith('/supertalks') || pathname?.startsWith('/roulette');
-      if (!inCallFlow) window.location.reload();
-    } else if (result.status === 'failed') {
-      await customAlert({ title: 'Upgrade failed', message: result.error, variant: 'error' });
-    }
-  };
-
   // Format relative timestamp
   const formatTimestamp = (ts?: number) => {
     if (!ts || !chatsFetchedAt) return '';
@@ -165,11 +129,12 @@ export default function Header() {
   // Listen for global open upgrade event
   useEffect(() => {
     const handleOpenUpgrade = () => {
-      setActiveMenu({ kind: 'upgrade', path: pathname });
+      setActiveMenu(null);
+      setIsUpgradeModalOpen(true);
     };
     window.addEventListener('supertime:open-upgrade', handleOpenUpgrade);
     return () => window.removeEventListener('supertime:open-upgrade', handleOpenUpgrade);
-  }, [pathname]);
+  }, []);
 
   // Listen for unread chat events from GlobalChatListener
   useEffect(() => {
@@ -189,7 +154,6 @@ export default function Header() {
       if (
         !burgerMenuRef.current?.contains(target) &&
         !profileMenuRef.current?.contains(target) &&
-        !upgradeMenuRef.current?.contains(target) &&
         !chatsMenuRef.current?.contains(target)
       ) {
         setActiveMenu(null);
@@ -384,184 +348,20 @@ export default function Header() {
               </>
             ) : (
               <>
-                {/* Upgrade Dropdown */}
-                <div className="relative" ref={upgradeMenuRef}>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setIsUpgradeOpen(!isUpgradeOpen);
-                      setIsChatsOpen(false);
-                      setIsProfileMenuOpen(false);
-                    }}
-                    className={`flex items-center justify-center p-2 rounded-full border transition-all cursor-pointer shadow-2xs group shrink-0 ${
-                      isUpgradeOpen
-                        ? 'border-foreground text-foreground bg-surface'
-                        : 'bg-surface/80 hover:bg-surface border-border/80 text-muted hover:text-foreground'
-                    }`}
-                    title="Upgrade"
-                    aria-label="Upgrade options"
-                  >
-                    <Zap className="w-3.5 h-3.5 text-muted group-hover:text-foreground transition-colors" strokeWidth={1.5} />
-                  </button>
-
-                  {/* Horizontal 2-Option Upgrade Dropdown */}
-                  {isUpgradeOpen && (
-                    <div className="absolute right-0 mt-2 w-[min(92vw,500px)] max-h-[calc(100dvh-5rem)] overflow-y-auto rounded-2xl bg-surface/95 backdrop-blur-2xl border border-border shadow-2xl p-4 z-50 animate-in fade-in slide-in-from-top-2 duration-150">
-                      {/* Dropdown Header & Cycle Switcher */}
-                      <div className="pb-3 mb-3 border-b border-border/50 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-left">
-                        <div>
-                          <h3 className="font-bold text-xs text-foreground uppercase tracking-wider">
-                            Upgrade Plan
-                          </h3>
-                          <p className="text-[11px] text-muted mt-0.5">
-                            Priority queues, longer calls & direct DMs
-                          </p>
-                        </div>
-
-                        {/* Weekly vs Monthly Toggle */}
-                        <div className="flex items-center p-0.5 rounded-lg bg-background border border-border shrink-0 self-start sm:self-auto text-[11px]">
-                          <button
-                            type="button"
-                            onClick={() => setBillingCycle('weekly')}
-                            className={`px-2 py-0.5 rounded-md font-semibold transition-all ${
-                              billingCycle === 'weekly' ? 'bg-surface text-foreground shadow-2xs' : 'text-muted hover:text-foreground'
-                            }`}
-                          >
-                            Weekly
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => setBillingCycle('monthly')}
-                            className={`px-2 py-0.5 rounded-md font-semibold transition-all flex items-center gap-1 ${
-                              billingCycle === 'monthly' ? 'bg-surface text-foreground shadow-2xs' : 'text-muted hover:text-foreground'
-                            }`}
-                          >
-                            <span>Monthly</span>
-                            <span className="text-[9px] text-muted font-normal">-25%</span>
-                          </button>
-                        </div>
-                      </div>
-
-                      {/* 2 Options in Horizontal Layout: Pro vs Pro Plus */}
-                      <div className="grid grid-cols-2 gap-2.5 mb-3 text-left">
-                        {/* Pro Option */}
-                        <div
-                          onClick={() => setSelectedUpgradePlan('pro')}
-                          className={`p-3 rounded-xl border transition-all cursor-pointer flex flex-col justify-between ${
-                            selectedUpgradePlan === 'pro'
-                              ? 'border-foreground bg-foreground/[0.04]'
-                              : 'border-border/70 hover:border-border bg-background/50'
-                          }`}
-                        >
-                          <div>
-                            <div className="flex justify-between items-center mb-1">
-                              <span className="font-semibold text-xs text-foreground">Pro</span>
-                              <div className={`w-3.5 h-3.5 rounded-full border flex items-center justify-center ${
-                                selectedUpgradePlan === 'pro' ? 'border-foreground bg-foreground text-background' : 'border-muted'
-                              }`}>
-                                {selectedUpgradePlan === 'pro' && <Check className="w-2 h-2 stroke-[3]" />}
-                              </div>
-                            </div>
-                            <div className="text-sm font-bold text-foreground">
-                              {billingCycle === 'weekly' ? '₹199' : '₹499'}
-                              <span className="text-[10px] text-muted font-normal">{billingCycle === 'weekly' ? '/wk' : '/mo'}</span>
-                            </div>
-                            <div className="text-[10px] text-muted mt-0.5">
-                              {billingCycle === 'weekly' ? 'Flexible weekly pass' : 'Billed monthly'}
-                            </div>
-
-                            <div className="space-y-1.5 text-[10px] text-muted mt-2.5 pt-2 border-t border-border/40">
-                              <div className="flex items-center gap-1.5">
-                                <Check className="w-2.5 h-2.5 text-foreground shrink-0" />
-                                <span>Priority matching queue</span>
-                              </div>
-                              <div className="flex items-center gap-1.5">
-                                <Check className="w-2.5 h-2.5 text-foreground shrink-0" />
-                                <span>Direct DMs with any user</span>
-                              </div>
-                              <div className="flex items-center gap-1.5">
-                                <Check className="w-2.5 h-2.5 text-foreground shrink-0" />
-                                <span>500 call minutes / mo</span>
-                              </div>
-                              <div className="flex items-center gap-1.5">
-                                <Check className="w-2.5 h-2.5 text-foreground shrink-0" />
-                                <span>5 digital products</span>
-                              </div>
-                            </div>
-                          </div>
-                        </div>
-
-                        {/* Pro Plus Option */}
-                        <div
-                          onClick={() => setSelectedUpgradePlan('pro_plus')}
-                          className={`p-3 rounded-xl border transition-all cursor-pointer flex flex-col justify-between ${
-                            selectedUpgradePlan === 'pro_plus'
-                              ? 'border-foreground bg-foreground/[0.04]'
-                              : 'border-border/70 hover:border-border bg-background/50'
-                          }`}
-                        >
-                          <div>
-                            <div className="flex justify-between items-center mb-1">
-                              <div className="flex items-center gap-1">
-                                <span className="font-semibold text-xs text-foreground">Pro Plus</span>
-                                <span className="text-[9px] font-medium bg-foreground/10 text-foreground px-1 py-0.2 rounded">
-                                  VIP
-                                </span>
-                              </div>
-                              <div className={`w-3.5 h-3.5 rounded-full border flex items-center justify-center ${
-                                selectedUpgradePlan === 'pro_plus' ? 'border-foreground bg-foreground text-background' : 'border-muted'
-                              }`}>
-                                {selectedUpgradePlan === 'pro_plus' && <Check className="w-2 h-2 stroke-[3]" />}
-                              </div>
-                            </div>
-                            <div className="text-sm font-bold text-foreground">
-                              {billingCycle === 'weekly' ? '₹349' : '₹899'}
-                              <span className="text-[10px] text-muted font-normal">{billingCycle === 'weekly' ? '/wk' : '/mo'}</span>
-                            </div>
-                            <div className="text-[10px] text-muted mt-0.5">
-                              {billingCycle === 'weekly' ? 'Full VIP features' : 'Best value for artists'}
-                            </div>
-
-                            <div className="space-y-1.5 text-[10px] text-muted mt-2.5 pt-2 border-t border-border/40">
-                              <div className="flex items-center gap-1.5">
-                                <Check className="w-2.5 h-2.5 text-foreground shrink-0" />
-                                <span>Top Queue Priority (Instant)</span>
-                              </div>
-                              <div className="flex items-center gap-1.5">
-                                <Check className="w-2.5 h-2.5 text-foreground shrink-0" />
-                                <span>1,500 call minutes / mo</span>
-                              </div>
-                              <div className="flex items-center gap-1.5">
-                                <Check className="w-2.5 h-2.5 text-foreground shrink-0" />
-                                <span>Unlimited products & highlights</span>
-                              </div>
-                              <div className="flex items-center gap-1.5">
-                                <Check className="w-2.5 h-2.5 text-foreground shrink-0" />
-                                <span>HD recordings (No watermark)</span>
-                              </div>
-                              <div className="flex items-center gap-1.5">
-                                <Check className="w-2.5 h-2.5 text-foreground shrink-0" />
-                                <span>Verified artist badge</span>
-                              </div>
-                            </div>
-                          </div>
-                        </div>
-                      </div>
-
-                      {/* Action Button */}
-                      <button
-                        type="button"
-                        onClick={handleUpgradeSubmit}
-                        disabled={isUpgrading}
-                        className="w-full py-2.5 px-4 rounded-xl bg-foreground text-background font-semibold text-xs hover:opacity-90 active:scale-[0.99] transition-all cursor-pointer"
-                      >
-                        {isUpgrading
-                          ? 'Opening secure payment…'
-                          : `Continue with ${PLAN_NAMES[selectedUpgradePlan]} · ${formatPlanPrice(selectedUpgradePlan, billingCycle)}`}
-                      </button>
-                    </div>
-                  )}
-                </div>
+                {/* Upgrade Modal Trigger */}
+                <button
+                  type="button"
+                  onClick={() => setIsUpgradeOpen(!isUpgradeModalOpen)}
+                  className={`flex items-center justify-center p-2 rounded-full border transition-all cursor-pointer shadow-2xs group shrink-0 ${
+                    isUpgradeModalOpen
+                      ? 'border-foreground text-foreground bg-surface'
+                      : 'bg-surface/80 hover:bg-surface border-border/80 text-muted hover:text-foreground'
+                  }`}
+                  title="Upgrade"
+                  aria-label="Upgrade options"
+                >
+                  <Zap className="w-3.5 h-3.5 text-muted group-hover:text-foreground transition-colors" strokeWidth={1.5} />
+                </button>
 
                 {/* Chats Dropdown */}
                 <div className="relative" ref={chatsMenuRef}>
@@ -824,8 +624,7 @@ export default function Header() {
         </div>
       </header>
 
-      {/* Upgrade outcome dialog */}
-      {AlertDialog}
+      <UpgradeModal isOpen={isUpgradeModalOpen} onClose={() => setIsUpgradeModalOpen(false)} />
     </>
   );
 }

@@ -722,7 +722,9 @@ export default function SettingsClient({
         <div className="bg-white dark:bg-surface border border-border rounded-2xl overflow-hidden divide-y divide-border/70">
           <button
             type="button"
-            onClick={() => !isPro && setIsUpgradeOpen(true)}
+            onClick={() => {
+              if (plan !== 'pro_plus') setIsUpgradeOpen(true);
+            }}
             className="w-full px-4 sm:px-5 py-3.5 flex items-center justify-between gap-3 text-left hover:bg-foreground/[0.025] transition-colors cursor-pointer"
           >
             <div className="flex items-center gap-3 min-w-0">
