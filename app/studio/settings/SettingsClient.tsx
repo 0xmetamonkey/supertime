@@ -25,6 +25,7 @@ import {
   ACCENT_PRESETS,
   ACCENT_STORAGE_KEY,
   getContrastForeground,
+  isFreeAccentPreset,
   normalizeAccentHex,
   type Theme,
 } from '../../lib/theme';
@@ -123,7 +124,14 @@ export default function SettingsClient({
     setOpenRow((prev) => (prev === key ? null : key));
   };
 
+  const needsProForAccent = !isPro && accentColor !== null && !isFreeAccentPreset(accentColor);
+
   const saveSettings = async () => {
+    if (needsProForAccent && accentColor !== savedAccent) {
+      setIsUpgradeOpen(true);
+      return;
+    }
+
     const videoTokens = Math.round(Number(pendingVideoRate));
     const audioTokens = Math.round(Number(pendingAudioRate));
     if (
@@ -177,6 +185,11 @@ export default function SettingsClient({
   };
 
   const saveAccentColor = async (nextColor: string | null) => {
+    if (!isPro && !isFreeAccentPreset(nextColor)) {
+      setIsUpgradeOpen(true);
+      return;
+    }
+
     setIsSavingAccent(true);
     setAccentSaveSuccess(false);
     try {
@@ -405,40 +418,33 @@ export default function SettingsClient({
                     );
                   })}
 
-                  {isPro ? (
-                    <label className="h-8 px-2.5 rounded-full border border-border bg-background flex items-center gap-2 cursor-pointer">
-                      <input
-                        type="color"
-                        value={accentColor ?? hexDraft}
-                        onChange={(e) => {
-                          const normalized = normalizeAccentHex(e.target.value);
-                          if (normalized) {
-                            setHexDraft(normalized);
-                            setAccentColor(normalized);
-                          }
-                        }}
-                        aria-label="Pick custom button accent color"
-                        className="w-4 h-4 rounded-full cursor-pointer border-0 bg-transparent p-0"
-                      />
-                      <span className="font-mono text-[11px] font-semibold text-foreground">
-                        {accentColor ?? 'Custom'}
-                      </span>
-                    </label>
-                  ) : (
-                    <button
-                      type="button"
-                      onClick={() => setIsUpgradeOpen(true)}
-                      className="h-8 px-3 rounded-full border border-border bg-background text-xs font-medium text-foreground inline-flex items-center gap-1.5 hover:border-foreground/50 transition-colors cursor-pointer"
-                    >
-                      <Lock className="w-3 h-3 text-muted" />
-                      Upgrade to unlock more color
-                    </button>
-                  )}
+                  <label className="h-8 px-2.5 rounded-full border border-border bg-background flex items-center gap-2 cursor-pointer hover:border-foreground/50 transition-colors">
+                    <input
+                      type="color"
+                      value={accentColor ?? hexDraft}
+                      onChange={(e) => {
+                        const normalized = normalizeAccentHex(e.target.value);
+                        if (normalized) {
+                          setHexDraft(normalized);
+                          setAccentColor(normalized);
+                        }
+                      }}
+                      aria-label="Pick custom button accent color"
+                      className="w-4 h-4 rounded-full cursor-pointer border-0 bg-transparent p-0"
+                    />
+                    <span className="font-mono text-[11px] font-semibold text-foreground">
+                      {accentColor ?? 'Custom'}
+                    </span>
+                  </label>
                 </div>
 
                 <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
                   <div className="flex items-center gap-2 text-xs text-muted">
-                    <span>Shown on your public supertime.wtf profile · Custom picker with Pro</span>
+                    <span>
+                      {needsProForAccent
+                        ? 'Previewing custom hex · Pro required to save on your profile'
+                        : 'Shown on your public supertime.wtf profile · 5 free colors + custom preview'}
+                    </span>
                     {accentColor && (
                       <button
                         type="button"
@@ -461,6 +467,10 @@ export default function SettingsClient({
                       </>
                     ) : isSavingAccent ? (
                       'Saving...'
+                    ) : needsProForAccent ? (
+                      <>
+                        <Lock className="w-3 h-3" /> Save Custom Color
+                      </>
                     ) : accentColor !== savedAccent ? (
                       'Save Color'
                     ) : (
