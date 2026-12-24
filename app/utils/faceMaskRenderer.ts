@@ -5,7 +5,8 @@ export type FaceMaskId =
   | 'mask-present'
   | 'mask-parchment'
   | 'mask-spark'
-  | 'mask-ink';
+  | 'mask-ink'
+  | 'mask-halo';
 
 export interface FaceMaskPreset {
   id: FaceMaskId;
@@ -23,9 +24,9 @@ export const FACE_MASKS: FaceMaskPreset[] = [
   },
   {
     id: 'mask-present',
-    label: '• × Mask',
-    desc: 'Obsidian Laughs studio shield',
-    swatchBg: 'linear-gradient(135deg, #0A0A0C 0%, #18181B 65%, #10B981 100%)',
+    label: '• × Obsidian',
+    desc: 'Curved studio mask · reacts live',
+    swatchBg: 'linear-gradient(135deg, #0A0A0C 0%, #18181B 65%, #E4E4E7 100%)',
   },
   {
     id: 'mask-parchment',
@@ -36,14 +37,20 @@ export const FACE_MASKS: FaceMaskPreset[] = [
   {
     id: 'mask-spark',
     label: '✦ × Spark',
-    desc: 'Lucid neon-ink studio shield',
-    swatchBg: 'linear-gradient(135deg, #131316 0%, #0E1512 65%, #10B981 100%)',
+    desc: 'Darkroom crisp-star mask',
+    swatchBg: 'linear-gradient(135deg, #131316 0%, #18181B 65%, #F4F4F0 100%)',
   },
   {
     id: 'mask-ink',
     label: '• × Pure Ink',
-    desc: 'Floating Laughs eyes & smile',
-    swatchBg: 'linear-gradient(135deg, #FFFFFF 0%, #27272A 55%, #10B981 100%)',
+    desc: 'Clean floating eyes & mouth',
+    swatchBg: 'linear-gradient(135deg, #FFFFFF 0%, #27272A 55%, #111111 100%)',
+  },
+  {
+    id: 'mask-halo',
+    label: '◌ × Halo',
+    desc: 'Soft translucent contour + Laughs',
+    swatchBg: 'linear-gradient(135deg, rgba(255,255,255,0.45) 0%, #18181b 70%, #F4F4F0 100%)',
   },
 ];
 
@@ -87,11 +94,19 @@ export interface NormalizedFacePose {
   h: number;
   /** Roll tilt in radians (positive = clockwise in unmirrored source space) */
   angle: number;
+  /** 3D horizontal turn (-1..+1 in unmirrored source space) */
+  yaw: number;
+  /** 3D vertical nod (-1..+1; positive = looking down) */
+  pitch: number;
   /** 0..1 open mouth reactivity */
   mouthOpen: number;
-  /** 0..1 left eye blink/squint */
+  /** 0..1 smile intensity */
+  smile: number;
+  /** 0..1 eyebrow raise intensity */
+  browLift: number;
+  /** 0..1 subject anatomical left eye blink/squint */
   blinkL: number;
-  /** 0..1 right eye blink/squint */
+  /** 0..1 subject anatomical right eye blink/squint */
   blinkR: number;
   /** 0..1 visibility alpha for smooth hold/fade */
   alpha: number;
@@ -141,7 +156,6 @@ async function getSharedFaceLandmarker(): Promise<AnyFaceLandmarker | null> {
       try {
         return await vision.FaceLandmarker.createFromOptions(fileset, opts);
       } catch {
-        // Fallback to CPU delegate if WebGL delegate fails on older GPUs
         return await vision.FaceLandmarker.createFromOptions(fileset, {
           ...opts,
           baseOptions: { modelAssetPath: FACE_MODEL, delegate: 'CPU' },
@@ -155,6 +169,59 @@ async function getSharedFaceLandmarker(): Promise<AnyFaceLandmarker | null> {
   return sharedLandmarkerPromise;
 }
 
+/**
+ * Lightweight 1-Euro Filter for velocity-adaptive smoothing:
+ * holds still cleanly without micro-jitter, yet follows quick head turns immediately.
+ */
+class OneEuroScalar {
+  private xPrev: number | null = null;
+  private dxPrev = 0;
+  private tPrev = 0;
+
+  constructor(
+    private minCutoff: number,
+    private beta: number,
+    private dCutoff = 1.2
+  ) {}
+
+  private static alpha(cutoff: number, dt: number): number {
+    const r = 2 * Math.PI * cutoff * dt;
+    return r / (r + 1);
+  }
+
+  reset() {
+    this.xPrev = null;
+    this.dxPrev = 0;
+    this.tPrev = 0;
+  }
+
+  filter(x: number, nowMs: number): number {
+    if (this.xPrev === null) {
+      this.xPrev = x;
+      this.dxPrev = 0;
+      this.tPrev = nowMs;
+      return x;
+    }
+    const dt = Math.min(0.25, Math.max(0.004, (nowMs - this.tPrev) / 1000));
+    this.tPrev = nowMs;
+
+    const dx = (x - this.xPrev) / dt;
+    const edx =
+      this.dxPrev + OneEuroScalar.alpha(this.dCutoff, dt) * (dx - this.dxPrev);
+    this.dxPrev = edx;
+
+    const cutoff = this.minCutoff + this.beta * Math.abs(edx);
+    const a = OneEuroScalar.alpha(cutoff, dt);
+    const out = this.xPrev + a * (x - this.xPrev);
+    this.xPrev = out;
+    return out;
+  }
+}
+
+function clamp(v: number, min: number, max: number): number {
+  return Math.max(min, Math.min(max, v));
+}
+
 export class FacePoseTracker {
   private landmarker: AnyFaceLandmarker | null = null;
   private loadingStarted = false;
@@ -163,6 +230,21 @@ export class FacePoseTracker {
   private lastSeenMs = 0;
   private smoothed: NormalizedFacePose | null = null;
   private disposed = false;
+
+  private filters = {
+    cx: new OneEuroScalar(1.9, 14),
+    cy: new OneEuroScalar(1.9, 14),
+    w: new OneEuroScalar(1.6, 10),
+    h: new OneEuroScalar(1.6, 10),
+    angle: new OneEuroScalar(2.0, 10),
+    yaw: new OneEuroScalar(2.2, 16),
+    pitch: new OneEuroScalar(2.2, 14),
+    mouthOpen: new OneEuroScalar(4.5, 24),
+    smile: new OneEuroScalar(3.0, 12),
+    browLift: new OneEuroScalar(3.2, 12),
+    blinkL: new OneEuroScalar(5.5, 28),
+    blinkR: new OneEuroScalar(5.5, 28),
+  };
 
   warmup() {
     if (this.loadingStarted || this.disposed) return;
@@ -175,11 +257,12 @@ export class FacePoseTracker {
   dispose() {
     this.disposed = true;
     this.smoothed = null;
+    for (const f of Object.values(this.filters)) f.reset();
   }
 
   /**
-   * Updates face tracking on the provided HTMLVideoElement and returns a smoothed,
-   * occlusion-tolerant normalized pose (or centered studio anchor while warming up).
+   * Updates face tracking on the provided HTMLVideoElement and returns a 1-Euro smoothed,
+   * 3D-pose-aware normalized pose (or centered breathing studio anchor while warming up).
    */
   update(video: HTMLVideoElement, nowMs: number): NormalizedFacePose | null {
     this.warmup();
@@ -191,7 +274,7 @@ export class FacePoseTracker {
     const canDetect =
       this.landmarker &&
       video.currentTime !== this.lastVideoTime &&
-      nowMs - this.lastDetectMs >= 30;
+      nowMs - this.lastDetectMs >= 16;
 
     if (canDetect && this.landmarker) {
       this.lastVideoTime = video.currentTime;
@@ -200,70 +283,132 @@ export class FacePoseTracker {
         const res = this.landmarker.detectForVideo(video, nowMs);
         const lm = res.faceLandmarks?.[0];
         if (lm && lm.length > 454) {
+          const vw = video.videoWidth;
+          const vh = video.videoHeight;
+
           const top = lm[10];
           const chin = lm[152];
           const leftCheek = lm[234];
           const rightCheek = lm[454];
           const noseBridge = lm[168] || lm[6];
+          const noseTip = lm[1] || lm[4];
+          const upperLipBase = lm[2] || noseTip;
 
-          const rawCx = (leftCheek.x + rightCheek.x + noseBridge.x) / 3;
-          const rawCy = (top.y + chin.y) * 0.5;
-          const dx = rightCheek.x - leftCheek.x;
-          const dy = rightCheek.y - leftCheek.y;
-          const rawW = Math.hypot(dx * video.videoWidth, dy * video.videoHeight) / video.videoWidth;
-          const rawH =
-            Math.hypot((chin.x - top.x) * video.videoWidth, (chin.y - top.y) * video.videoHeight) /
-            video.videoHeight;
-          const rawAngle = Math.atan2(dy * video.videoHeight, dx * video.videoWidth);
+          // Stabilized center: anchors tightly around cheek/nose bridge instead of bobbing with jaw drops
+          const midCheekX = (leftCheek.x + rightCheek.x) * 0.5;
+          const midCheekY = (leftCheek.y + rightCheek.y) * 0.5;
+          const rawCx = midCheekX * 0.55 + noseBridge.x * 0.45;
+          const rawCy = ((top.y + chin.y) * 0.5) * 0.45 + ((noseBridge.y + upperLipBase.y) * 0.5) * 0.35 + midCheekY * 0.2;
+
+          const dxPx = (rightCheek.x - leftCheek.x) * vw;
+          const dyPx = (rightCheek.y - leftCheek.y) * vh;
+          const cheekSpanPx = Math.max(24, Math.hypot(dxPx, dyPx));
+          const verticalSpanPx = Math.max(
+            30,
+            Math.hypot((chin.x - top.x) * vw, (chin.y - top.y) * vh)
+          );
+
+          // Roll angle in unmirrored source space
+          const rawAngle = Math.atan2(dyPx, dxPx);
+
+          // Estimate 3D yaw (-1..+1) from nose tip projection across cheek axis + cheek depth delta
+          const ux = dxPx / cheekSpanPx;
+          const uy = dyPx / cheekSpanPx;
+          const noseOffsetX = (noseTip.x - midCheekX) * vw;
+          const noseOffsetY = (noseTip.y - midCheekY) * vh;
+          const projAlongWidth = (noseOffsetX * ux + noseOffsetY * uy) / (cheekSpanPx * 0.34);
+          const zDelta = ((leftCheek.z ?? 0) - (rightCheek.z ?? 0)) * 4.2;
+          const rawYaw = clamp(projAlongWidth * 0.72 + zDelta * 0.28, -0.95, 0.95);
+
+          // Compensate apparent cheek foreshortening so the mask preserves physical head scale when turning
+          const yawComp = 1 / Math.max(0.72, Math.cos(rawYaw * 0.58));
+          const rawW = (cheekSpanPx / vw) * yawComp;
+          const rawH = verticalSpanPx / vh;
+
+          // Estimate 3D pitch (-1..+1; positive = looking down)
+          const eyeLineY = noseBridge.y * vh;
+          const tipDrop = ((noseTip.y * vh - eyeLineY) / verticalSpanPx - 0.19) * 3.1;
+          const zPitch = ((top.z ?? 0) - (chin.z ?? 0)) * 2.8;
+          const rawPitch = clamp(tipDrop * 0.75 + zPitch * 0.25, -0.85, 0.85);
 
           let mouthOpen = 0;
+          let smile = 0;
+          let browLift = 0;
           let blinkL = 0;
           let blinkR = 0;
+
           const cats = res.faceBlendshapes?.[0]?.categories;
           if (cats) {
+            let smileL = 0;
+            let smileR = 0;
+            let browInner = 0;
+            let browOuterL = 0;
+            let browOuterR = 0;
+
             for (const c of cats) {
-              if (c.categoryName === 'jawOpen') mouthOpen = Math.min(1, Math.max(0, (c.score - 0.04) * 1.45));
-              else if (c.categoryName === 'eyeBlinkLeft') blinkL = c.score;
-              else if (c.categoryName === 'eyeBlinkRight') blinkR = c.score;
+              switch (c.categoryName) {
+                case 'jawOpen':
+                  mouthOpen = clamp((c.score - 0.035) * 1.45, 0, 1);
+                  break;
+                case 'eyeBlinkLeft':
+                  blinkL = clamp((c.score - 0.08) * 1.25, 0, 1);
+                  break;
+                case 'eyeBlinkRight':
+                  blinkR = clamp((c.score - 0.08) * 1.25, 0, 1);
+                  break;
+                case 'mouthSmileLeft':
+                  smileL = c.score;
+                  break;
+                case 'mouthSmileRight':
+                  smileR = c.score;
+                  break;
+                case 'browInnerUp':
+                  browInner = c.score;
+                  break;
+                case 'browOuterUpLeft':
+                  browOuterL = c.score;
+                  break;
+                case 'browOuterUpRight':
+                  browOuterR = c.score;
+                  break;
+              }
             }
+            smile = clamp(((smileL + smileR) * 0.5 - 0.08) * 1.35, 0, 1);
+            browLift = clamp(((browInner + (browOuterL + browOuterR) * 0.5) * 0.5 - 0.06) * 1.4, 0, 1);
           } else {
             const upperLip = lm[13];
             const lowerLip = lm[14];
             if (upperLip && lowerLip) {
               const lipGap = Math.abs(lowerLip.y - upperLip.y) / Math.max(0.05, rawH);
-              mouthOpen = Math.min(1, Math.max(0, (lipGap - 0.025) * 6.5));
+              mouthOpen = clamp((lipGap - 0.025) * 6.5, 0, 1);
             }
           }
 
+          // Smooth roll continuously across +-PI wrap
+          const prevAngle = this.smoothed?.angle ?? rawAngle;
+          let wrappedAngle = rawAngle;
+          while (wrappedAngle - prevAngle > Math.PI) wrappedAngle -= Math.PI * 2;
+          while (wrappedAngle - prevAngle < -Math.PI) wrappedAngle += Math.PI * 2;
+
           this.lastSeenMs = nowMs;
-          if (!this.smoothed) {
-            this.smoothed = {
-              cx: rawCx,
-              cy: rawCy,
-              w: rawW,
-              h: rawH,
-              angle: rawAngle,
-              mouthOpen,
-              blinkL,
-              blinkR,
-              alpha: 1,
-            };
-          } else {
-            const p = 0.42;
-            const m = 0.5;
-            this.smoothed.cx += (rawCx - this.smoothed.cx) * p;
-            this.smoothed.cy += (rawCy - this.smoothed.cy) * p;
-            this.smoothed.w += (rawW - this.smoothed.w) * p;
-            this.smoothed.h += (rawH - this.smoothed.h) * p;
-            this.smoothed.angle += (rawAngle - this.smoothed.angle) * 0.34;
-            this.smoothed.mouthOpen += (mouthOpen - this.smoothed.mouthOpen) * m;
-            this.smoothed.blinkL += (blinkL - this.smoothed.blinkL) * m;
-            this.smoothed.blinkR += (blinkR - this.smoothed.blinkR) * m;
-            this.smoothed.alpha = 1;
-          }
+          this.smoothed = {
+            cx: this.filters.cx.filter(rawCx, nowMs),
+            cy: this.filters.cy.filter(rawCy, nowMs),
+            w: this.filters.w.filter(rawW, nowMs),
+            h: this.filters.h.filter(rawH, nowMs),
+            angle: this.filters.angle.filter(wrappedAngle, nowMs),
+            yaw: this.filters.yaw.filter(rawYaw, nowMs),
+            pitch: this.filters.pitch.filter(rawPitch, nowMs),
+            mouthOpen: this.filters.mouthOpen.filter(mouthOpen, nowMs),
+            smile: this.filters.smile.filter(smile, nowMs),
+            browLift: this.filters.browLift.filter(browLift, nowMs),
+            blinkL: this.filters.blinkL.filter(blinkL, nowMs),
+            blinkR: this.filters.blinkR.filter(blinkR, nowMs),
+            alpha: 1,
+          };
         }
       } catch {
-        // Ignore single-frame detection errors cleanly
+        // Ignore transient single-frame detection glitches
       }
     }
 
@@ -281,18 +426,22 @@ export class FacePoseTracker {
       return null;
     }
 
-    // Smooth centered studio fallback while FaceLandmarker WASM warms up (~0.5-1.5s)
+    // Calm centered breathing placeholder while FaceLandmarker WASM warms up
     const breathe = Math.sin(nowMs * 0.0024) * 0.004;
     return {
       cx: 0.5,
       cy: 0.46 + breathe,
       w: 0.24,
-      h: 0.38,
+      h: 0.37,
       angle: 0,
-      mouthOpen: 0.1,
+      yaw: Math.sin(nowMs * 0.0011) * 0.06,
+      pitch: 0,
+      mouthOpen: 0.04,
+      smile: 0.35,
+      browLift: 0.05,
       blinkL: 0,
       blinkR: 0,
-      alpha: 0.85,
+      alpha: 0.88,
     };
   }
 }
@@ -303,16 +452,28 @@ export interface CanvasFaceBox {
   faceW: number;
   faceH: number;
   angle: number;
+  /** Signed horizontal head turn on this canvas (-1 = toward canvas left, +1 = toward canvas right) */
+  yaw?: number;
+  /** Signed vertical head nod on this canvas (-1 = up, +1 = down) */
+  pitch?: number;
   mouthOpen: number;
+  smile?: number;
+  browLift?: number;
+  /** Eye squint rendered on the LEFT slot of the canvas (-eyeX) */
   blinkL: number;
+  /** Eye squint rendered on the RIGHT slot of the canvas (+eyeX) */
   blinkR: number;
   alpha: number;
   mirrored?: boolean;
 }
 
 /**
- * Maps a normalized [0..1] source video box onto an `object-cover` destination canvas
- * (used by LandingPageClient where <video> uses CSS object-cover and -scale-x-100).
+ * Maps a normalized [0..1] source video pose onto an `object-cover` destination canvas.
+ * Note on mirroring:
+ * - When `mirrored = true` (CSS `-scale-x-100` selfie mirror with an unflipped overlay canvas),
+ *   the subject's anatomical left eye lands on the viewer's LEFT (`-eyeX`), so `blinkL = pose.blinkL`.
+ * - When `mirrored = false` (drawing straight into unflipped WebRTC pixels),
+ *   the subject's anatomical right eye sits on canvas LEFT (`-eyeX`), so `blinkL = pose.blinkR`.
  */
 export function mapPoseToCoverBox(
   pose: NormalizedFacePose,
@@ -330,6 +491,7 @@ export function mapPoseToCoverBox(
 
   const nx = mirrored ? 1 - pose.cx : pose.cx;
   const angle = mirrored ? -pose.angle : pose.angle;
+  const yaw = mirrored ? -pose.yaw : pose.yaw;
 
   return {
     cx: offsetX + nx * drawnW,
@@ -337,16 +499,97 @@ export function mapPoseToCoverBox(
     faceW: pose.w * drawnW,
     faceH: pose.h * drawnH,
     angle,
+    yaw,
+    pitch: pose.pitch,
     mouthOpen: pose.mouthOpen,
-    blinkL: mirrored ? pose.blinkR : pose.blinkL,
-    blinkR: mirrored ? pose.blinkL : pose.blinkR,
+    smile: pose.smile,
+    browLift: pose.browLift,
+    blinkL: mirrored ? pose.blinkL : pose.blinkR,
+    blinkR: mirrored ? pose.blinkR : pose.blinkL,
     alpha: pose.alpha,
     mirrored,
   };
 }
 
 /**
- * Draws the exact Supertime Face-Lab Laughs geometry locked to a tracked human head.
+ * Traces a sculptural face shield contour (fuller rounded brow/cheeks, gently tapered chin)
+ * that feels clean and tailored rather than a flat egg oval.
+ */
+function traceFaceShieldPath(ctx: CanvasRenderingContext2D, rx: number, ry: number, yaw: number) {
+  const chinW = rx * 0.78;
+  const browY = -ry * 0.98;
+  const chinY = ry * 0.94;
+  const shift = yaw * rx * 0.06;
+
+  ctx.beginPath();
+  ctx.moveTo(shift, browY);
+  // Top-right forehead -> right temple/cheek -> chin
+  ctx.bezierCurveTo(
+    rx * 0.76 + shift * 0.5,
+    browY,
+    rx * 1.04,
+    -ry * 0.42,
+    rx * 0.98,
+    ry * 0.06
+  );
+  ctx.bezierCurveTo(
+    rx * 0.92,
+    ry * 0.58,
+    chinW * 0.68,
+    chinY,
+    shift * 0.4,
+    chinY
+  );
+  // Chin -> left cheek/temple -> top-left forehead
+  ctx.bezierCurveTo(
+    -chinW * 0.68,
+    chinY,
+    -rx * 0.92,
+    ry * 0.58,
+    -rx * 0.98,
+    ry * 0.06
+  );
+  ctx.bezierCurveTo(
+    -rx * 1.04,
+    -ry * 0.42,
+    -rx * 0.76 + shift * 0.5,
+    browY,
+    shift,
+    browY
+  );
+  ctx.closePath();
+}
+
+/**
+ * Draws a crisp calibrated version of Supertime's authentic calligraphic `×` mark centered at (0, 0).
+ */
+function drawCalligraphicX(
+  ctx: CanvasRenderingContext2D,
+  radius: number,
+  color: string,
+  lineWidth: number
+) {
+  ctx.save();
+  const s = radius / 44;
+  ctx.scale(s, s);
+  ctx.translate(-1215, -779);
+  ctx.fillStyle = color;
+  ctx.strokeStyle = color;
+  ctx.lineWidth = Math.max(4, lineWidth / s);
+  ctx.lineJoin = 'round';
+  ctx.lineCap = 'round';
+
+  const p = new Path2D(
+    'M1248 737.4C1247.87 739.267 1247.07 741.667 1245.6 744.6C1238.27 757.667 1229.27 771.867 1218.6 787.2C1226.47 806.267 1230.4 817.533 1230.4 821C1230.4 822.467 1230 823.8 1229.2 825C1228.4 826.067 1227.33 826.6 1226 826.6C1224.8 826.6 1223.73 826.133 1222.8 825.2C1217.87 820.4 1212.6 813.267 1207 803.8C1206.73 804.2 1206 805.2 1204.8 806.8C1203.6 808.4 1202.87 809.467 1202.6 810C1202.33 810.533 1201.87 811.467 1201.2 812.8C1200.27 814.4 1199.6 816.933 1199.2 820.4C1198.93 823.733 1198.07 825.4 1196.6 825.4C1195.13 825.4 1192.47 823.533 1188.6 819.8C1184.87 815.933 1183 812 1183 808C1183 802 1187.2 793.067 1195.6 781.2C1187.2 760.667 1183 749.6 1183 748C1183 746.267 1183.6 744.2 1184.8 741.8C1186 739.4 1187.33 738.2 1188.8 738.2C1190.27 738.2 1193.4 741.867 1198.2 749.2C1203 756.533 1206.33 762.067 1208.2 765.8C1211.93 761.8 1218.73 755.133 1228.6 745.8C1238.6 736.333 1244.4 731.6 1246 731.6C1247.33 731.6 1248 733 1248 735.8V737.4Z'
+  );
+  ctx.fill(p);
+  ctx.stroke(p);
+  ctx.restore();
+}
+
+/**
+ * Draws the upgraded Supertime Face-Lab Laughs mask with 3D head parallax (yaw + pitch),
+ * smooth eyebrow/smile reactivity, continuous mouth morphing, and mirror-accurate blinks.
  */
 export function drawLaughsFaceMask(
   ctx: CanvasRenderingContext2D,
@@ -356,88 +599,155 @@ export function drawLaughsFaceMask(
 ): void {
   if (maskStyle === 'none' || box.alpha <= 0.01) return;
 
+  const yaw = clamp(box.yaw ?? 0, -0.95, 0.95);
+  const pitch = clamp(box.pitch ?? 0, -0.85, 0.85);
+  const smile = clamp(box.smile ?? 0, 0, 1);
+  const browLift = clamp(box.browLift ?? 0, 0, 1);
+  const openAmt = clamp(box.mouthOpen, 0, 1);
+
   const pal =
     maskStyle === 'mask-parchment'
       ? {
           bg: '#F1EBDD',
-          border: '#DBD5C7',
+          bg2: '#E4DAC2',
+          border: 'rgba(109, 101, 88, 0.42)',
           fg: '#1D160B',
           accent: '#9D3C23',
-          shadow: 'rgba(29, 22, 11, 0.32)',
+          shadow: 'rgba(29, 22, 11, 0.28)',
+          rim: 'rgba(255, 255, 255, 0.55)',
         }
       : maskStyle === 'mask-spark'
       ? {
           bg: '#131316',
-          border: 'rgba(16, 185, 129, 0.35)',
+          bg2: '#1C1C21',
+          border: 'rgba(255, 255, 255, 0.42)',
           fg: '#F4F4F0',
-          accent: '#10B981',
+          accent: '#FFFFFF',
           shadow: 'rgba(0, 0, 0, 0.52)',
+          rim: 'rgba(255, 255, 255, 0.32)',
+        }
+      : maskStyle === 'mask-halo'
+      ? {
+          bg: 'rgba(10, 10, 12, 0.28)',
+          bg2: 'rgba(10, 10, 12, 0.42)',
+          border: 'rgba(255, 255, 255, 0.65)',
+          fg: '#FFFFFF',
+          accent: '#FFFFFF',
+          shadow: 'rgba(0, 0, 0, 0.35)',
+          rim: 'rgba(255, 255, 255, 0.45)',
         }
       : {
           bg: '#0A0A0C',
-          border: 'rgba(255, 255, 255, 0.16)',
+          bg2: '#141418',
+          border: 'rgba(255, 255, 255, 0.2)',
           fg: '#FFFFFF',
-          accent: '#10B981',
+          accent: '#FFFFFF',
           shadow: 'rgba(0, 0, 0, 0.55)',
+          rim: 'rgba(255, 255, 255, 0.16)',
         };
 
-  const rx = Math.max(28, box.faceW * 0.62);
-  const ry = Math.max(36, box.faceH * 0.64);
-  const unit = Math.min(rx, ry);
+  // Gently foreshorten shield horizontally during turns so it moves with the skull instead of sticking out
+  const turnSquash = 1 - Math.abs(yaw) * 0.15;
+  const rx = Math.max(30, box.faceW * 0.61 * turnSquash);
+  const ry = Math.max(38, box.faceH * 0.63);
+  const unit = Math.min(rx / turnSquash, ry);
 
   ctx.save();
   ctx.globalAlpha = box.alpha;
   ctx.translate(box.cx, box.cy);
   ctx.rotate(box.angle);
 
-  // Full studio mask shield for anonymous modes; Pure Ink skips the shield
+  // Sculptural Face Shield (skipped for mask-ink; translucent frosted rim for mask-halo)
   if (maskStyle !== 'mask-ink') {
     ctx.save();
     ctx.shadowColor = pal.shadow;
-    ctx.shadowBlur = unit * 0.34;
-    ctx.shadowOffsetY = unit * 0.08;
-    ctx.beginPath();
-    ctx.ellipse(0, -ry * 0.03, rx, ry, 0, 0, Math.PI * 2);
-    ctx.fillStyle = pal.bg;
+    ctx.shadowBlur = unit * 0.32;
+    ctx.shadowOffsetY = unit * 0.07;
+
+    traceFaceShieldPath(ctx, rx, ry, yaw);
+    const sheenX = -rx * 0.25 + yaw * rx * 0.45;
+    const sheenY = -ry * 0.35 + pitch * ry * 0.25;
+    const shieldGrad = ctx.createRadialGradient(sheenX, sheenY, unit * 0.1, 0, 0, Math.max(rx, ry) * 1.15);
+    shieldGrad.addColorStop(0, pal.bg);
+    shieldGrad.addColorStop(1, pal.bg2);
+    ctx.fillStyle = shieldGrad;
     ctx.fill();
     ctx.restore();
 
-    // Subtle crisp hairline rim
-    ctx.beginPath();
-    ctx.ellipse(0, -ry * 0.03, rx, ry, 0, 0, Math.PI * 2);
+    // Subtle specular rim + crisp edge hairline
+    ctx.save();
+    traceFaceShieldPath(ctx, rx, ry, yaw);
     ctx.strokeStyle = pal.border;
-    ctx.lineWidth = Math.max(1.5, unit * 0.025);
+    ctx.lineWidth = Math.max(1.5, unit * (maskStyle === 'mask-halo' ? 0.032 : 0.022));
     ctx.stroke();
+
+    // Soft inner highlight crescent shifting dynamically with head turn
+    if (maskStyle !== 'mask-halo') {
+      ctx.clip();
+      ctx.beginPath();
+      ctx.arc(yaw * rx * 0.5, -ry * 0.48 + pitch * ry * 0.2, rx * 0.85, Math.PI * 1.05, Math.PI * 1.95);
+      ctx.strokeStyle = pal.rim;
+      ctx.lineWidth = Math.max(1.2, unit * 0.018);
+      ctx.stroke();
+    }
+    ctx.restore();
   }
 
-  // Facial coordinates inside mask space
-  const eyeX = rx * 0.36;
-  const eyeY = -ry * 0.16;
-  const eyeR = unit * 0.145;
-  const mouthY = ry * 0.2;
+  // 3D Spherical Feature Projection across the face surface
+  const featureShiftX = yaw * rx * 0.36;
+  const featureShiftY = pitch * ry * 0.24;
+  const featurePerspectiveX = Math.max(0.68, Math.cos(yaw * 0.62));
 
-  // Left Eye
-  const lSquish = Math.max(0.18, 1 - box.blinkL * 0.85);
+  const eyeSpread = rx * 0.36 * featurePerspectiveX;
+  const eyeLiftOffset = -ry * 0.05 * browLift;
+  const eyeY = -ry * 0.14 + featureShiftY + eyeLiftOffset;
+  const eyeR = unit * 0.138;
+  const mouthY = ry * 0.23 + featureShiftY * 1.08;
+
+  // Ambient subtle backing shadow for Pure Ink so eyes/mouth read cleanly against bright backgrounds
+  if (maskStyle === 'mask-ink') {
+    const halo = ctx.createRadialGradient(
+      featureShiftX,
+      featureShiftY,
+      unit * 0.1,
+      featureShiftX,
+      featureShiftY,
+      unit * 1.05
+    );
+    halo.addColorStop(0, 'rgba(0, 0, 0, 0.26)');
+    halo.addColorStop(1, 'rgba(0, 0, 0, 0)');
+    ctx.fillStyle = halo;
+    ctx.beginPath();
+    ctx.arc(featureShiftX, featureShiftY, unit * 1.05, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // Near/far eye perspective depth scaling during yaw turns
+  const leftScaleX = clamp(featurePerspectiveX * (1 - yaw * 0.14), 0.55, 1.08);
+  const rightScaleX = clamp(featurePerspectiveX * (1 + yaw * 0.14), 0.55, 1.08);
+
+  // ── Left Eye Slot (-eyeSpread) ──────────────────────────────────────
+  const lBlink = clamp(box.blinkL, 0, 1);
+  const lSquish = Math.max(0.14, 1 - lBlink * 0.86);
   ctx.save();
-  ctx.translate(-eyeX, eyeY);
-  ctx.scale(1, lSquish);
+  ctx.translate(featureShiftX - eyeSpread, eyeY);
+  ctx.scale(leftScaleX, lSquish);
 
   if (maskStyle === 'mask-parchment') {
-    // Warm ^ ^ giggle squint
+    const archCurve = 1.1 + smile * 0.25 - lBlink * 0.55;
     ctx.strokeStyle = pal.fg;
-    ctx.lineWidth = Math.max(3, unit * 0.11);
+    ctx.lineWidth = Math.max(2.6, unit * 0.1);
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
     ctx.beginPath();
-    ctx.moveTo(-eyeR * 1.15, eyeR * 0.35);
-    ctx.quadraticCurveTo(0, -eyeR * 1.15, eyeR * 1.15, eyeR * 0.35);
+    ctx.moveTo(-eyeR * 1.12, eyeR * 0.34);
+    ctx.quadraticCurveTo(0, -eyeR * archCurve, eyeR * 1.12, eyeR * 0.34);
     ctx.stroke();
   } else if (maskStyle === 'mask-spark') {
-    // ✦ Emerald 4-point star
-    const rot = Math.sin(timeMs * 0.0022) * 0.08;
+    const rot = Math.sin(timeMs * 0.0022) * 0.06 + yaw * 0.18;
     ctx.rotate(rot);
-    const outer = eyeR * (1.42 + box.mouthOpen * 0.22);
-    const inner = eyeR * 0.42;
+    const outer = eyeR * (1.36 + openAmt * 0.18 + browLift * 0.12);
+    const inner = eyeR * 0.38;
     ctx.beginPath();
     for (let i = 0; i < 8; i++) {
       const r = i % 2 === 0 ? outer : inner;
@@ -449,86 +759,119 @@ export function drawLaughsFaceMask(
     ctx.fillStyle = pal.accent;
     ctx.fill();
   } else {
-    // Classic • circle
+    // Classic Supertime • dot eye (gently widens on browLift, squints naturally on smile/blink)
+    const rDot = eyeR * (1 + browLift * 0.09);
     ctx.beginPath();
-    ctx.arc(0, 0, eyeR, 0, Math.PI * 2);
+    ctx.arc(0, 0, rDot, 0, Math.PI * 2);
     ctx.fillStyle = pal.fg;
     ctx.fill();
   }
   ctx.restore();
 
-  // Right Eye
-  const rSquish = Math.max(0.22, 1 - box.blinkR * 0.78);
+  // ── Right Eye Slot (+eyeSpread) ─────────────────────────────────────
+  const rBlink = clamp(box.blinkR, 0, 1);
+  const rSquish = Math.max(0.16, 1 - rBlink * 0.84);
   ctx.save();
-  ctx.translate(eyeX, eyeY);
-  ctx.scale(1, rSquish);
+  ctx.translate(featureShiftX + eyeSpread, eyeY);
+  ctx.scale(rightScaleX, rSquish);
 
   if (maskStyle === 'mask-parchment') {
+    const archCurve = 1.1 + smile * 0.25 - rBlink * 0.55;
     ctx.strokeStyle = pal.fg;
-    ctx.lineWidth = Math.max(3, unit * 0.11);
+    ctx.lineWidth = Math.max(2.6, unit * 0.1);
     ctx.lineCap = 'round';
     ctx.beginPath();
-    ctx.moveTo(-eyeR * 1.15, eyeR * 0.35);
-    ctx.quadraticCurveTo(0, -eyeR * 1.15, eyeR * 1.15, eyeR * 0.35);
+    ctx.moveTo(-eyeR * 1.12, eyeR * 0.34);
+    ctx.quadraticCurveTo(0, -eyeR * archCurve, eyeR * 1.12, eyeR * 0.34);
     ctx.stroke();
   } else {
-    // Hand-drawn Supertime × wink
-    const s = eyeR * 1.12;
-    ctx.strokeStyle = maskStyle === 'mask-spark' ? pal.fg : pal.accent;
-    ctx.lineWidth = Math.max(3, unit * 0.105);
-    ctx.lineCap = 'round';
-    ctx.beginPath();
-    ctx.moveTo(-s, -s * 0.85);
-    ctx.quadraticCurveTo(-s * 0.1, -s * 0.05, s, s * 0.9);
-    ctx.moveTo(s * 0.9, -s * 0.9);
-    ctx.quadraticCurveTo(s * 0.05, -s * 0.1, -s * 0.9, s * 0.85);
-    ctx.stroke();
+    // Authentic Supertime calligraphic × eye
+    const xColor = maskStyle === 'mask-spark' || maskStyle === 'mask-halo' ? pal.fg : pal.accent;
+    drawCalligraphicX(ctx, eyeR * 1.16, xColor, Math.max(2, unit * 0.055));
   }
   ctx.restore();
 
-  // Optional soft parchment cheek dots
-  if (maskStyle === 'mask-parchment') {
-    ctx.fillStyle = 'rgba(157, 60, 35, 0.22)';
+  // Subtle reactive cheek warmth on Parchment & Present when smiling
+  if (maskStyle === 'mask-parchment' || smile > 0.25) {
+    const blushAlpha = maskStyle === 'mask-parchment' ? 0.16 + smile * 0.16 : smile * 0.16;
+    ctx.fillStyle =
+      maskStyle === 'mask-parchment'
+        ? `rgba(157, 60, 35, ${blushAlpha})`
+        : `rgba(255, 255, 255, ${blushAlpha})`;
     ctx.beginPath();
-    ctx.ellipse(-rx * 0.56, ry * 0.06, eyeR * 0.85, eyeR * 0.5, 0, 0, Math.PI * 2);
-    ctx.ellipse(rx * 0.56, ry * 0.06, eyeR * 0.85, eyeR * 0.5, 0, 0, Math.PI * 2);
+    ctx.ellipse(
+      featureShiftX - rx * 0.54 * featurePerspectiveX,
+      eyeY + ry * 0.22,
+      eyeR * 0.8,
+      eyeR * 0.44,
+      0,
+      0,
+      Math.PI * 2
+    );
+    ctx.ellipse(
+      featureShiftX + rx * 0.54 * featurePerspectiveX,
+      eyeY + ry * 0.22,
+      eyeR * 0.8,
+      eyeR * 0.44,
+      0,
+      0,
+      Math.PI * 2
+    );
     ctx.fill();
   }
 
-  // Reactive Laughs Cradle Smile (morphs smoothly when user speaks/laughs!)
+  // ── Continuous Morphing Mouth (Zero jarring jump when speaking!) ─────
   ctx.save();
-  ctx.translate(0, mouthY);
-  const mW = rx * 0.58;
-  const openAmt = Math.min(1, Math.max(0, box.mouthOpen));
+  ctx.translate(featureShiftX, mouthY);
+  ctx.scale(featurePerspectiveX, 1);
 
-  if (openAmt > 0.22) {
-    // Animated open-laugh cavity + Supertime accent tongue
-    const depth = unit * (0.28 + openAmt * 0.34);
+  const smileBoost = 1 + smile * 0.18;
+  const mW = rx * 0.54 * smileBoost;
+  const baseCurveDrop = unit * (0.26 + smile * 0.14);
+
+  if (openAmt <= 0.1) {
+    // Sleek Laughs crescent stroke at rest / smile
+    const drop = baseCurveDrop + openAmt * unit * 0.4;
+    ctx.strokeStyle = pal.fg;
+    ctx.lineWidth = Math.max(2.6, unit * 0.09);
+    ctx.lineCap = 'round';
     ctx.beginPath();
-    ctx.moveTo(-mW, -unit * 0.04);
-    ctx.quadraticCurveTo(0, unit * 0.02, mW, -unit * 0.04);
-    ctx.bezierCurveTo(mW * 0.88, depth, -mW * 0.88, depth, -mW, -unit * 0.04);
+    ctx.moveTo(-mW * 0.9, -unit * 0.05);
+    ctx.bezierCurveTo(-mW * 0.48, drop, mW * 0.48, drop, mW * 0.9, -unit * 0.05);
+    ctx.stroke();
+  } else {
+    // Continuous opening: smooth rounded talk/laugh crescent aperture
+    const openNormalized = (openAmt - 0.1) / 0.9; // 0..1
+    const upperDrop = unit * (0.04 + smile * 0.05);
+    const lowerDrop = baseCurveDrop + openNormalized * unit * 0.42;
+    const widthTaper = mW * (0.86 - openNormalized * 0.08);
+
+    ctx.beginPath();
+    ctx.moveTo(-widthTaper, -unit * 0.04);
+    ctx.quadraticCurveTo(0, upperDrop, widthTaper, -unit * 0.04);
+    ctx.bezierCurveTo(widthTaper * 0.68, lowerDrop, -widthTaper * 0.68, lowerDrop, -widthTaper, -unit * 0.04);
     ctx.closePath();
-    ctx.fillStyle = pal.fg;
+
+    // Inner dark mouth cavity + crisp sculpted rim so speaking looks super clean
+    ctx.fillStyle = maskStyle === 'mask-parchment' ? pal.fg : 'rgba(255, 255, 255, 0.94)';
+    if (maskStyle === 'mask-ink') ctx.fillStyle = '#FFFFFF';
     ctx.fill();
 
-    // Accent tongue circle inside open smile
-    ctx.beginPath();
-    ctx.arc(0, depth * 0.54, Math.max(3, unit * 0.12 * (0.6 + openAmt * 0.5)), 0, Math.PI * 2);
-    ctx.fillStyle = pal.accent;
-    ctx.fill();
-  } else {
-    // Classic crisp Laughs cradle arc
-    const drop = unit * (0.34 + openAmt * 0.16);
-    ctx.strokeStyle = pal.fg;
-    ctx.lineWidth = Math.max(3, unit * 0.095);
-    ctx.lineCap = 'round';
-    ctx.beginPath();
-    ctx.moveTo(-mW * 0.92, -unit * 0.06);
-    ctx.bezierCurveTo(-mW * 0.52, drop, mW * 0.52, drop, mW * 0.92, -unit * 0.06);
-    ctx.stroke();
+    // Soft Supertime accent tongue/spark fades in smoothly ONLY on expressive wide laughs
+    if (openAmt > 0.45) {
+      const laughAlpha = clamp((openAmt - 0.45) / 0.35, 0, 1);
+      ctx.save();
+      ctx.clip();
+      ctx.globalAlpha = box.alpha * laughAlpha;
+      const dotR = unit * (0.09 + openNormalized * 0.07);
+      ctx.beginPath();
+      ctx.arc(0, lowerDrop * 0.62, dotR, 0, Math.PI * 2);
+      ctx.fillStyle = pal.accent;
+      ctx.fill();
+      ctx.restore();
+    }
   }
-  ctx.restore();
 
+  ctx.restore();
   ctx.restore();
 }

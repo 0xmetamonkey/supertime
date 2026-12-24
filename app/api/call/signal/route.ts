@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { kv } from '@vercel/kv';
+import { kv, hasKV } from '@/app/lib/kv';
 import { getIdentity, matchesIdentity } from '@/app/lib/identity';
 import { publishAblyRest, sendDataPush } from '@/app/lib/push';
 import { sendEmail } from '@/app/lib/email';
@@ -12,8 +12,6 @@ declare global {
 if (!global.mockSignalStore) {
   global.mockSignalStore = new Map();
 }
-
-const hasKV = Boolean(process.env.KV_REST_API_URL && process.env.KV_REST_API_TOKEN);
 
 export async function POST(req: NextRequest) {
   try {

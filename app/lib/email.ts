@@ -1,11 +1,20 @@
+export interface EmailAttachment {
+  filename: string;
+  /** UTF-8 string or base64 content (Resend accepts base64). */
+  content: string;
+  contentType?: string;
+}
+
 export async function sendEmail({
   to,
   subject,
   html,
+  attachments,
 }: {
   to: string | string[];
   subject: string;
   html: string;
+  attachments?: EmailAttachment[];
 }) {
   const RESEND_API_KEY = process.env.RESEND_API_KEY;
 
@@ -13,6 +22,12 @@ export async function sendEmail({
     console.error('[Resend API] Missing RESEND_API_KEY in environment variables.');
     return { success: false, error: 'Missing API Key' };
   }
+
+  const encodedAttachments = attachments?.map((att) => ({
+    filename: att.filename,
+    content: Buffer.from(att.content, 'utf8').toString('base64'),
+    ...(att.contentType ? { content_type: att.contentType } : {}),
+  }));
 
   try {
     let res = await fetch('https://api.resend.com/emails', {
@@ -26,6 +41,7 @@ export async function sendEmail({
         to: Array.isArray(to) ? to : [to],
         subject,
         html,
+        ...(encodedAttachments?.length ? { attachments: encodedAttachments } : {}),
       }),
     });
 
@@ -45,6 +61,7 @@ export async function sendEmail({
           to: Array.isArray(to) ? to : [to],
           subject,
           html,
+          ...(encodedAttachments?.length ? { attachments: encodedAttachments } : {}),
         }),
       });
       data = await res.json();

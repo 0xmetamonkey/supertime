@@ -16,15 +16,17 @@ export const viewport: Viewport = {
 export const metadata: Metadata = {
   metadataBase: new URL('https://supertime.wtf'),
   title: "Supertime — Monetize your existence, and make art.",
-  description: "A marketplace where anyone can monetize their existence, and make art. Direct 30-second video calls with +time extensions, paid 1:1 bookings, and creator storefronts at supertime.wtf.",
+  description: "Free browser-based 1:1 random video chat (Free Supertalk) and paid 1:1 live creator calls with UPI & cards at supertime.wtf. Zero downloads, 30-second rounds with +time extensions.",
   keywords: [
     "Supertime",
     "supertime.wtf",
+    "Free Supertalk",
+    "Omegle alternative",
+    "random 1 on 1 video chat",
     "paid 1-on-1 video calls",
     "30 second video chat",
     "monetize your time",
     "creator storefront",
-    "paid consulting link",
     "Supertalks",
     "Topmate alternative",
   ],
@@ -66,7 +68,9 @@ import GlobalChatListenerWrapper from "./components/GlobalChatListenerWrapper";
 import ServiceWorkerRegistrar from "./components/ServiceWorkerRegistrar";
 import BottomNav from "./components/BottomNav";
 import AnalyticsTracker from "./components/AnalyticsTracker";
+import PostHogProvider from "./components/PostHogProvider";
 import DevElementInspector from "./components/DevElementInspector";
+import ReferralCapture from "./components/ReferralCapture";
 
 export default function RootLayout({
   children,
@@ -94,18 +98,18 @@ export default function RootLayout({
         },
       }}
       appearance={{
-        layout: {
+        options: {
           socialButtonsVariant: "blockButton",
           logoPlacement: "inside",
           shimmer: false,
         },
         variables: {
           colorPrimary: "#111111",
-          colorTextOnPrimaryBackground: "white",
+          colorPrimaryForeground: "white",
           colorBackground: "white",
-          colorText: "#111111",
-          colorInputBackground: "white",
-          colorInputText: "#111111",
+          colorForeground: "#111111",
+          colorInput: "white",
+          colorInputForeground: "#111111",
           borderRadius: "8px",
         },
         elements: {
@@ -200,7 +204,7 @@ export default function RootLayout({
                         "name": "How much does Supertime cost?",
                         "acceptedAnswer": {
                           "@type": "Answer",
-                          "text": "Claiming your supertime.wtf/username link is free. Supertime charges a flat 10% platform fee only when you earn from bookings or digital products."
+                          "text": "Free Supertalk is free for spontaneous 1:1 matching, and claiming your supertime.wtf/username link is free. Supertime charges a flat 20% platform fee only when you earn from paid bookings or digital products (you keep 80%)."
                         }
                       }
                     ]
@@ -231,20 +235,23 @@ export default function RootLayout({
         <body
           className={`${inter.variable} font-sans antialiased bg-background text-foreground transition-colors duration-200 pb-20 md:pb-0`}
         >
-          <ThemeProvider>
-            <LanguageProvider>
-              <WalletProvider>
-                {children}
-                <BottomNav />
-                <Suspense fallback={null}>
-                  <GlobalChatListenerWrapper />
-                </Suspense>
-                <ServiceWorkerRegistrar />
-                <AnalyticsTracker />
-                {process.env.NODE_ENV === "development" && <DevElementInspector />}
-              </WalletProvider>
-            </LanguageProvider>
-          </ThemeProvider>
+          <PostHogProvider>
+            <ThemeProvider>
+              <LanguageProvider>
+                <WalletProvider>
+                  {children}
+                  <BottomNav />
+                  <Suspense fallback={null}>
+                    <GlobalChatListenerWrapper />
+                  </Suspense>
+                  <ServiceWorkerRegistrar />
+                  <AnalyticsTracker />
+                  <ReferralCapture />
+                  {process.env.NODE_ENV === "development" && <DevElementInspector />}
+                </WalletProvider>
+              </LanguageProvider>
+            </ThemeProvider>
+          </PostHogProvider>
         </body>
       </html>
     </ClerkProvider>

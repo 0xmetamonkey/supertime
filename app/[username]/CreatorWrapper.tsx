@@ -30,10 +30,12 @@ interface CreatorWrapperProps {
   isRoomFree?: boolean;
   studioMode?: 'solitude' | 'theatre' | 'private';
   bio?: string;
+  displayName?: string;
   subscriptionPrice?: number;
   subscriptionBenefits?: string[];
   moveMe?: MoveMeConfig | null;
   moveMeSupporters?: MoveMeSupporter[];
+  accentColor?: string | null;
 }
 
 function CreatorWithSignaling(props: CreatorWrapperProps & { clientId: string }) {

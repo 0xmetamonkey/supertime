@@ -3,8 +3,42 @@
 import React, { Suspense, useEffect } from 'react';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { motion } from 'framer-motion';
-import { Home, MessageSquare, LayoutDashboard } from 'lucide-react';
+import { Home, MessageSquare, LayoutDashboard, Plus } from 'lucide-react';
 import { useAuth } from '@clerk/nextjs';
+
+const NON_PROFILE_SEGMENTS = new Set([
+  'about',
+  'admin',
+  'api',
+  'chat',
+  'compare',
+  'dashboard',
+  'demo',
+  'explore',
+  'feed',
+  'fundraise',
+  'history',
+  'hourglass',
+  'live',
+  'local-rtc',
+  'notes',
+  'omegle-alternative',
+  'pricing',
+  'privacy',
+  'protocol',
+  'roadmap',
+  'roulette',
+  'setup',
+  'sign-in',
+  'sign-up',
+  'studio',
+  'supertalk',
+  'supertalks',
+  'talktime',
+  'terms',
+  'time-node',
+  'wallet',
+]);
 
 function BottomNavContent() {
   const router = useRouter();
@@ -20,8 +54,10 @@ function BottomNavContent() {
 
   const currentTab = searchParams?.get('tab');
   const chatTo = searchParams?.get('to');
+  const firstSegment = pathname?.split('/').filter(Boolean)[0]?.toLowerCase() ?? '';
+  const isProfileRoute = Boolean(firstSegment) && !NON_PROFILE_SEGMENTS.has(firstSegment);
 
-  // Hide bottom nav on immersive fullscreen video / call screens OR active mobile chat view
+  // Hide bottom nav on immersive screens, chats/inbox, and public profile pages
   const isImmersiveMode =
     pathname?.startsWith('/admin') ||
     pathname?.startsWith('/roulette') ||
@@ -29,7 +65,9 @@ function BottomNavContent() {
     pathname?.startsWith('/supertalks') ||
     pathname?.startsWith('/talktime') ||
     pathname?.startsWith('/studio/room') ||
-    (pathname === '/dashboard' && currentTab === 'inbox' && Boolean(chatTo));
+    pathname?.startsWith('/chat') ||
+    isProfileRoute ||
+    (pathname === '/dashboard' && (currentTab === 'inbox' || Boolean(chatTo)));
 
   if (isImmersiveMode) {
     return null;
@@ -38,15 +76,20 @@ function BottomNavContent() {
   const isInbox = (pathname === '/dashboard' && currentTab === 'inbox') || pathname === '/chat';
   const isStudio = pathname?.startsWith('/dashboard') && currentTab !== 'inbox';
 
+  const pillSurfaceClass = isHome && isSignedIn
+    ? 'bg-white/[0.08] backdrop-blur-xl border border-white/15 shadow-[0_8px_28px_rgba(0,0,0,0.2)]'
+    : 'bg-background/90 dark:bg-zinc-950/90 backdrop-blur-xl border border-border/60 shadow-[0_10px_32px_rgba(0,0,0,0.16)]';
+
   return (
     <nav
       aria-label="Mobile Bottom Navigation"
-      className="fixed bottom-0 left-0 right-0 z-50 md:hidden bg-background/90 dark:bg-zinc-950/90 backdrop-blur-xl border-t border-border/40 shadow-[0_-8px_30px_rgba(0,0,0,0.12)] transition-all duration-300"
+      className="fixed bottom-0 left-0 right-0 z-50 md:hidden pointer-events-none px-3 transition-all duration-300"
       style={{
-        paddingBottom: 'max(env(safe-area-inset-bottom, 0px), 8px)',
+        paddingBottom: 'max(env(safe-area-inset-bottom, 0px), 10px)',
       }}
     >
-      <div className="max-w-md mx-auto px-4 h-16 flex items-center justify-around relative">
+      <div className="max-w-md mx-auto flex items-center gap-2.5 pointer-events-auto">
+        <div className={`flex-1 h-[60px] rounded-full px-1.5 flex items-center justify-around relative transition-all duration-300 ${pillSurfaceClass}`}>
         {/* Tab 1: Home */}
         <button
           onClick={() => router.push('/')}
@@ -148,6 +191,24 @@ function BottomNavContent() {
             />
           )}
         </button>
+        </div>
+
+        {/* Docked Mobile Round Post / Create Button */}
+        {isSignedIn && (
+          <motion.button
+            type="button"
+            whileTap={{ scale: 0.92 }}
+            onClick={() => window.dispatchEvent(new CustomEvent('supertime:toggle-imagine'))}
+            aria-label="Create post or record"
+            className={`relative shrink-0 w-[60px] h-[60px] rounded-full flex items-center justify-center cursor-pointer transition-all ${
+              isHome
+                ? 'bg-white/[0.12] backdrop-blur-xl border border-white/20 text-white hover:bg-white/[0.2] shadow-[0_8px_28px_rgba(0,0,0,0.25)]'
+                : 'bg-[#0A0A0C] border border-white/[0.18] text-white shadow-[0_12px_30px_rgba(0,0,0,0.34),inset_0_1px_1px_rgba(255,255,255,0.14)] hover:border-white/35'
+            }`}
+          >
+            <Plus className="w-6 h-6" strokeWidth={2} />
+          </motion.button>
+        )}
       </div>
     </nav>
   );

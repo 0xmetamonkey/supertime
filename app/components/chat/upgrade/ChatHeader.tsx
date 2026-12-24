@@ -37,13 +37,13 @@ export default function ChatHeader({ recipientName, recipientImage, isOnline, on
   }, [menuOpen]);
 
   return (
-    <div className="flex items-center justify-between px-5 py-3.5 border-b border-border bg-surface/80 backdrop-blur-xl shrink-0">
+    <div className="sticky top-0 z-30 flex items-center justify-between gap-2 px-4 sm:px-5 pt-[max(0.75rem,env(safe-area-inset-top))] pb-3 border-b border-border bg-surface/95 backdrop-blur-xl shrink-0">
       {/* Left: Back + Avatar + Info */}
-      <div className="flex items-center gap-3">
+      <div className="flex items-center gap-2.5 sm:gap-3 min-w-0 flex-1">
         {onBack && (
           <button
             onClick={onBack}
-            className="w-9 h-9 rounded-full flex items-center justify-center hover:bg-background transition-colors text-muted hover:text-foreground lg:hidden"
+            className="w-9 h-9 -ml-1 rounded-full flex items-center justify-center hover:bg-background transition-colors text-muted hover:text-foreground shrink-0 lg:hidden"
             aria-label="Back to messages"
           >
             <ArrowLeft className="w-5 h-5" />
@@ -51,7 +51,7 @@ export default function ChatHeader({ recipientName, recipientImage, isOnline, on
         )}
 
         {/* Avatar */}
-        <div className="relative">
+        <div className="relative shrink-0">
           <div className="w-10 h-10 rounded-full overflow-hidden bg-surface border border-border flex items-center justify-center shrink-0">
             {recipientImage ? (
               <img src={recipientImage} alt={recipientName} className="w-full h-full object-cover" />
@@ -66,21 +66,21 @@ export default function ChatHeader({ recipientName, recipientImage, isOnline, on
         </div>
 
         {/* Name + status */}
-        <div>
+        <div className="min-w-0">
           <Link
             href={`/${recipientName}`}
-            className="font-semibold text-foreground text-sm hover:underline transition-colors leading-tight block"
+            className="font-semibold text-foreground text-sm hover:underline transition-colors leading-tight block truncate"
           >
             @{recipientName}
           </Link>
-          <span className="text-xs text-muted leading-tight">
+          <span className="text-xs text-muted leading-tight block truncate">
             {isCallActive ? 'In call...' : isOnline ? 'Online' : 'Direct Message'}
           </span>
         </div>
       </div>
 
       {/* Right: Action Buttons */}
-      <div className="flex items-center gap-1">
+      <div className="flex items-center gap-1 shrink-0">
         <button
           onClick={() => setShowPingModal(true)}
           className="px-2.5 sm:px-3 py-1.5 mr-1 rounded-full flex items-center gap-1.5 text-xs font-semibold bg-[#FACC15] hover:bg-[#FDE047] text-zinc-950 shadow-sm active:scale-95 transition-all cursor-pointer"
@@ -88,7 +88,7 @@ export default function ChatHeader({ recipientName, recipientImage, isOnline, on
           aria-label="Buzz for Sesh"
         >
           <Zap className="w-3.5 h-3.5 fill-zinc-950" />
-          <span>Ping</span>
+          <span>Buzz</span>
         </button>
 
         <PingModal

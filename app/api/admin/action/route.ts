@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { currentUser } from '@clerk/nextjs/server';
-import { kv } from '@vercel/kv';
+import { kv } from '@/app/lib/kv';
 import { ADMIN_EMAILS } from '../../../config';
 import { WithdrawalRequest } from '@/app/lib/economics';
 

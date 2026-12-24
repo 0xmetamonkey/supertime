@@ -1,8 +1,6 @@
-import { kv } from '@vercel/kv';
+import { kv, hasKV } from '@/app/lib/kv';
 
 const MAX_TOKENS_PER_USER = 8;
-
-const hasKV = Boolean(process.env.KV_REST_API_URL && process.env.KV_REST_API_TOKEN);
 
 function normalizeIds(identifiers: Array<string | null | undefined>): string[] {
   const set = new Set<string>();

@@ -9,6 +9,7 @@
   --color-border: var(--border);
   --color-surface: var(--surface);
   --color-accent: var(--accent);
+  --color-accent-fg: var(--accent-fg);
   --color-neo-pink: #E91E8C;
   --color-neo-blue: #3B82F6;
   --font-sans: var(--font-geist-sans), system-ui, sans-serif;
@@ -22,6 +23,7 @@
   --border: #e5e7eb;
   --surface: #ffffff;
   --accent: #111111;
+  --accent-fg: #ffffff;
 }
 
 .dark {
@@ -31,6 +33,7 @@
   --border: #333333;
   --surface: #1a1a1a;
   --accent: #ffffff;
+  --accent-fg: #111111;
 }
 
 .parchment {
@@ -40,6 +43,7 @@
   --border: #DBD5C7;
   --surface: #E6DECB;
   --accent: #9D3C23;
+  --accent-fg: #ffffff;
   color-scheme: light;
 }
 
@@ -149,6 +153,15 @@ input:-webkit-autofill:active {
   color: var(--background);
 }
 
+[data-custom-accent="true"] .btn-primary,
+[data-custom-accent="true"] button.bg-foreground.text-background,
+[data-custom-accent="true"] a.bg-foreground.text-background,
+[data-custom-accent="true"] [role="button"].bg-foreground.text-background {
+  background-color: var(--accent) !important;
+  color: var(--accent-fg) !important;
+  border-color: transparent;
+}
+
 .btn-secondary {
   background: transparent;
   color: var(--foreground);
@@ -251,6 +264,8 @@ nextjs-portal {
   width: 33%;
   min-width: 280px;
   max-width: 400px;
+  height: 100%;
+  min-height: 0;
   border-right: 1px solid var(--chat-panel-divider);
   display: flex;
   flex-direction: column;
@@ -259,6 +274,11 @@ nextjs-portal {
 
 .chat-active-panel {
   flex: 1;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  min-width: 0;
+  position: relative;
   display: flex;
   flex-direction: column;
   overflow: hidden;
@@ -454,6 +474,7 @@ nextjs-portal {
   .chat-messages-panel {
     width: 100%;
     max-width: 100%;
+    border-right: none;
   }
   .chat-messages-panel.hidden-mobile {
     display: none;

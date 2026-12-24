@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { kv } from '@vercel/kv';
+import { kv, hasKV } from '@/app/lib/kv';
 import { getIdentity, matchesIdentity } from '@/app/lib/identity';
 
 /** KV key that stores the set of usernames whose chats this user has "deleted" */
@@ -26,7 +26,7 @@ export async function GET(req: NextRequest) {
 
     username = username.toLowerCase();
 
-    if (!process.env.KV_REST_API_URL || !process.env.KV_REST_API_TOKEN) {
+    if (!hasKV) {
       return NextResponse.json({ conversations: [] });
     }
 

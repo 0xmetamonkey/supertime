@@ -5,7 +5,15 @@ import LandingPageClient from "./LandingPageClient";
 export const dynamic = 'force-dynamic';
 
 export default async function LandingPage() {
-  const { userId, sessionClaims } = await auth();
+  let userId: string | null = null;
+  let sessionClaims: unknown = undefined;
+  try {
+    const authRes = await auth();
+    userId = authRes.userId;
+    sessionClaims = authRes.sessionClaims;
+  } catch (e) {
+    console.error("[Landing Page] auth() failed:", e);
+  }
   let email = (sessionClaims as { email?: string } | undefined)?.email;
 
   // Fallback in case Clerk claim is lagging
@@ -20,7 +28,11 @@ export default async function LandingPage() {
 
   let username: string | null = null;
   if (email) {
-    username = await resolveUsername(email);
+    try {
+      username = await resolveUsername(email);
+    } catch {
+      username = null;
+    }
   }
 
   return (

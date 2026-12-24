@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { kv } from '@vercel/kv';
+import { kv } from '@/app/lib/kv';
 import { getBotResponse } from '../../lib/bot-logic';
 import { chatRatelimit } from '../../lib/ratelimit';
 import { getIdentity, matchesIdentity } from '@/app/lib/identity';
@@ -18,7 +18,7 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
 
-    const { id, message, from, to, type, meta, status } = await req.json();
+    const { id, message, from, to, type, meta, status, replyTo } = await req.json();
 
     if ((!message && !type) || !from) {
       return NextResponse.json({ error: 'Missing message or from' }, { status: 400 });
@@ -36,7 +36,22 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: 'Too many messages. Please slow down.' }, { status: 429 });
     }
 
-    const newMessage: Record<string, any> = {
+    const sanitizedReplyTo =
+      replyTo &&
+      typeof replyTo === 'object' &&
+      typeof replyTo.id === 'string' &&
+      replyTo.id.trim() &&
+      typeof replyTo.from === 'string' &&
+      replyTo.from.trim()
+        ? {
+            id: replyTo.id.trim().slice(0, 80),
+            from: replyTo.from.trim().slice(0, 64),
+            text: typeof replyTo.text === 'string' ? replyTo.text.slice(0, 200) : '',
+            ...(typeof replyTo.type === 'string' ? { type: replyTo.type.slice(0, 24) } : {}),
+          }
+        : undefined;
+
+    const newMessage: Record<string, unknown> = {
       id: id || Math.random().toString(36).slice(2),
       from,
       fromEmail: fromEmail || '',
@@ -45,6 +60,7 @@ export async function POST(req: NextRequest) {
       status: status || 'sent',
       ...(type && { type }),
       ...(meta && { meta }),
+      ...(sanitizedReplyTo && { replyTo: sanitizedReplyTo }),
     };
 
     // Short human-readable summary used by both the in-app popup and the

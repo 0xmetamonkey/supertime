@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useEffect, useState } from 'react';
-import { MessageSquare, Search } from 'lucide-react';
+import { ArrowLeft, MessageSquare, Search } from 'lucide-react';
 
 interface Conversation {
   with: string;
@@ -15,6 +15,7 @@ interface MessagesPanelProps {
   username: string;
   activeChatUser: string | null;
   onSelectChat: (username: string) => void;
+  onBack?: () => void;
   unreadFrom?: Set<string>;
 }
 
@@ -34,7 +35,7 @@ function formatMessageDate(timestamp: number | string | Date): string {
   }
 }
 
-export default function MessagesPanel({ username, activeChatUser, onSelectChat, unreadFrom }: MessagesPanelProps) {
+export default function MessagesPanel({ username, activeChatUser, onSelectChat, onBack, unreadFrom }: MessagesPanelProps) {
   const [conversations, setConversations] = useState<Conversation[]>([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
@@ -59,7 +60,19 @@ export default function MessagesPanel({ username, activeChatUser, onSelectChat, 
     <div className="chat-messages-panel bg-surface">
       {/* Panel Header */}
       <div className="px-5 pt-5 pb-3 shrink-0">
-        <h2 className="text-lg font-semibold text-foreground mb-3">Messages</h2>
+        <div className="flex items-center gap-2.5 mb-3">
+          {onBack && (
+            <button
+              type="button"
+              onClick={onBack}
+              aria-label="Back to dashboard"
+              className="p-1.5 -ml-1.5 rounded-full text-muted hover:text-foreground hover:bg-background transition-colors cursor-pointer"
+            >
+              <ArrowLeft className="w-5 h-5" />
+            </button>
+          )}
+          <h2 className="text-lg font-semibold text-foreground">Messages</h2>
+        </div>
         {/* Search bar */}
         <div className="relative">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted" />
@@ -87,7 +100,7 @@ export default function MessagesPanel({ username, activeChatUser, onSelectChat, 
             </p>
           </div>
         ) : (
-          <div className="px-2 pb-2">
+          <div>
             {filtered.map((conv, i) => {
               const isActive = activeChatUser === conv.with;
               const isUnread = unreadFrom?.has(conv.with.toLowerCase());
@@ -95,10 +108,12 @@ export default function MessagesPanel({ username, activeChatUser, onSelectChat, 
                 <button
                   key={i}
                   onClick={() => onSelectChat(conv.with)}
-                  className={`conversation-item w-full text-left flex items-center gap-3 px-3 py-3 rounded-xl transition-all ${
+                  className={`conversation-item w-full text-left flex items-center gap-3 px-4 py-3.5 transition-all ${
                     isActive
-                      ? 'bg-background shadow-sm'
-                      : 'hover:bg-background/60'
+                      ? 'bg-background'
+                      : isUnread
+                        ? 'bg-neo-pink/[0.04] hover:bg-neo-pink/[0.08]'
+                        : 'hover:bg-background/60'
                   }`}
                 >
                   {/* Avatar */}

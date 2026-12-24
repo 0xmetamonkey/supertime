@@ -53,6 +53,7 @@ import IntroVideoModal from '../components/IntroVideoModal';
 import MoveMeModal from '../components/MoveMeModal';
 import { MoveMeConfig, MoveMeSupporter } from '../lib/moveme';
 import { startRingbackTone, unlockSoundEffects, type CallToneController } from '../utils/soundEffects';
+import { getContrastForeground } from '../lib/theme';
 
 interface CreatorClientProps {
   username: string,
@@ -78,10 +79,12 @@ interface CreatorClientProps {
   studioMode?: 'solitude' | 'theatre' | 'private';
   _ablySignaling?: any; // Injected from CreatorWrapper for real-time signaling
   bio?: string;
+  displayName?: string;
   subscriptionPrice?: number;
   subscriptionBenefits?: string[];
   moveMe?: MoveMeConfig | null;
   moveMeSupporters?: MoveMeSupporter[];
+  accentColor?: string | null;
 }
 
 // FAQ Accordion component for public profile
@@ -149,10 +152,12 @@ export default function CreatorClient({
   studioMode = 'solitude',
   _ablySignaling,
   bio = "",
+  displayName = "",
   subscriptionPrice = 199,
   subscriptionBenefits = [],
   moveMe: initialMoveMe = null,
-  moveMeSupporters: initialMoveMeSupporters = []
+  moveMeSupporters: initialMoveMeSupporters = [],
+  accentColor = null,
 }: CreatorClientProps) {
   const { user: clerkUser, isLoaded } = useUser();
   const { openSignIn } = useClerk();
@@ -950,7 +955,18 @@ export default function CreatorClient({
   };
 
   return (
-    <div className="min-h-screen bg-background text-foreground font-sans selection:bg-neo-pink selection:text-white pb-20">
+    <div
+      data-custom-accent={accentColor ? 'true' : undefined}
+      style={
+        accentColor
+          ? ({
+              '--accent': accentColor,
+              '--accent-fg': getContrastForeground(accentColor),
+            } as React.CSSProperties)
+          : undefined
+      }
+      className="min-h-screen bg-background text-foreground font-sans selection:bg-neo-pink selection:text-white pb-20"
+    >
       <Script src="https://checkout.razorpay.com/v1/checkout.js" />
       <AnimatePresence>
         {errorMsg && (
@@ -1972,8 +1988,10 @@ export default function CreatorClient({
         isOpen={showQRModal}
         onClose={() => setShowQRModal(false)}
         username={username}
+        displayName={displayName}
         profileImage={profileImage}
         bio={bio}
+        accentColor={accentColor}
       />
 
       {/* Net Worth & Creative Wealth Modal */}

@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState } from 'react';
+import { createPortal } from 'react-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import { X, Check } from 'lucide-react';
 import { useUser } from '@clerk/nextjs';
@@ -76,7 +77,7 @@ export default function UpgradeModal({ isOpen, onClose }: UpgradeModalProps) {
     }
   };
 
-  return (
+  const modal = (
     <AnimatePresence>
       <div className="fixed inset-0 z-50 flex items-center justify-center p-4 select-none">
         {/* Backdrop */}
@@ -272,4 +273,7 @@ export default function UpgradeModal({ isOpen, onClose }: UpgradeModalProps) {
       </div>
     </AnimatePresence>
   );
+
+  if (typeof document === 'undefined') return null;
+  return createPortal(modal, document.body);
 }

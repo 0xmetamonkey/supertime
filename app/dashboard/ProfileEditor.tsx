@@ -33,6 +33,7 @@ import IntroVideoRecorderModal from '../components/IntroVideoRecorderModal';
 import IntroVideoModal from '../components/IntroVideoModal';
 import { useRouter } from 'next/navigation';
 import { useAlertDialog } from '../components/AlertDialog';
+import { useTheme } from '../components/ThemeProvider';
 import {
   MoveDirection,
   MoveMeConfig,
@@ -58,6 +59,7 @@ interface ProfileEditorProps {
 
 export default function ProfileEditor({ username, initialSettings }: ProfileEditorProps) {
   const router = useRouter();
+  const { accentColor } = useTheme();
   const [profileImage, setProfileImage] = useState(initialSettings.profileImage || '');
   const [coverImage, setCoverImage] = useState(initialSettings.coverImage || '');
   const [introVideo, setIntroVideo] = useState(initialSettings.introVideo || '');
@@ -427,7 +429,7 @@ export default function ProfileEditor({ username, initialSettings }: ProfileEdit
             </span>
           </div>
           <p className="text-xs text-gray-500 dark:text-muted mb-4 leading-relaxed">
-            Record or upload a 30-second video introducing yourself, your craft, and what fans can book with you. Fans can watch it directly by tapping your avatar story ring or intro button.
+            Record or upload a 30-second video introducing yourself, your craft, and what believers can book with you. Anyone can watch it directly by tapping your avatar story ring or intro button.
           </p>
 
           {introVideo ? (
@@ -599,7 +601,7 @@ export default function ProfileEditor({ username, initialSettings }: ProfileEdit
             )}
           </div>
           <p className="text-xs text-gray-500 dark:text-muted mb-4 leading-relaxed">
-            Replaces the generic tip jar. Tell fans if you&apos;re moving inwards (studio monitors, gear, craft) or outwards (Himachal, Goa, Mars) so they can donate directly toward your move.
+            Replaces the generic tip jar. Tell believers if you&apos;re moving inwards (studio monitors, gear, craft) or outwards (Himachal, Goa, Mars) so they can donate directly toward your move.
           </p>
 
           <div className="grid grid-cols-2 gap-3 mb-4">
@@ -872,6 +874,7 @@ export default function ProfileEditor({ username, initialSettings }: ProfileEdit
                   bio={bio}
                   displayName={displayName}
                   moveMe={currentMoveMePreview}
+                  accentColor={accentColor}
                   isPreview={true}
                   isLive={true}
                 />

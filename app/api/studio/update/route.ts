@@ -1,9 +1,11 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { kv } from '@vercel/kv';
+import { kv } from '@/app/lib/kv';
 import { currentUser } from "@clerk/nextjs/server";
 import { revalidateTag, revalidatePath } from 'next/cache';
 import { MoveMeConfig, sanitizeMoveMeInput } from '@/app/lib/moveme';
 import { trackPlatformEvent } from '@/app/lib/analytics';
+import { getPlanStatus } from '@/app/lib/quotas';
+import { isFreeAccentPreset, normalizeAccentHex } from '@/app/lib/theme';
 
 export async function POST(req: NextRequest) {
   const user = await currentUser();
@@ -14,7 +16,7 @@ export async function POST(req: NextRequest) {
 
   const email = emailAddr.toLowerCase();
   const requestData = await req.json();
-  const { socials, videoRate, audioRate, isLive, isAcceptingCalls, templates, availability, artifact, roomType, isRoomFree, mode, faqs, upiId, displayName, videoProvider, bio, subscriptionPrice, subscriptionBenefits, introVideo, moveMe } = requestData;
+  const { socials, videoRate, audioRate, hourlyRate, dailyRate, weeklyRate, monthlyRate, isLive, isAcceptingCalls, templates, availability, artifact, roomType, isRoomFree, mode, faqs, upiId, displayName, videoProvider, bio, subscriptionPrice, subscriptionBenefits, introVideo, moveMe, accentColor } = requestData;
 
   let savedMoveMe: MoveMeConfig | null | undefined = undefined;
 
@@ -36,6 +38,27 @@ export async function POST(req: NextRequest) {
           return NextResponse.json({ error: 'Audio rate must be between 10 and 1,000,000 tokens/min' }, { status: 400 });
         }
         await kv.set(`user:${email}:rate:audio`, parsedAudio);
+      }
+      const extendedRateFields = [
+        { key: 'hourly', value: hourlyRate, label: 'Hourly rate' },
+        { key: 'daily', value: dailyRate, label: 'Daily rate' },
+        { key: 'weekly', value: weeklyRate, label: 'Weekly rate' },
+        { key: 'monthly', value: monthlyRate, label: 'Monthly rate' },
+      ];
+      for (const field of extendedRateFields) {
+        if (field.value === undefined) continue;
+        if (field.value === null || field.value === '' || Number(field.value) === 0) {
+          await kv.del(`user:${email}:rate:${field.key}`);
+        } else {
+          const parsed = Math.round(Number(field.value));
+          if (!Number.isFinite(parsed) || parsed < 10 || parsed > 10000000) {
+            return NextResponse.json(
+              { error: `${field.label} must be between 10 and 10,000,000 INR` },
+              { status: 400 }
+            );
+          }
+          await kv.set(`user:${email}:rate:${field.key}`, parsed);
+        }
       }
       if (requestData.profileImage !== undefined) {
         if (requestData.profileImage) {
@@ -72,6 +95,24 @@ export async function POST(req: NextRequest) {
       if (subscriptionPrice !== undefined) await kv.set(`user:${email}:subscriptionPrice`, subscriptionPrice);
       if (subscriptionBenefits !== undefined) await kv.set(`user:${email}:subscriptionBenefits`, subscriptionBenefits);
 
+      if (accentColor !== undefined) {
+        if (accentColor === null || accentColor === '') {
+          await kv.del(`user:${email}:accentColor`);
+        } else {
+          const normalizedAccent = normalizeAccentHex(String(accentColor));
+          if (!normalizedAccent) {
+            return NextResponse.json({ error: 'Invalid accent color hex' }, { status: 400 });
+          }
+          if (!isFreeAccentPreset(normalizedAccent)) {
+            const planStatus = await getPlanStatus(email);
+            if (!planStatus.isPro) {
+              return NextResponse.json({ error: 'Custom color picker requires Pro or Pro Plus' }, { status: 403 });
+            }
+          }
+          await kv.set(`user:${email}:accentColor`, normalizedAccent);
+        }
+      }
+
       if (moveMe !== undefined) {
         if (moveMe === null) {
           await kv.del(`user:${email}:moveMe`);
@@ -90,7 +131,7 @@ export async function POST(req: NextRequest) {
       }
 
       if (artifact) {
-        const existingArtifacts = await kv.get(`user:${email}:artifacts`) as any[] || [];
+        const existingArtifacts = (await kv.get<Array<Record<string, unknown>>>(`user:${email}:artifacts`)) || [];
         const newArtifact = {
           id: Math.random().toString(36).slice(2, 9),
           url: artifact,

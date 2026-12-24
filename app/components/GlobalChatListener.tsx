@@ -158,7 +158,7 @@ export default function GlobalChatListener({ username }: { username: string }) {
           ? rawData.message.trim()
           : pingType === 'paid'
           ? 'Wants a paid sesh right now!'
-          : 'Pinged to grab your attention!';
+          : 'Buzzed to grab your attention!';
 
       const currentPath = pathnameRef.current;
       const searchParams = new URLSearchParams(window.location.search);
@@ -566,7 +566,7 @@ export default function GlobalChatListener({ username }: { username: string }) {
                     <span className="truncate">@{popup.from}</span>
                     {popup.isPing && (
                       <span className="text-[10px] font-semibold uppercase tracking-wide px-2 py-0.5 rounded-full bg-[#FACC15]/20 text-amber-600 dark:text-[#FACC15] shrink-0">
-                        {popup.pingType === 'paid' ? 'Paid Sesh' : 'Buzz'}
+                        {popup.pingType === 'paid' ? 'Buzz · Paid' : 'Buzz · Free'}
                       </span>
                     )}
                     {popup.isBeliever && (
@@ -589,7 +589,7 @@ export default function GlobalChatListener({ username }: { username: string }) {
                 </div>
                 <p className="text-xs text-muted mt-1 leading-snug line-clamp-2">
                   {popup.isPing
-                    ? popup.message || 'Pinged to grab your attention!'
+                    ? popup.message || 'Buzzed to grab your attention!'
                     : popup.isBeliever
                       ? `${popup.from} believed in you!${popup.believersCount ? ` · ${popup.believersCount} ${popup.believersCount === 1 ? 'believer' : 'believers'}` : ''}`
                       : popup.text}

@@ -99,6 +99,7 @@ export default function AnalyticsTracker() {
   const errorCountRef = useRef(0);
   const lastViewedPathRef = useRef<string>('');
   const initialMountRef = useRef(true);
+  const lastHeartbeatAtRef = useRef(0);
 
   const actorUsername =
     user?.username ||
@@ -134,7 +135,7 @@ export default function AnalyticsTracker() {
     if (queueRef.current.length >= 10) {
       flushQueue(false);
     } else if (!flushTimerRef.current) {
-      flushTimerRef.current = setTimeout(() => flushQueue(false), 4000);
+      flushTimerRef.current = setTimeout(() => flushQueue(false), 15000);
     }
   };
 
@@ -146,7 +147,8 @@ export default function AnalyticsTracker() {
     const handleClick = (e: MouseEvent) => {
       const target = e.target as HTMLElement | null;
       if (!target) return;
-      const clickable = target.closest('button, a, [role="button"], [data-track]') as HTMLElement | null;
+      // Only track explicitly opted-in CTAs to avoid burning KV/bandwidth on every UI click.
+      const clickable = target.closest('[data-track]') as HTMLElement | null;
       if (!clickable) return;
 
       const path = window.location.pathname;
@@ -191,6 +193,9 @@ export default function AnalyticsTracker() {
 
     const sendHeartbeat = () => {
       if (document.hidden) return;
+      const now = Date.now();
+      if (now - lastHeartbeatAtRef.current < 50_000) return;
+      lastHeartbeatAtRef.current = now;
       const { device, browser, os } = getDeviceInfo();
       sendPayload({
         event: 'heartbeat',
@@ -238,7 +243,7 @@ export default function AnalyticsTracker() {
     document.addEventListener('visibilitychange', handleVisibilityChange);
     window.addEventListener('pagehide', handlePageHide);
 
-    const heartbeatInterval = setInterval(sendHeartbeat, 20000);
+    const heartbeatInterval = setInterval(sendHeartbeat, 60_000);
 
     return () => {
       document.removeEventListener('click', handleClick);

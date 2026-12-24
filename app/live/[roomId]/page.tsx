@@ -1,5 +1,5 @@
 import { Metadata } from 'next';
-import { kv } from "@vercel/kv";
+import { kv } from '@/app/lib/kv';
 import CallRoomClient from './CallRoomClient';
 
 type Props = {

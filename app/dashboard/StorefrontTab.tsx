@@ -588,7 +588,7 @@ export default function StorefrontTab({ username, initialSettings }: StorefrontT
       <div className="w-full h-[1px] bg-border my-12" />
       <div className="grid lg:grid-cols-2 gap-12">
         <div>
-           <h3 className="text-xl font-medium text-foreground">Membership / Inner Circle</h3>
+           <h3 className="text-xl font-medium text-foreground">Believer Circle</h3>
            <p className="text-sm text-muted mb-6">Manage your monthly subscription tier</p>
            
            <div className="bg-surface border border-border rounded-2xl p-6 shadow-sm">
@@ -688,7 +688,7 @@ export default function StorefrontTab({ username, initialSettings }: StorefrontT
                       <div>
                         <label className="text-xs font-medium text-gray-500 block mb-1.5">Description</label>
                         <textarea value={newShowDesc} onChange={e => setNewShowDesc(e.target.value)}
-                          placeholder="Tell fans what to expect..." rows={2}
+                          placeholder="Tell believers what to expect..." rows={2}
                           className="w-full bg-background border border-border rounded-xl p-3 font-medium text-sm text-foreground outline-none focus:bg-surface resize-none" />
                       </div>
                       <div className="grid grid-cols-2 gap-3">

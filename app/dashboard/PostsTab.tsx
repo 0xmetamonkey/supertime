@@ -2,21 +2,27 @@
 
 import React, { useState, useEffect } from 'react';
 import { motion } from 'framer-motion';
-import { Lock, FileText, Send, Trash2, Edit3, Loader2, Sparkles, Plus, Image as ImageIcon } from 'lucide-react';
+import { Lock, FileText, Send, Trash2, Edit3, Loader2, Sparkles, Plus, Image as ImageIcon, Clock, Pin } from 'lucide-react';
 import { useConfirmDialog } from '../components/ConfirmDialog';
 import { useAlertDialog } from '../components/AlertDialog';
 import { uploadMediaFile } from '../lib/mediaUpload';
+import { formatTimeRemaining, postContentHasImage } from '../lib/feedTypes';
 
 interface Post {
   id: string;
   title: string;
   content: string; // Markdown
   isLocked: boolean;
+  isPermanent?: boolean;
+  expiresAt?: number | null;
+  imageExpired?: boolean;
   createdAt: number;
   imageUrl?: string;
+  videoUrl?: string;
+  audioUrl?: string;
 }
 
-export default function FeastTab({ username }: { username: string }) {
+export default function PostsTab({ username }: { username: string }) {
   const [posts, setPosts] = useState<Post[]>([]);
   const [loading, setLoading] = useState(true);
   const [isEditorOpen, setIsEditorOpen] = useState(false);
@@ -26,6 +32,7 @@ export default function FeastTab({ username }: { username: string }) {
   const [title, setTitle] = useState('');
   const [content, setContent] = useState('');
   const [isLocked, setIsLocked] = useState(false);
+  const [isPermanent, setIsPermanent] = useState(false);
   const [imageUrl, setImageUrl] = useState('');
   const [isSaving, setIsSaving] = useState(false);
   const [isUploading, setIsUploading] = useState(false);
@@ -58,12 +65,14 @@ export default function FeastTab({ username }: { username: string }) {
       setTitle(post.title);
       setContent(post.content);
       setIsLocked(post.isLocked);
+      setIsPermanent(post.isPermanent === true || (!post.expiresAt && post.isPermanent !== false));
       setImageUrl(post.imageUrl || '');
     } else {
       setEditingId(null);
       setTitle('');
       setContent('');
       setIsLocked(false);
+      setIsPermanent(false);
       setImageUrl('');
     }
     setIsEditorOpen(true);
@@ -118,6 +127,7 @@ export default function FeastTab({ username }: { username: string }) {
             title: title.trim(),
             content: content.trim(),
             isLocked,
+            isPermanent,
             imageUrl
           }
         })
@@ -181,7 +191,7 @@ export default function FeastTab({ username }: { username: string }) {
         <>
           <div className="flex justify-between items-center mb-6">
             <div>
-              <h2 className="text-xl font-semibold text-foreground">The Feast</h2>
+              <h2 className="text-xl font-semibold text-foreground">Posts</h2>
               <p className="text-sm text-muted">Publish exclusive articles, thoughts, and updates.</p>
             </div>
             <button
@@ -197,7 +207,7 @@ export default function FeastTab({ username }: { username: string }) {
               <div className="col-span-full py-16 text-center bg-surface border border-dashed border-border rounded-2xl">
                 <FileText className="w-8 h-8 text-muted mx-auto mb-3 opacity-50" />
                 <h3 className="text-foreground font-medium mb-1">No posts yet</h3>
-                <p className="text-sm text-muted">Start writing your first feast to share with your audience.</p>
+                <p className="text-sm text-muted">Start writing your first post or share a recording from your archive.</p>
               </div>
             ) : (
               posts.map(post => (
@@ -205,9 +215,39 @@ export default function FeastTab({ username }: { username: string }) {
                   {post.imageUrl && (
                     <img src={post.imageUrl} alt="" className="w-full h-32 object-cover rounded-xl mb-4" />
                   )}
-                  <div className="flex justify-between items-start mb-2">
-                    <h3 className="font-semibold text-foreground line-clamp-1 pr-4">{post.title}</h3>
-                    {post.isLocked && <Lock className="w-4 h-4 text-amber-500 shrink-0" />}
+                  {post.videoUrl && (
+                    <video
+                      src={post.videoUrl}
+                      controls
+                      playsInline
+                      className="w-full max-h-56 bg-black object-contain rounded-xl mb-4"
+                    />
+                  )}
+                  {post.audioUrl && (
+                    <audio
+                      src={post.audioUrl}
+                      controls
+                      className="w-full h-10 mb-4"
+                    />
+                  )}
+                  <div className="flex justify-between items-start gap-2 mb-2">
+                    <h3 className="font-semibold text-foreground line-clamp-1 pr-2">{post.title}</h3>
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      {post.expiresAt && !post.isPermanent && !post.imageExpired && (
+                        <span
+                          className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-semibold bg-rose-500/10 text-rose-500 tabular-nums"
+                          suppressHydrationWarning
+                        >
+                          <Clock className="w-3 h-3" /> {formatTimeRemaining(post.expiresAt)}
+                        </span>
+                      )}
+                      {post.imageExpired && (
+                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-semibold bg-background border border-border text-muted">
+                          <Clock className="w-3 h-3" /> Expired
+                        </span>
+                      )}
+                      {post.isLocked && <Lock className="w-4 h-4 text-amber-500 shrink-0" />}
+                    </div>
                   </div>
                   <p className="text-sm text-muted line-clamp-2 mb-4 flex-1">
                     {post.content.replace(/!\[.*?\]\(.*?\)/g, '').replace(/<[^>]+>/g, '').replace(/[#*`_]/g, '').trim()}
@@ -236,7 +276,7 @@ export default function FeastTab({ username }: { username: string }) {
           <div className="border-b border-border p-6 flex justify-between items-center bg-background/50">
             <h2 className="text-lg font-semibold text-foreground flex items-center gap-2">
               <FileText className="w-5 h-5 text-muted" /> 
-              {editingId ? 'Edit Post' : 'New Feast'}
+              {editingId ? 'Edit Post' : 'New Post'}
             </h2>
             <div className="flex items-center gap-3">
               <button 
@@ -266,12 +306,27 @@ export default function FeastTab({ username }: { username: string }) {
               />
             </div>
 
-            <div className="flex gap-4 items-center">
+            <div className="flex flex-wrap gap-3 items-center">
               <label className="flex items-center gap-2 px-4 py-2 bg-background border border-border rounded-xl cursor-pointer hover:bg-surface transition-colors">
                 {isUploading ? <Loader2 className="w-4 h-4 animate-spin text-muted" /> : <ImageIcon className="w-4 h-4 text-muted" />}
                 <span className="text-xs font-medium text-foreground">{imageUrl ? 'Change Cover' : 'Add Cover'}</span>
                 <input type="file" accept="image/png, image/jpeg, image/webp" onChange={handleUploadImage} className="hidden" />
               </label>
+
+              {postContentHasImage(content, imageUrl) && (
+                <button
+                  type="button"
+                  onClick={() => setIsPermanent(!isPermanent)}
+                  className={`flex items-center gap-2 px-4 py-2 border rounded-xl transition-colors text-xs font-medium cursor-pointer ${
+                    isPermanent
+                      ? 'bg-emerald-500/10 border-emerald-500/40 text-emerald-700 dark:text-emerald-400'
+                      : 'bg-rose-500/10 border-rose-500/30 text-rose-600 dark:text-rose-400'
+                  }`}
+                >
+                  {isPermanent ? <Pin className="w-4 h-4" /> : <Clock className="w-4 h-4" />}
+                  {isPermanent ? 'Keep photo permanently' : 'Photo expires in 24h'}
+                </button>
+              )}
 
               <button
                 onClick={() => setIsLocked(!isLocked)}

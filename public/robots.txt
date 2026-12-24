@@ -1,46 +1,144 @@
-# robots.txt configuration for Supertime
+# robots.txt configuration for Supertime (https://supertime.wtf)
 
 User-agent: *
-Disallow: /api/
-Disallow: /studio/
-Disallow: /dashboard/
-Disallow: /chat/
-Disallow: /live/
-Disallow: /talktime/
-Disallow: /setup/
-Disallow: /history/
-Disallow: /sentry-example-page/
-Disallow: /admin/
-Disallow: /roulette/
-Disallow: /hourglass/
-Disallow: /wallet/
-
-# Allow indexing of public storefronts, creator directory, and marketing pages
 Allow: /
-Allow: /explore
-Allow: /about
+Allow: /supertalk
 Allow: /supertalks
+Allow: /omegle-alternative
+Allow: /compare/omegle-alternatives
+Allow: /explore
+Allow: /feed
+Allow: /notes
+Allow: /about
 Allow: /pricing
 Allow: /roadmap
 Allow: /protocol
 Allow: /terms
 Allow: /privacy
 Allow: /llms.txt
+Allow: /llms-full.txt
+Disallow: /api/
+Disallow: /dashboard/
+Disallow: /studio/
+Disallow: /admin/
+Disallow: /chat/
+Disallow: /live/
+Disallow: /talktime/
+Disallow: /setup/
+Disallow: /history/
+Disallow: /roulette/
+Disallow: /hourglass/
+Disallow: /wallet/
+Disallow: /sign-in/
+Disallow: /sign-up/
+Disallow: /sentry-example-page/
 
-# Explicitly welcome AI search & GEO crawlers
-User-agent: GPTBot
+# Explicitly welcome Google, OpenAI, Perplexity, Anthropic, and Apple crawlers
+User-agent: Googlebot
 Allow: /
-
-User-agent: ChatGPT-User
-Allow: /
-
-User-agent: ClaudeBot
-Allow: /
-
-User-agent: PerplexityBot
-Allow: /
+Disallow: /api/
+Disallow: /dashboard/
+Disallow: /studio/
+Disallow: /admin/
+Disallow: /chat/
+Disallow: /live/
+Disallow: /talktime/
+Disallow: /setup/
+Disallow: /history/
+Disallow: /roulette/
+Disallow: /hourglass/
+Disallow: /wallet/
+Disallow: /sign-in/
+Disallow: /sign-up/
 
 User-agent: Google-Extended
 Allow: /
+Disallow: /api/
+Disallow: /dashboard/
+Disallow: /studio/
+Disallow: /admin/
+Disallow: /chat/
+Disallow: /live/
+Disallow: /talktime/
+Disallow: /setup/
+Disallow: /history/
+Disallow: /roulette/
+Disallow: /hourglass/
+Disallow: /wallet/
+
+User-agent: OAI-SearchBot
+Allow: /
+Disallow: /api/
+Disallow: /dashboard/
+Disallow: /studio/
+Disallow: /admin/
+Disallow: /chat/
+Disallow: /live/
+Disallow: /talktime/
+Disallow: /setup/
+Disallow: /history/
+Disallow: /roulette/
+Disallow: /hourglass/
+Disallow: /wallet/
+
+User-agent: GPTBot
+Allow: /
+Disallow: /api/
+Disallow: /dashboard/
+Disallow: /studio/
+Disallow: /admin/
+Disallow: /chat/
+Disallow: /live/
+Disallow: /talktime/
+Disallow: /setup/
+Disallow: /history/
+Disallow: /roulette/
+Disallow: /hourglass/
+Disallow: /wallet/
+
+User-agent: PerplexityBot
+Allow: /
+Disallow: /api/
+Disallow: /dashboard/
+Disallow: /studio/
+Disallow: /admin/
+Disallow: /chat/
+Disallow: /live/
+Disallow: /talktime/
+Disallow: /setup/
+Disallow: /history/
+Disallow: /roulette/
+Disallow: /hourglass/
+Disallow: /wallet/
+
+User-agent: ClaudeBot
+Allow: /
+Disallow: /api/
+Disallow: /dashboard/
+Disallow: /studio/
+Disallow: /admin/
+Disallow: /chat/
+Disallow: /live/
+Disallow: /talktime/
+Disallow: /setup/
+Disallow: /history/
+Disallow: /roulette/
+Disallow: /hourglass/
+Disallow: /wallet/
+
+User-agent: Applebot
+Allow: /
+Disallow: /api/
+Disallow: /dashboard/
+Disallow: /studio/
+Disallow: /admin/
+Disallow: /chat/
+Disallow: /live/
+Disallow: /talktime/
+Disallow: /setup/
+Disallow: /history/
+Disallow: /roulette/
+Disallow: /hourglass/
+Disallow: /wallet/
 
 Sitemap: https://supertime.wtf/sitemap.xml

@@ -79,7 +79,7 @@ export default function SetupChecklist({ username, initialSettings, onNavigateTa
     {
       id: 'socials',
       label: 'Add social links',
-      description: 'Connect your Instagram, X, YouTube, or website so fans can find you everywhere.',
+      description: 'Connect your Instagram, X, YouTube, or website so believers can find you everywhere.',
       icon: Globe,
       isComplete: !!(
         initialSettings?.socials?.instagram ||

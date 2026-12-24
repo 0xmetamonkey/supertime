@@ -108,7 +108,7 @@ The creator's nerve center. Live/offline toggle, call availability toggle, TalkT
 A rich-media capture pad that lives inside the Studio. Text, camera shots, file drops. Now has the `/ TalkTime` shortcut embedded in its toolbar.
 
 ### 7. Payments & Wallet
-Razorpay handles checkout (booking pre-payments and digital product purchases). The platform takes a 10% commission. Creator withdrawals go through a UPI ID withdrawal request flow. All balances are tracked in KV ledgers, not in a traditional database.
+Razorpay handles checkout (booking pre-payments and digital product purchases). The platform takes a 20% commission. Creator withdrawals go through a UPI ID withdrawal request flow. All balances are tracked in KV ledgers, not in a traditional database.
 
 ---
 

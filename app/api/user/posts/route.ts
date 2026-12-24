@@ -1,9 +1,48 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { kv } from '@vercel/kv';
-import { auth, currentUser } from "@clerk/nextjs/server";
+import { revalidateTag } from 'next/cache';
+import { auth, currentUser } from '@clerk/nextjs/server';
+import Ably from 'ably';
+import { kv, hasKV } from '@/app/lib/kv';
 import { resolveUsername } from '@/app/actions';
+import {
+  EPHEMERAL_MEDIA_TTL_MS,
+  postContentHasImage,
+  resolvePostMediaExpiry,
+} from '@/app/lib/feedTypes';
 
-async function resolveAuthenticatedUsername(): Promise<{ username: string | null; reason?: 'unauthorized' | 'no_email' | 'no_username' }> {
+type StoredUserPost = Record<string, unknown> & {
+  id?: string | number;
+  title?: string;
+  content?: string;
+  imageUrl?: string;
+  audioUrl?: string;
+  videoUrl?: string;
+  isLocked?: boolean;
+  isPermanent?: boolean;
+  expiresAt?: number | null;
+  imageExpired?: boolean;
+  createdAt?: number;
+  updatedAt?: number;
+};
+
+async function broadcastFeedEvent(
+  event: 'post-created' | 'post-updated' | 'post-deleted',
+  payload: Record<string, unknown>
+) {
+  const apiKey = process.env.ABLY_API_KEY;
+  if (!apiKey) return;
+  try {
+    const rest = new Ably.Rest(apiKey);
+    await rest.channels.get('global-feed').publish(event, payload);
+  } catch (err) {
+    console.warn('[Feed] Ably broadcast skipped:', err);
+  }
+}
+
+async function resolveAuthenticatedUsername(): Promise<{
+  username: string | null;
+  reason?: 'unauthorized' | 'no_email' | 'no_username';
+}> {
   const [user, authState] = await Promise.all([currentUser(), auth()]);
   if (!user && !authState?.userId) {
     return { username: null, reason: 'unauthorized' };
@@ -33,7 +72,7 @@ async function resolveAuthenticatedUsername(): Promise<{ username: string | null
   }
 
   // Fallback: verify owner:<clerk_username> matches one of the signed-in user's emails
-  if (process.env.KV_URL && user?.username) {
+  if (hasKV && user?.username) {
     const handle = user.username.toLowerCase().trim();
     const ownerEmail = (await kv.get<string>(`owner:${handle}`))?.toLowerCase().trim();
     if (ownerEmail && candidateEmails.has(ownerEmail)) {
@@ -51,12 +90,16 @@ export async function GET(req: NextRequest) {
     const username = searchParams.get('username');
     if (!username) return NextResponse.json({ error: 'Missing username' }, { status: 400 });
 
-    if (!process.env.KV_URL) {
+    if (!hasKV) {
       return NextResponse.json({ posts: [] });
     }
 
     const key = `user_posts:${username.toLowerCase()}`;
-    const posts = (await kv.get<any[]>(key)) || [];
+    const rawPosts = (await kv.get<StoredUserPost[]>(key)) || [];
+    const now = Date.now();
+    const posts = rawPosts
+      .map((p) => resolvePostMediaExpiry(p, now))
+      .filter((p): p is StoredUserPost => p !== null);
 
     return NextResponse.json({ posts });
   } catch (error) {
@@ -77,11 +120,11 @@ export async function POST(req: NextRequest) {
     if (!username) {
       return NextResponse.json({ error: 'Please claim a username before publishing posts.' }, { status: 400 });
     }
-    if (!process.env.KV_URL) {
+    if (!hasKV) {
       return NextResponse.json({ error: 'Post storage is not configured.' }, { status: 503 });
     }
 
-    let body: any;
+    let body: { action?: string; post?: Record<string, unknown>; postId?: string | number };
     try {
       body = await req.json();
     } catch {
@@ -89,8 +132,12 @@ export async function POST(req: NextRequest) {
     }
 
     const { action, post, postId } = body || {};
-    const key = `user_posts:${username}`;
-    let posts = (await kv.get<any[]>(key)) || [];
+    const normalizedUsername = username.toLowerCase();
+    const key = `user_posts:${normalizedUsername}`;
+
+    let posts = (await kv.get<StoredUserPost[]>(key)) || [];
+    let savedPost: StoredUserPost | null = null;
+    let feedEvent: 'post-created' | 'post-updated' | 'post-deleted' = 'post-updated';
 
     if (action === 'upsert') {
       if (!post || typeof post !== 'object') {
@@ -101,52 +148,100 @@ export async function POST(req: NextRequest) {
       const content = typeof post.content === 'string' ? post.content.trim() : '';
       const imageUrl = typeof post.imageUrl === 'string' ? post.imageUrl.trim() : '';
       const audioUrl = typeof post.audioUrl === 'string' ? post.audioUrl.trim() : '';
+      const videoUrl = typeof post.videoUrl === 'string' ? post.videoUrl.trim() : '';
 
-      if (!title && !content && !imageUrl && !audioUrl) {
+      if (!title && !content && !imageUrl && !audioUrl && !videoUrl) {
         return NextResponse.json({ error: 'Post content or media is required.' }, { status: 400 });
       }
 
-      const normalizedId = String(post.id || Date.now());
       const now = Date.now();
-      const existingIndex = posts.findIndex((p) => String(p.id) === normalizedId);
+      const targetId = String(post.id || now);
+      const existingIndex = posts.findIndex((p) => String(p.id) === targetId);
 
-      const normalizedPost = {
+      const normalizedPost: Partial<StoredUserPost> = {
         ...post,
-        id: normalizedId,
+        id: targetId,
         title: title || 'Untitled Post',
         content,
         imageUrl: imageUrl || undefined,
         audioUrl: audioUrl || undefined,
+        videoUrl: videoUrl || undefined,
         isLocked: Boolean(post.isLocked),
       };
 
       if (existingIndex >= 0) {
-        posts[existingIndex] = {
-          ...posts[existingIndex],
+        const existing = posts[existingIndex];
+        const mergedContent =
+          typeof normalizedPost.content === 'string' ? normalizedPost.content : existing.content;
+        const mergedImageUrl =
+          normalizedPost.imageUrl !== undefined ? normalizedPost.imageUrl : existing.imageUrl;
+        const hasImage = postContentHasImage(mergedContent, mergedImageUrl);
+
+        let nextIsPermanent = existing.isPermanent;
+        let nextExpiresAt = existing.expiresAt ?? null;
+
+        if (post.isPermanent === true) {
+          nextIsPermanent = true;
+          nextExpiresAt = null;
+        } else if (post.isPermanent === false) {
+          nextIsPermanent = false;
+          if (hasImage) {
+            const existingExp = typeof existing.expiresAt === 'number' ? existing.expiresAt : 0;
+            nextExpiresAt = existingExp > now ? existingExp : now + EPHEMERAL_MEDIA_TTL_MS;
+          } else {
+            nextExpiresAt = null;
+          }
+        }
+
+        const entry: StoredUserPost = {
+          ...existing,
           ...normalizedPost,
-          createdAt: posts[existingIndex].createdAt || now,
+          id: targetId,
+          isPermanent: nextIsPermanent,
+          expiresAt: nextExpiresAt,
+          imageExpired: post.isPermanent === true ? false : existing.imageExpired,
+          createdAt: existing.createdAt || now,
           updatedAt: now,
         };
+        savedPost = entry;
+        posts[existingIndex] = entry;
+        feedEvent = 'post-updated';
       } else {
-        posts.unshift({
-          ...normalizedPost,
-          createdAt: Number(post.createdAt) || now,
-        });
-      }
+        const hasImage = postContentHasImage(content, imageUrl || undefined);
+        const isPermanent = post.isPermanent === true;
+        const expiresAt = hasImage && !isPermanent ? now + EPHEMERAL_MEDIA_TTL_MS : null;
 
-      await kv.set(key, posts);
-      const savedPost = existingIndex >= 0 ? posts[existingIndex] : posts[0];
-      return NextResponse.json({ success: true, post: savedPost, posts });
+        const entry: StoredUserPost = {
+          ...normalizedPost,
+          id: targetId,
+          isPermanent,
+          expiresAt,
+          createdAt: Number(post.createdAt) || now,
+        };
+        savedPost = entry;
+        posts.unshift(entry);
+        feedEvent = 'post-created';
+      }
     } else if (action === 'delete') {
       if (!postId) {
         return NextResponse.json({ error: 'Missing postId' }, { status: 400 });
       }
       posts = posts.filter((p) => String(p.id) !== String(postId));
-      await kv.set(key, posts);
-      return NextResponse.json({ success: true, posts });
+      feedEvent = 'post-deleted';
+    } else {
+      return NextResponse.json({ error: 'Invalid action' }, { status: 400 });
     }
 
-    return NextResponse.json({ error: 'Invalid action' }, { status: 400 });
+    await kv.set(key, posts);
+    revalidateTag('global-feed', 'max');
+
+    void broadcastFeedEvent(feedEvent, {
+      username: normalizedUsername,
+      postId: savedPost ? savedPost.id : String(postId || ''),
+      createdAt: savedPost ? savedPost.createdAt : Date.now(),
+    });
+
+    return NextResponse.json({ success: true, post: savedPost, posts });
   } catch (error) {
     console.error('Error modifying posts:', error);
     return NextResponse.json({ error: 'Failed to save post. Please try again.' }, { status: 500 });

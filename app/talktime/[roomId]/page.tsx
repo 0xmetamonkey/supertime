@@ -24,7 +24,7 @@ interface TalkTimeSession {
 
 async function getSession(roomId: string): Promise<TalkTimeSession | null> {
   try {
-    const { kv } = await import('@vercel/kv');
+    const { kv } = await import('@/app/lib/kv');
     const session = await kv.get(`meeting:${roomId}`);
     return session as TalkTimeSession | null;
   } catch {

@@ -162,9 +162,10 @@ export default function AdminClient() {
     window.history.replaceState({}, '', url.toString());
   };
 
-  const fetchAnalytics = useCallback(async () => {
+  const fetchAnalytics = useCallback(async (forceFresh = false) => {
     try {
-      const res = await fetch(`/api/admin/analytics?range=${range}`, { cache: 'no-store' });
+      const url = `/api/admin/analytics?range=${range}${forceFresh ? '&fresh=1' : ''}`;
+      const res = await fetch(url, { cache: 'no-store' });
       if (!res.ok) return;
       const data: AnalyticsPayload = await res.json();
 
@@ -189,9 +190,10 @@ export default function AdminClient() {
     }
   }, [range, triggerMoneyAlert]);
 
-  const fetchAdminData = useCallback(async () => {
+  const fetchAdminData = useCallback(async (forceFresh = false) => {
     try {
-      const res = await fetch('/api/admin/data', { cache: 'no-store' });
+      const url = forceFresh ? '/api/admin/data?fresh=1' : '/api/admin/data';
+      const res = await fetch(url, { cache: 'no-store' });
       if (!res.ok) return;
       const data = await res.json();
       setUsers(data.users || []);
@@ -205,7 +207,7 @@ export default function AdminClient() {
 
   const handleManualRefresh = async () => {
     setIsRefreshing(true);
-    await Promise.all([fetchAnalytics(), fetchAdminData()]);
+    await Promise.all([fetchAnalytics(true), fetchAdminData(true)]);
     setIsRefreshing(false);
   };
 
@@ -217,17 +219,16 @@ export default function AdminClient() {
     fetchAdminData();
   }, [fetchAdminData]);
 
+  // Ably handles live telemetry & heartbeats in real time; only fall back to
+  // slow polling (2 min) when Ably is disconnected so we don't hammer Redis.
   useEffect(() => {
-    if (!isLive) return;
+    if (!isLive || ablyConnected) return;
     const interval = setInterval(() => {
       if (typeof document !== 'undefined' && document.hidden) return;
       fetchAnalytics();
-      if (activeTab === 'users' || activeTab === 'withdrawals') {
-        fetchAdminData();
-      }
-    }, 10000);
+    }, 120_000);
     return () => clearInterval(interval);
-  }, [isLive, activeTab, fetchAnalytics, fetchAdminData]);
+  }, [isLive, ablyConnected, fetchAnalytics]);
 
   const adminEmail = user?.primaryEmailAddress?.emailAddress?.toLowerCase();
   const adminClientId = user?.username?.toLowerCase() || adminEmail?.split('@')[0] || '';
@@ -268,7 +269,7 @@ export default function AdminClient() {
         });
       }
       const nextSessions = Array.from(map.values()).sort((a, b) => b.lastSeenAt - a.lastSeenAt);
-      const activeNowCount = nextSessions.filter((s) => now - s.lastSeenAt <= 60_000).length;
+      const activeNowCount = nextSessions.filter((s) => now - s.lastSeenAt <= 90_000).length;
       return {
         ...prev,
         live: {
