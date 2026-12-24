@@ -178,9 +178,9 @@ export default function MessageBubble({ message, isMe, formatTime, onStartCall, 
   };
 
   return (
-    <div className={`flex ${isMe ? 'justify-end' : 'justify-start'} mb-2 animate-fade-in`}>
+    <div className={`flex ${isMe ? 'justify-end' : 'justify-start'} mb-2 animate-fade-in min-w-0`}>
       <div
-        className={`max-w-[80%] sm:max-w-[65%] px-4 py-3 shadow-sm ${
+        className={`max-w-[82%] sm:max-w-[65%] min-w-0 overflow-hidden px-4 py-3 shadow-sm ${
           isMe ? 'bubble-outgoing' : 'bubble-incoming'
         }`}
       >
@@ -196,7 +196,7 @@ export default function MessageBubble({ message, isMe, formatTime, onStartCall, 
 
         {/* Text content */}
         {(msgType === 'text' || !msgType) && (
-          renderTruncatedText(message.text, "text-sm leading-relaxed break-words whitespace-pre-wrap")
+          renderTruncatedText(message.text, "text-sm leading-relaxed break-words [overflow-wrap:anywhere] whitespace-pre-wrap")
         )}
 
         {/* Yahoo-style Buzz / Ping Card */}
@@ -212,7 +212,7 @@ export default function MessageBubble({ message, isMe, formatTime, onStartCall, 
               : '');
 
           return (
-            <div className="space-y-2.5 py-0.5 min-w-[210px]">
+            <div className="space-y-2.5 py-0.5 max-w-full min-w-0">
               {/* Top badge row */}
               <div className="flex items-center justify-between gap-2 flex-wrap">
                 <span className="inline-flex items-center gap-1 text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-[#FACC15] text-zinc-950">

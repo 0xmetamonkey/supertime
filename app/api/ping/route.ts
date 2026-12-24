@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { kv } from '@/app/lib/kv';
+import { kv, hasKV } from '@/app/lib/kv';
 import { getIdentity, matchesIdentity } from '@/app/lib/identity';
 import { trackPlatformEvent } from '@/app/lib/analytics';
 import { chatRatelimit } from '@/app/lib/ratelimit';
@@ -7,7 +7,6 @@ import { sendDataPush } from '@/app/lib/push';
 
 const MAX_MESSAGES = 200;
 const TTL_SECONDS = 60 * 60 * 24 * 7; // 7 days
-const hasKV = Boolean(process.env.KV_REST_API_URL && process.env.KV_REST_API_TOKEN);
 
 export async function POST(req: NextRequest) {
   try {

@@ -1,4 +1,4 @@
-import { kv } from '@/app/lib/kv';
+import { kv, hasKV } from '@/app/lib/kv';
 import type Ably from "ably";
 
 export type AnalyticsEvent =
@@ -85,7 +85,11 @@ export interface StreamEventRecord {
   metadata?: Record<string, unknown>;
 }
 
-const hasKV = Boolean(process.env.KV_URL || (process.env.KV_REST_API_URL && process.env.KV_REST_API_TOKEN));
+// Avoid burning Upstash quota from local dev or when explicitly disabled.
+const shouldWriteAnalyticsToKV =
+  hasKV &&
+  process.env.SKIP_KV_ANALYTICS !== "1" &&
+  (process.env.NODE_ENV === "production" || process.env.ENABLE_DEV_KV_ANALYTICS === "1");
 const TTL_45D = 60 * 60 * 24 * 45;
 const TTL_72H = 60 * 60 * 72;
 const TTL_LIVE_SESSION = 180; // 3 minutes
@@ -285,8 +289,13 @@ export async function trackPlatformEvent(input: PlatformEventInput): Promise<voi
   }
 
   try {
-    if (hasKV && !isHeartbeat) {
-      if (input.sessionId && sessionPayload && type !== "session_end" && type !== "ui_click") {
+    if (shouldWriteAnalyticsToKV && !isHeartbeat && type !== "ui_click") {
+      if (
+        input.sessionId &&
+        sessionPayload &&
+        type !== "session_end" &&
+        type !== "client_error"
+      ) {
         const existingSess = await kv.get<LiveSession>(`analytics:live:sess:${input.sessionId}`).catch(() => null);
         if (existingSess) {
           sessionPayload.startedAt = existingSess.startedAt || now;
@@ -308,7 +317,7 @@ export async function trackPlatformEvent(input: PlatformEventInput): Promise<voi
         if (type === "session_end") {
           pipe.zrem("analytics:live:zset", input.sessionId);
           pipe.del(`analytics:live:sess:${input.sessionId}`);
-        } else if (type !== "ui_click") {
+        } else if (type !== "client_error") {
           pipe.zadd("analytics:live:zset", { score: now, member: input.sessionId });
           pipe.set(`analytics:live:sess:${input.sessionId}`, sessionPayload, { ex: TTL_LIVE_SESSION });
           if (Math.random() < 0.05) {
@@ -319,7 +328,9 @@ export async function trackPlatformEvent(input: PlatformEventInput): Promise<voi
 
       if (eventRecord) {
         pipe.lpush("analytics:stream:recent", JSON.stringify(eventRecord));
-        pipe.ltrim("analytics:stream:recent", 0, 299);
+        if (Math.random() < 0.1) {
+          pipe.ltrim("analytics:stream:recent", 0, 299);
+        }
 
         const dailyKey = `analytics:daily:${dateKey}`;
         const hourlyKey = `analytics:hourly:${hourKey}`;
@@ -341,11 +352,6 @@ export async function trackPlatformEvent(input: PlatformEventInput): Promise<voi
         if (type === "page_view" || type === "profile_view") {
           pipe.zincrby(`analytics:pages:${dateKey}`, 1, path);
           expireOnce(pipe, `analytics:pages:${dateKey}`, TTL_45D);
-        }
-
-        if (type === "ui_click" && input.label) {
-          pipe.zincrby(`analytics:clicks:${dateKey}`, 1, `${path} :: ${input.label.slice(0, 60)}`);
-          expireOnce(pipe, `analytics:clicks:${dateKey}`, TTL_45D);
         }
 
         pipe.zincrby(`analytics:events:${dateKey}`, 1, type);
@@ -377,7 +383,7 @@ export async function trackPlatformEvent(input: PlatformEventInput): Promise<voi
           expireOnce(pipe, `analytics:uv:${dateKey}`, TTL_45D);
         }
 
-        if (actorEmail && type !== "ui_click") {
+        if (actorEmail) {
           pipe.sadd(`analytics:dau:${dateKey}`, actorEmail);
           expireOnce(pipe, `analytics:dau:${dateKey}`, TTL_45D);
           pipe.zadd("analytics:user:lastseen:zset", { score: now, member: actorEmail });
@@ -393,14 +399,19 @@ export async function trackPlatformEvent(input: PlatformEventInput): Promise<voi
             },
             { ex: 60 * 60 * 24 * 90 }
           );
-          pipe.lpush(`analytics:user:feed:${actorEmail}`, JSON.stringify(eventRecord));
-          pipe.ltrim(`analytics:user:feed:${actorEmail}`, 0, 49);
-          expireOnce(pipe, `analytics:user:feed:${actorEmail}`, TTL_45D);
+          // Only record high-signal events in per-user history to cut Redis writes.
+          if (type !== "page_view" && type !== "profile_view" && type !== "client_error") {
+            pipe.lpush(`analytics:user:feed:${actorEmail}`, JSON.stringify(eventRecord));
+            if (Math.random() < 0.1) {
+              pipe.ltrim(`analytics:user:feed:${actorEmail}`, 0, 49);
+            }
+            expireOnce(pipe, `analytics:user:feed:${actorEmail}`, TTL_45D);
+          }
         }
       }
 
       await pipe.exec();
-    } else if (!hasKV) {
+    } else if (!shouldWriteAnalyticsToKV) {
       const store = getDevAnalyticsStore();
 
       if (input.sessionId && sessionPayload) {
@@ -488,7 +499,7 @@ export async function trackEvent(username: string, event: AnalyticsEvent | strin
   const key = `stats:${normalizedUsername}:${date}`;
 
   try {
-    if (hasKV) {
+    if (shouldWriteAnalyticsToKV) {
       const pipe = kv.pipeline();
       pipe.hincrby(key, event, 1);
       pipe.hincrby(`stats:${normalizedUsername}:total`, event, 1);

@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { kv } from '@/app/lib/kv';
+import { kv, hasKV } from '@/app/lib/kv';
 import { getIdentity, matchesIdentity } from '@/app/lib/identity';
 
 // Fallback for local dev
@@ -10,8 +10,6 @@ declare global {
 if (!global.mockRequestStore) {
   global.mockRequestStore = new Map();
 }
-
-const hasKV = process.env.KV_REST_API_URL && process.env.KV_REST_API_TOKEN;
 
 export async function POST(req: NextRequest) {
   try {

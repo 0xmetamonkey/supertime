@@ -48,7 +48,6 @@ import { useClerk } from "@clerk/nextjs";
 import WalletManager from '../components/WalletManager';
 import { useConfirmDialog } from '../components/ConfirmDialog';
 import { useAlertDialog } from '../components/AlertDialog';
-import GlobalStudioRecorder from '../dashboard/GlobalStudioRecorder';
 
 import RoomModeCards, { RoomMode } from '../components/studio/RoomModeCards';
 import RoomPreflightModal, { RoomConfig } from '../components/studio/RoomPreflightModal';
@@ -511,7 +510,6 @@ export default function StudioClient({ username, session, initialSettings }: { u
             </div>
           </div>
         </div>
-        {effectiveUsername && <GlobalStudioRecorder username={effectiveUsername} />}
       </main>
     );
   }
@@ -1228,9 +1226,6 @@ export default function StudioClient({ username, session, initialSettings }: { u
 
       {ConfirmDialogEl}
       {AlertDialog}
-
-      {/* Floating Studio Recorder */}
-      {effectiveUsername && <GlobalStudioRecorder username={effectiveUsername} />}
     </div>
   );
 }

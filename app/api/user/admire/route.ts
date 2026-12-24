@@ -1,10 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { kv } from '@/app/lib/kv';
+import { kv, hasKV } from '@/app/lib/kv';
 import { currentUser } from '@clerk/nextjs/server';
 import { resolveUsername } from '@/app/actions';
 import { sendDataPush } from '@/app/lib/push';
-
-const hasKV = Boolean(process.env.KV_REST_API_URL && process.env.KV_REST_API_TOKEN);
 
 export async function GET(req: NextRequest) {
   const username = req.nextUrl.searchParams.get('username');

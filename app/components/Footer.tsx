@@ -79,13 +79,14 @@ export default function Footer({
           </select>
         </div>
         <div className="flex flex-wrap items-center justify-center gap-4 sm:gap-6">
-          <a href="/explore" className="hover:text-foreground transition-colors">Explore</a>
-          <a href="/#how-it-works" className="hover:text-foreground transition-colors">How It Works</a>
-          <a href="/pricing" className="hover:text-foreground transition-colors">Pricing</a>
-          <a href="/notes" className="hover:text-foreground transition-colors">Notes</a>
-          <a href="/about" className="hover:text-foreground transition-colors">About</a>
-          <a href="/roadmap" className="hover:text-foreground transition-colors">Roadmap</a>
-          <a href="/privacy" className="hover:text-foreground transition-colors">Privacy</a>
+          <Link href="/supertalk" className="hover:text-foreground transition-colors">Free Supertalk</Link>
+          <Link href="/explore" className="hover:text-foreground transition-colors">Explore</Link>
+          <Link href="/#how-it-works" className="hover:text-foreground transition-colors">How It Works</Link>
+          <Link href="/pricing" className="hover:text-foreground transition-colors">Pricing</Link>
+          <Link href="/notes" className="hover:text-foreground transition-colors">Notes</Link>
+          <Link href="/about" className="hover:text-foreground transition-colors">About</Link>
+          <Link href="/roadmap" className="hover:text-foreground transition-colors">Roadmap</Link>
+          <Link href="/privacy" className="hover:text-foreground transition-colors">Privacy</Link>
           <a href="mailto:support@supertime.wtf" className="hover:text-foreground transition-colors">Support</a>
           <FeedbackWidget />
           <button 

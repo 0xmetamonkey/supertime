@@ -22,8 +22,11 @@ import {
   PanelLeftClose,
   FileText,
   ExternalLink,
+  Trash2,
+  X,
 } from 'lucide-react';
 import { UserButton } from "@clerk/nextjs";
+import { useConfirmDialog } from '../components/ConfirmDialog';
 
 import OverviewTab from './OverviewTab';
 import WalletTab from './WalletTab';
@@ -82,6 +85,7 @@ export default function DashboardClient({ session, username: initialUsername, ro
   const [copiedLink, setCopiedLink] = useState(false);
   const [showQRModal, setShowQRModal] = useState(false);
   const [activeChatUser, setActiveChatUser] = useState<string | null>(() => searchParams.get('to'));
+  const [selectedInboxUser, setSelectedInboxUser] = useState<string | null>(null);
   const [unreadFrom, setUnreadFrom] = useState<Set<string>>(new Set());
   const [chatListRefreshKey, setChatListRefreshKey] = useState(0);
   const [settingsView, setSettingsView] = useState<'list' | 'profile'>(() =>
@@ -111,6 +115,7 @@ export default function DashboardClient({ session, username: initialUsername, ro
       setIsTogglingInstant(false);
     }
   };
+  const { confirm: confirmAction, ConfirmDialog } = useConfirmDialog();
 
   const hasUnreadInbox = unreadFrom.size > 0;
 
@@ -173,6 +178,45 @@ export default function DashboardClient({ session, username: initialUsername, ro
   // Chat view mode: split-screen when a chat is active
   const isChatSplitView = activeTab === 'inbox' && !!activeChatUser;
 
+  // Lock outer document scroll & remove root body pb-20 on /dashboard so mobile has zero extra bottom space or outline scroll
+  useEffect(() => {
+    const html = document.documentElement;
+    const body = document.body;
+    const prevBodyPaddingBottom = body.style.paddingBottom;
+    const prevHtmlOverflow = html.style.overflow;
+    const prevBodyOverflow = body.style.overflow;
+    const prevHtmlOverscroll = html.style.overscrollBehavior;
+    const prevBodyOverscroll = body.style.overscrollBehavior;
+    const prevBodyPosition = body.style.position;
+    const prevBodyInset = body.style.inset;
+    const prevBodyWidth = body.style.width;
+
+    // Dashboard uses its own h-[100dvh] <main>, so root body pb-20 creates dead space & outer scroll on phones
+    body.style.paddingBottom = '0px';
+    html.style.overflow = 'hidden';
+    body.style.overflow = 'hidden';
+    html.style.overscrollBehavior = 'none';
+    body.style.overscrollBehavior = 'none';
+
+    if (isChatSplitView) {
+      window.scrollTo(0, 0);
+      body.style.position = 'fixed';
+      body.style.inset = '0';
+      body.style.width = '100%';
+    }
+
+    return () => {
+      body.style.paddingBottom = prevBodyPaddingBottom;
+      html.style.overflow = prevHtmlOverflow;
+      body.style.overflow = prevBodyOverflow;
+      html.style.overscrollBehavior = prevHtmlOverscroll;
+      body.style.overscrollBehavior = prevBodyOverscroll;
+      body.style.position = prevBodyPosition;
+      body.style.inset = prevBodyInset;
+      body.style.width = prevBodyWidth;
+    };
+  }, [isChatSplitView]);
+
   // Sync tab and active chat user from URL parameters when navigating via links/notifications
   useEffect(() => {
     const tabParam = searchParams.get('tab');
@@ -222,12 +266,44 @@ export default function DashboardClient({ session, username: initialUsername, ro
     }
   }, [activeTab, activeChatUser]);
 
-  // Clear activeChatUser when switching away from inbox
+  // Clear activeChatUser and long-press selection when switching away from inbox
   const handleTabChange = (tab: Tab) => {
     if (tab !== 'inbox') {
       setActiveChatUser(null);
+      setSelectedInboxUser(null);
     }
     setActiveTab(tab);
+  };
+
+  const handleDeleteSelectedInboxChat = async () => {
+    if (!selectedInboxUser || !username) return;
+    const target = selectedInboxUser;
+    const ok = await confirmAction({
+      title: 'Delete chat?',
+      message: `Remove your conversation with @${target} from your inbox?`,
+      confirmLabel: 'Delete',
+      cancelLabel: 'Cancel',
+      variant: 'danger',
+    });
+    if (!ok) return;
+    try {
+      const res = await fetch('/api/chat/inbox', {
+        method: 'DELETE',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ username, recipient: target }),
+      });
+      if (res.ok) {
+        setUnreadFrom(prev => {
+          const next = new Set(prev);
+          next.delete(target.toLowerCase());
+          return next;
+        });
+        setSelectedInboxUser(null);
+        setChatListRefreshKey(k => k + 1);
+      }
+    } catch (err) {
+      console.error('Failed to delete chat:', err);
+    }
   };
 
   const handleCompleteOnboarding = async () => {
@@ -379,7 +455,7 @@ export default function DashboardClient({ session, username: initialUsername, ro
             } as React.CSSProperties)
           : undefined
       }
-      className="min-h-screen bg-background text-foreground font-sans flex overflow-hidden transition-colors"
+      className={`${isChatSplitView ? 'h-[100dvh] w-full overscroll-none' : 'min-h-screen'} bg-background text-foreground font-sans flex overflow-hidden transition-colors`}
     >
       {/* COLLAPSIBLE SIDEBAR (hidden in fullscreen Chats view) */}
       {!isChatSplitView && (
@@ -477,9 +553,9 @@ export default function DashboardClient({ session, username: initialUsername, ro
       {/* MAIN CONTENT AREA */}
       {isChatSplitView ? (
         /* ── CHAT SPLIT-SCREEN MODE ── */
-        <main className="fixed inset-0 z-40 lg:static lg:flex-1 h-[100dvh] flex overflow-hidden bg-background transition-colors">
+        <main className="fixed inset-0 z-40 w-full h-[100dvh] lg:static lg:z-auto lg:w-auto flex-1 flex overflow-hidden overscroll-none bg-background transition-colors">
           {/* Left: Messages Panel (conversation list) */}
-          <div className={`${activeChatUser ? 'hidden lg:flex' : 'flex w-full lg:w-auto'} flex-col`}>
+          <div className={`${activeChatUser ? 'hidden lg:flex' : 'flex w-full lg:w-auto'} h-full min-h-0 flex-col shrink-0`}>
             <MessagesPanel
               key={chatListRefreshKey}
               username={username || ''}
@@ -492,7 +568,7 @@ export default function DashboardClient({ session, username: initialUsername, ro
 
           {/* Right: Active Chat Window */}
           {activeChatUser && session && (
-            <div className={`${activeChatUser ? 'flex' : 'hidden lg:flex'} flex-1 flex-col`}>
+            <div className={`${activeChatUser ? 'flex' : 'hidden lg:flex'} flex-1 w-full h-full min-h-0 min-w-0 flex-col overflow-hidden`}>
               <ActiveChatWindow
                 user={{
                   id: session.user.id,
@@ -522,8 +598,33 @@ export default function DashboardClient({ session, username: initialUsername, ro
         </main>
       ) : (
         /* ── NORMAL DASHBOARD MODE ── */
-        <main className="flex-1 h-screen overflow-y-auto custom-scrollbar bg-background pb-20 lg:pb-0 transition-colors">
-          <header className="sticky top-0 z-40 bg-background/85 backdrop-blur-md px-4 sm:px-6 py-3.5 lg:px-12 lg:py-6 border-b border-border/60 transition-colors">
+        <main className="flex-1 h-[100dvh] overflow-y-auto custom-scrollbar bg-background pb-20 lg:pb-0 transition-colors">
+          <header className={`sticky top-0 z-40 bg-background/85 backdrop-blur-md px-4 sm:px-6 py-3.5 lg:px-12 lg:py-6 transition-colors ${activeTab === 'inbox' ? '' : 'border-b border-border/60'}`}>
+            {activeTab === 'inbox' && selectedInboxUser ? (
+              <div className="flex justify-between items-center w-full">
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <button
+                    type="button"
+                    onClick={() => setSelectedInboxUser(null)}
+                    aria-label="Cancel selection"
+                    className="w-8 h-8 -ml-1 rounded-full flex items-center justify-center text-muted hover:text-foreground hover:bg-surface transition-colors cursor-pointer shrink-0"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                  <span className="text-base font-bold text-foreground truncate">
+                    @{selectedInboxUser}
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  onClick={handleDeleteSelectedInboxChat}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-rose-500 hover:bg-rose-600 text-white text-xs font-semibold shadow-sm active:scale-95 transition-all cursor-pointer shrink-0"
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
+                  <span>Delete</span>
+                </button>
+              </div>
+            ) : (
             <div className="flex justify-between items-center w-full">
               <h2 className="text-base sm:text-lg font-bold text-foreground">
                 {menuItems.find(m => m.id === activeTab)?.label}
@@ -610,6 +711,7 @@ export default function DashboardClient({ session, username: initialUsername, ro
                 )}
               </div>
             </div>
+            )}
 
             {/* Mobile Horizontal Sub-Tab Strip */}
             <div className="lg:hidden flex items-center gap-1.5 overflow-x-auto no-scrollbar pt-2.5 -mx-1 px-1">
@@ -633,7 +735,7 @@ export default function DashboardClient({ session, username: initialUsername, ro
             </div>
           </header>
 
-          <div className="px-6 lg:px-12 pb-12 pt-8">
+          <div className={activeTab === 'inbox' ? 'px-0 sm:px-6 lg:px-12 pb-6 sm:pb-12 pt-0 sm:pt-4' : 'px-4 sm:px-6 lg:px-12 pb-8 pt-6 sm:pt-8'}>
             <motion.div
               initial="hidden"
               animate="visible"
@@ -658,10 +760,16 @@ export default function DashboardClient({ session, username: initialUsername, ro
 
               {activeTab === 'inbox' && (
                 <InboxTab
+                  key={chatListRefreshKey}
                   username={username || ''}
-                  onSelectChat={(chatUser: string) => setActiveChatUser(chatUser)}
+                  onSelectChat={(chatUser: string) => {
+                    setSelectedInboxUser(null);
+                    setActiveChatUser(chatUser);
+                  }}
                   unreadFrom={unreadFrom}
                   setUnreadFrom={setUnreadFrom}
+                  selectedForAction={selectedInboxUser}
+                  onSelectForAction={setSelectedInboxUser}
                 />
               )}
 
@@ -741,6 +849,7 @@ export default function DashboardClient({ session, username: initialUsername, ro
           bio={initialSettings?.bio}
         />
       )}
+      {ConfirmDialog}
     </div>
   );
 }
