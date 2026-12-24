@@ -1,7 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { kv } from '@vercel/kv';
+import { kv } from '@/app/lib/kv';
 import { currentUser } from "@clerk/nextjs/server";
 import { sendEmail } from '@/app/lib/email';
+import { buildGoogleCalendarUrl, generateBookingIcs } from '@/app/lib/ics';
 import { google } from 'googleapis';
 
 export async function POST(req: NextRequest) {
@@ -51,6 +52,7 @@ export async function createBooking({
   templateId,
   type,
   duration,
+  durationLabel,
   price,
   visitorEmail,
   paymentId,
@@ -214,6 +216,7 @@ export async function createBooking({
       }
     }
 
+    const displayDuration = durationLabel || `${duration} min`;
     const booking = {
       id: bookingId,
       visitorEmail,
@@ -223,6 +226,7 @@ export async function createBooking({
       templateId,
       type,
       duration,
+      durationLabel: displayDuration,
       price: grossPrice,
       netPrice,
       commission,
@@ -235,7 +239,9 @@ export async function createBooking({
     // Store booking
     await kv.lpush(`user:${creatorEmail}:bookings`, booking);
     // Also store for visitor
-    await kv.lpush(`user:${visitorEmail}:my_bookings`, booking);
+    if (visitorEmail) {
+      await kv.lpush(`user:${visitorEmail}:my_bookings`, booking);
+    }
 
     // Save meeting stage registry for references
     await kv.set(`meeting:${meetingRoomId}`, {
@@ -269,6 +275,28 @@ export async function createBooking({
       });
     } catch {}
 
+    // Build a universal .ics calendar invite (works in Gmail, Apple Mail, Outlook)
+    const icsInput = {
+      bookingId,
+      creatorUsername,
+      visitorEmail: visitorEmail || undefined,
+      creatorEmail: creatorEmail ? String(creatorEmail) : undefined,
+      date,
+      time,
+      durationMinutes: Number(duration) || 30,
+      durationLabel: displayDuration,
+      meetingUrl,
+      meetingPlatform: meetingMethodUsed,
+      callType: type,
+    };
+    const icsContent = generateBookingIcs(icsInput);
+    const googleCalendarUrl = buildGoogleCalendarUrl(icsInput);
+    const icsAttachment = {
+      filename: `supertime-${creatorUsername}-${date}.ics`,
+      content: icsContent,
+      contentType: 'text/calendar; charset=utf-8; method=REQUEST',
+    };
+
     // Send email notifications
     try {
       const studioUrl = `${baseUrl}/studio`;
@@ -276,9 +304,11 @@ export async function createBooking({
       console.log('[Booking API] 🎥 Dynamic Room generated via', meetingMethodUsed, ':', meetingUrl);
 
       // 1. Send to Visitor (Buyer)
-      const resVisitor = await sendEmail({
+      const resVisitor = visitorEmail
+        ? await sendEmail({
         to: visitorEmail,
         subject: `1:1 Session Confirmed 🎉`,
+        attachments: [icsAttachment],
         html: `
           <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; max-width: 500px; margin: 40px auto; padding: 32px; border: 1px solid #e5e7eb; border-radius: 12px; background: #ffffff; color: #111827;">
             <div style="margin-bottom: 24px;">
@@ -306,7 +336,7 @@ export async function createBooking({
                 </tr>
                 <tr>
                   <td style="color: #6b7280; padding: 6px 0;">Duration</td>
-                  <td style="color: #111827; font-weight: 500; text-align: right; padding: 6px 0;">${duration} min</td>
+                  <td style="color: #111827; font-weight: 500; text-align: right; padding: 6px 0;">${displayDuration}</td>
                 </tr>
                 <tr>
                   <td style="color: #6b7280; padding: 6px 0;">Meeting Platform</td>
@@ -324,14 +354,17 @@ export async function createBooking({
             </p>
           </div>
         `
-      });
+      })
+        : null;
       console.log('[Booking API] Visitor email delivery result:', resVisitor);
 
       // 2. Send to Creator (Seller)
       if (creatorEmail) {
+        const visitorLabel = visitorEmail ? visitorEmail.split('@')[0] : 'Guest';
         const resCreator = await sendEmail({
           to: String(creatorEmail),
-          subject: `New 1:1 Session Booked: ${visitorEmail.split('@')[0]}`,
+          subject: `New 1:1 Session Booked: ${visitorLabel}`,
+          attachments: [icsAttachment],
           html: `
             <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; max-width: 500px; margin: 40px auto; padding: 32px; border: 1px solid #e5e7eb; border-radius: 12px; background: #ffffff; color: #111827;">
               <div style="margin-bottom: 24px;">
@@ -347,7 +380,7 @@ export async function createBooking({
                 <table style="width: 100%; font-size: 13px; border-collapse: collapse;">
                   <tr>
                     <td style="color: #6b7280; padding: 6px 0;">Client</td>
-                    <td style="color: #111827; font-weight: 500; text-align: right; padding: 6px 0;">${visitorEmail}</td>
+                    <td style="color: #111827; font-weight: 500; text-align: right; padding: 6px 0;">${visitorEmail || 'Guest'}</td>
                   </tr>
                   <tr>
                     <td style="color: #6b7280; padding: 6px 0;">Date</td>
@@ -359,7 +392,7 @@ export async function createBooking({
                   </tr>
                   <tr>
                     <td style="color: #6b7280; padding: 6px 0;">Duration</td>
-                    <td style="color: #111827; font-weight: 500; text-align: right; padding: 6px 0;">${duration} min</td>
+                    <td style="color: #111827; font-weight: 500; text-align: right; padding: 6px 0;">${displayDuration}</td>
                   </tr>
                   <tr>
                     <td style="color: #6b7280; padding: 6px 0;">Value</td>
@@ -392,7 +425,7 @@ export async function createBooking({
       console.error('[Resend API] Failed to send booking notification emails:', emailErr);
     }
 
-    return { success: true, booking, meetingUrl };
+    return { success: true, booking, meetingUrl, icsContent, googleCalendarUrl };
   } catch (error: any) {
     console.error("Booking Error:", error);
     throw error;

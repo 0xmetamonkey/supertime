@@ -1,8 +1,9 @@
 import { auth, currentUser } from "@clerk/nextjs/server";
-import { kv } from "@vercel/kv";
+import { kv } from '@/app/lib/kv';
 import { redirect } from "next/navigation";
 import { resolveUsername } from "../actions";
 import { getDetailedWallet } from "../lib/economics";
+import { getPlanStatus } from "../lib/quotas";
 import DashboardClient from "./DashboardClient";
 
 export default async function DashboardPage() {
@@ -63,7 +64,8 @@ export default async function DashboardPage() {
     displayName?: string;
     isAcceptingCalls?: boolean;
     upiId?: string;
-    moveMe?: any;
+    moveMe?: unknown;
+    accentColor?: string | null;
   }
 
   // 3. Fetch Settings for embedded Settings tab
@@ -112,7 +114,8 @@ export default async function DashboardPage() {
       isAcceptingCalls,
       upiId,
       introVideo,
-      moveMe
+      moveMe,
+      accentColor
     ] = await kv.mget<[
       number | null,
       number | null,
@@ -125,8 +128,8 @@ export default async function DashboardPage() {
       Array<Record<string, unknown>> | null,
       string | null,
       string | null,
-      any,
-      any,
+      unknown,
+      unknown,
       string | null,
       number | null,
       string[] | null,
@@ -134,7 +137,8 @@ export default async function DashboardPage() {
       boolean | null,
       string | null,
       string | null,
-      any | null
+      unknown,
+      string | null
     ]>(
       `user:${email}:rate:video`,
       `user:${email}:rate:audio`,
@@ -156,7 +160,8 @@ export default async function DashboardPage() {
       `user:${email}:isAcceptingCalls`,
       `user:${email}:upiId`,
       `user:${email}:introVideo`,
-      `user:${email}:moveMe`
+      `user:${email}:moveMe`,
+      `user:${email}:accentColor`
     );
 
     if (vRate !== null && vRate !== undefined) initialSettings.videoRate = Number(vRate);
@@ -186,13 +191,18 @@ export default async function DashboardPage() {
     if (subscriptionPrice !== null && subscriptionPrice !== undefined) initialSettings.subscriptionPrice = Number(subscriptionPrice);
     if (subscriptionBenefits) initialSettings.subscriptionBenefits = subscriptionBenefits;
     if (moveMe) initialSettings.moveMe = moveMe;
+    if (typeof accentColor === 'string') initialSettings.accentColor = accentColor;
   }
+
+  const planStatus = await getPlanStatus(email);
 
   return (
     <DashboardClient
       session={userId ? { user: { id: userId, email: email } } : null}
       username={username}
       role={role}
+      plan={planStatus.plan}
+      isPro={planStatus.isPro}
       initialBalance={balance}
       initialWithdrawable={withdrawable}
       initialSettings={initialSettings}

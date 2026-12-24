@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { kv } from '@vercel/kv';
+import { kv } from '@/app/lib/kv';
 import { verifyRazorpayPayment } from '@/app/lib/razorpay';
 import { markOrderFulfilled, markOrderFailed } from '@/app/lib/paymentFulfilment';
 import { escapeHtml } from '@/app/lib/sanitize';

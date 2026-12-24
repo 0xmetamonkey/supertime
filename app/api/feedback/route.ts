@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { kv } from '@vercel/kv';
+import { kv } from '@/app/lib/kv';
 import { currentUser } from "@clerk/nextjs/server";
 import { trackPlatformEvent } from '@/app/lib/analytics';
 

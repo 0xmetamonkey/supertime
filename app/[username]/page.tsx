@@ -1,6 +1,6 @@
 import { auth, currentUser } from "@clerk/nextjs/server";
 import CreatorWrapper from "./CreatorWrapper";
-import { kv } from "@vercel/kv";
+import { kv } from '@/app/lib/kv';
 import { Metadata } from 'next';
 import { trackEvent } from "../lib/analytics";
 import { resolveUsername, getCachedCreatorProfileData } from "../actions";
@@ -139,6 +139,10 @@ export default async function CreatorPage({ params }: Props) {
   const socials = { ...(staticProfile.socials || {}) };
   const videoRate = staticProfile.videoRate ?? 100;
   const audioRate = staticProfile.audioRate ?? 50;
+  const hourlyRate = staticProfile.hourlyRate ?? null;
+  const dailyRate = staticProfile.dailyRate ?? null;
+  const weeklyRate = staticProfile.weeklyRate ?? null;
+  const monthlyRate = staticProfile.monthlyRate ?? null;
   const profileImage = staticProfile.profileImage ?? "";
   const coverImage = staticProfile.coverImage ?? "";
   const introVideo = staticProfile.introVideo ?? "";
@@ -146,6 +150,7 @@ export default async function CreatorPage({ params }: Props) {
   const artifacts = staticProfile.artifacts ?? [];
   const faqs = staticProfile.faqs ?? [];
   const bio = staticProfile.bio ?? "";
+  const artistDisplayName = staticProfile.displayName ?? "";
   const subscriptionPrice = staticProfile.subscriptionPrice ?? 199;
   const subscriptionBenefits = staticProfile.subscriptionBenefits ?? [];
   const roomType = staticProfile.roomType ?? 'audio';
@@ -153,6 +158,7 @@ export default async function CreatorPage({ params }: Props) {
   const studioMode = staticProfile.studioMode ?? 'solitude';
   const moveMe = staticProfile.moveMe ?? null;
   const moveMeSupporters = staticProfile.moveMeSupporters ?? [];
+  const accentColor = staticProfile.accentColor ?? null;
 
   (socials as any).roomType = roomType;
   (socials as any).isRoomFree = isRoomFree;
@@ -168,6 +174,10 @@ export default async function CreatorPage({ params }: Props) {
       socials={socials}
       videoRate={videoRate}
       audioRate={audioRate}
+      hourlyRate={hourlyRate}
+      dailyRate={dailyRate}
+      weeklyRate={weeklyRate}
+      monthlyRate={monthlyRate}
       profileImage={profileImage}
       coverImage={coverImage}
       introVideo={introVideo}
@@ -178,12 +188,14 @@ export default async function CreatorPage({ params }: Props) {
       artifacts={artifacts}
       faqs={faqs}
       bio={bio}
+      displayName={artistDisplayName}
       subscriptionPrice={subscriptionPrice}
       subscriptionBenefits={subscriptionBenefits}
       roomType={(socials as any).roomType}
       isRoomFree={(socials as any).isRoomFree}
       moveMe={moveMe}
       moveMeSupporters={moveMeSupporters}
+      accentColor={accentColor}
     />
   );
 }

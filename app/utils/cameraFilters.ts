@@ -4,6 +4,7 @@ import {
   FaceMaskId,
   FacePoseTracker,
   drawLaughsFaceMask,
+  mapPoseToCoverBox,
 } from './faceMaskRenderer';
 
 export type CameraFilterId =
@@ -117,8 +118,8 @@ export const CAMERA_FILTERS: CameraFilterPreset[] = [
     cssFilter: 'contrast(1.06) saturate(0.86) sepia(0.16) brightness(1.02)',
     vignette: 0.18,
     grain: 0.11,
-    tint: { color: '#10B981', opacity: 0.04 },
-    swatchBg: 'linear-gradient(135deg, #fde68a 0%, #6ee7b7 55%, #1f2937 100%)',
+    tint: { color: '#F59E0B', opacity: 0.04 },
+    swatchBg: 'linear-gradient(135deg, #fde68a 0%, #f59e0b 55%, #1f2937 100%)',
   },
   {
     id: 'kodak-2383',
@@ -331,22 +332,10 @@ export function createFilteredVideoPipeline(
         const now = performance.now();
         const pose = faceTracker.update(video, now);
         if (pose) {
-          drawLaughsFaceMask(
-            ctx,
-            {
-              cx: pose.cx * w,
-              cy: pose.cy * h,
-              faceW: pose.w * w,
-              faceH: pose.h * h,
-              angle: pose.angle,
-              mouthOpen: pose.mouthOpen,
-              blinkL: pose.blinkL,
-              blinkR: pose.blinkR,
-              alpha: pose.alpha,
-            },
-            activeMask,
-            now
-          );
+          const vw = video.videoWidth || w;
+          const vh = video.videoHeight || h;
+          const box = mapPoseToCoverBox(pose, vw, vh, w, h, false);
+          drawLaughsFaceMask(ctx, box, activeMask, now);
         }
       }
 

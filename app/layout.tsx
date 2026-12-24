@@ -200,7 +200,7 @@ export default function RootLayout({
                         "name": "How much does Supertime cost?",
                         "acceptedAnswer": {
                           "@type": "Answer",
-                          "text": "Claiming your supertime.wtf/username link is free. Supertime charges a flat 10% platform fee only when you earn from bookings or digital products."
+                          "text": "Claiming your supertime.wtf/username link is free. Supertime charges a flat 20% platform fee only when you earn from bookings or digital products."
                         }
                       }
                     ]

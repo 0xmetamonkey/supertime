@@ -1,8 +1,9 @@
 import { currentUser } from "@clerk/nextjs/server";
-import { kv } from "@vercel/kv";
+import { kv } from '@/app/lib/kv';
 import { redirect } from "next/navigation";
 import SettingsClient from "./SettingsClient";
 import { resolveUsername } from "../../actions";
+import { getPlanStatus } from "@/app/lib/quotas";
 
 export const dynamic = 'force-dynamic';
 
@@ -18,6 +19,10 @@ export default async function SettingsPage() {
   interface SettingsData {
     videoRate: number;
     audioRate: number;
+    hourlyRate?: number | null;
+    dailyRate?: number | null;
+    weeklyRate?: number | null;
+    monthlyRate?: number | null;
     socials: { instagram: string; x: string; youtube: string; website: string; twitter?: string };
     profileImage: string;
     templates: Array<Record<string, unknown>>;
@@ -27,6 +32,7 @@ export default async function SettingsPage() {
     videoProvider: string;
     isGoogleConnected: boolean;
     isZoomConnected: boolean;
+    accentColor?: string | null;
   }
 
   // Fetch all settings from KV
@@ -56,7 +62,12 @@ export default async function SettingsPage() {
       faqs,
       videoProvider,
       googleTokens,
-      zoomTokens
+      zoomTokens,
+      hRate,
+      dRate,
+      wRate,
+      mRate,
+      accentColor
     ] = await kv.mget<[
       number | null,
       number | null,
@@ -67,8 +78,13 @@ export default async function SettingsPage() {
       Array<Record<string, unknown>> | null,
       Array<Record<string, unknown>> | null,
       string | null,
-      any,
-      any
+      unknown,
+      unknown,
+      number | null,
+      number | null,
+      number | null,
+      number | null,
+      string | null
     ]>(
       `user:${email}:rate:video`,
       `user:${email}:rate:audio`,
@@ -80,11 +96,20 @@ export default async function SettingsPage() {
       `user:${email}:faqs`,
       `user:${email}:videoProvider`,
       `user:${email}:google_tokens`,
-      `user:${email}:zoom_tokens`
+      `user:${email}:zoom_tokens`,
+      `user:${email}:rate:hourly`,
+      `user:${email}:rate:daily`,
+      `user:${email}:rate:weekly`,
+      `user:${email}:rate:monthly`,
+      `user:${email}:accentColor`
     );
 
     if (vRate !== null && vRate !== undefined) settings.videoRate = Number(vRate);
     if (aRate !== null && aRate !== undefined) settings.audioRate = Number(aRate);
+    if (hRate !== null && hRate !== undefined) settings.hourlyRate = Number(hRate);
+    if (dRate !== null && dRate !== undefined) settings.dailyRate = Number(dRate);
+    if (wRate !== null && wRate !== undefined) settings.weeklyRate = Number(wRate);
+    if (mRate !== null && mRate !== undefined) settings.monthlyRate = Number(mRate);
     if (videoProvider) settings.videoProvider = videoProvider;
     settings.isGoogleConnected = !!googleTokens;
     settings.isZoomConnected = !!zoomTokens;
@@ -100,7 +125,17 @@ export default async function SettingsPage() {
     if (isRoomFree !== null && isRoomFree !== undefined) settings.isRoomFree = !!isRoomFree;
     if (templates) settings.templates = templates;
     if (faqs) settings.faqs = faqs;
+    if (typeof accentColor === 'string') settings.accentColor = accentColor;
   }
 
-  return <SettingsClient username={username} initialSettings={settings} />;
+  const planStatus = await getPlanStatus(email);
+
+  return (
+    <SettingsClient
+      username={username}
+      initialSettings={settings}
+      plan={planStatus.plan}
+      isPro={planStatus.isPro}
+    />
+  );
 }

@@ -16,6 +16,10 @@ interface CreatorWrapperProps {
   socials?: any;
   videoRate?: number;
   audioRate?: number;
+  hourlyRate?: number | null;
+  dailyRate?: number | null;
+  weeklyRate?: number | null;
+  monthlyRate?: number | null;
   profileImage?: string;
   coverImage?: string;
   introVideo?: string;
@@ -30,10 +34,12 @@ interface CreatorWrapperProps {
   isRoomFree?: boolean;
   studioMode?: 'solitude' | 'theatre' | 'private';
   bio?: string;
+  displayName?: string;
   subscriptionPrice?: number;
   subscriptionBenefits?: string[];
   moveMe?: MoveMeConfig | null;
   moveMeSupporters?: MoveMeSupporter[];
+  accentColor?: string | null;
 }
 
 function CreatorWithSignaling(props: CreatorWrapperProps & { clientId: string }) {

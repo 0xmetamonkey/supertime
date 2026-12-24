@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { timingSafeEqual } from 'crypto';
-import { kv } from '@vercel/kv';
+import { kv } from '@/app/lib/kv';
 import { chatRatelimit, checkRateLimit } from '@/app/lib/ratelimit';
 
 const TEAM_CHAT_KEY = 'team:chat:supertime';

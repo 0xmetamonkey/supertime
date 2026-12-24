@@ -88,7 +88,7 @@ export default function ChatHeader({ recipientName, recipientImage, isOnline, on
           aria-label="Buzz for Sesh"
         >
           <Zap className="w-3.5 h-3.5 fill-zinc-950" />
-          <span>Ping</span>
+          <span>Buzz</span>
         </button>
 
         <PingModal

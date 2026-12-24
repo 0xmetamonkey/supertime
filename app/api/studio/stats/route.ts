@@ -1,7 +1,7 @@
 import { NextResponse, NextRequest } from 'next/server';
 import { getStats } from '@/app/lib/analytics';
 import { currentUser } from '@clerk/nextjs/server';
-import { kv } from '@vercel/kv';
+import { kv } from '@/app/lib/kv';
 
 export async function GET(req: NextRequest) {
   try {

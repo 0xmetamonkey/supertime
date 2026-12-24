@@ -1,4 +1,4 @@
-import { kv } from '@vercel/kv';
+import { kv } from '@/app/lib/kv';
 
 const MAX_TOKENS_PER_USER = 8;
 

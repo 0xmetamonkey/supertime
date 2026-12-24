@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { kv } from '@vercel/kv';
+import { kv } from '@/app/lib/kv';
 import { getIdentity, matchesIdentity } from '@/app/lib/identity';
 
 /** KV key that stores the set of usernames whose chats this user has "deleted" */

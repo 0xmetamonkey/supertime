@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import Razorpay from 'razorpay';
-import { kv } from '@vercel/kv';
+import { kv } from '@/app/lib/kv';
 import { currentUser } from "@clerk/nextjs/server";
 import { sendEmail } from '@/app/lib/email';
 import { getPublicKeyId, verifyRazorpayPayment } from '@/app/lib/razorpay';
@@ -103,13 +103,13 @@ export async function POST(req: NextRequest) {
           if (buyerEmail) {
             await sendEmail({
               to: buyerEmail,
-              subject: `Inner Circle: You're subscribed to @${creatorUsername} 🎉`,
+              subject: `Believer Circle: You're backing @${creatorUsername} 🎉`,
               html: `
                 <div style="font-family: -apple-system, sans-serif; max-width: 500px; margin: 40px auto; padding: 32px; border: 1px solid #e5e7eb; border-radius: 12px;">
-                  <h2 style="font-size: 18px;">Welcome to the Inner Circle!</h2>
-                  <p>You now have 30 days of exclusive access to <strong>@${creatorUsername}</strong>'s locked content.</p>
+                  <h2 style="font-size: 18px;">Welcome to the Believer Circle!</h2>
+                  <p>You now have 30 days of exclusive access to <strong>@${creatorUsername}</strong>'s locked Feast posts.</p>
                   <a href="${baseUrl}/${creatorUsername}" style="display: block; text-align: center; background: #111827; color: #ffffff; text-decoration: none; padding: 12px; border-radius: 8px;">
-                    Read Editorials
+                    Read the Feast
                   </a>
                 </div>
               `
@@ -120,11 +120,11 @@ export async function POST(req: NextRequest) {
           if (creatorEmail) {
             await sendEmail({
               to: creatorEmail,
-              subject: `🎉 New Inner Circle Member: ${buyerName}`,
+              subject: `🎉 New Believer Circle Member: ${buyerName}`,
               html: `
                 <div style="font-family: -apple-system, sans-serif; max-width: 500px; margin: 40px auto; padding: 32px; border: 1px solid #e5e7eb; border-radius: 12px;">
-                  <h2 style="font-size: 18px;">You have a new subscriber!</h2>
-                  <p><strong>${safeBuyerName}</strong> (${escapeHtml(buyerEmail)}) just joined your Inner Circle.</p>
+                  <h2 style="font-size: 18px;">You have a new Believer!</h2>
+                  <p><strong>${safeBuyerName}</strong> (${escapeHtml(buyerEmail)}) just joined your Believer Circle.</p>
                 </div>
               `
             });

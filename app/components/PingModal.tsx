@@ -221,7 +221,7 @@ export default function PingModal({
                 <h4 className="font-semibold text-lg text-foreground">Buzzed!</h4>
                 <p className="text-xs text-muted mt-1">
                   Sent {sessionType === 'paid' ? `Paid (₹${activeRate}/m)` : 'Free'} {duration}m{' '}
-                  {callMode} sesh ping to @{targetUsername}.
+                  {callMode} sesh buzz to @{targetUsername}.
                 </p>
 
                 {onOpenChat && (
@@ -236,7 +236,7 @@ export default function PingModal({
                       }}
                       className="w-full py-3 bg-[#FACC15] hover:bg-[#FDE047] text-zinc-950 font-semibold text-sm rounded-xl flex items-center justify-center gap-1.5 transition-all cursor-pointer"
                     >
-                      <span>View Ping in Chat</span>
+                      <span>View Buzz in Chat</span>
                       <ArrowRight className="w-4 h-4" />
                     </button>
                     <button

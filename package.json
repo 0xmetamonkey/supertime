@@ -33,6 +33,7 @@
     "firebase-admin": "^13.6.1",
     "framer-motion": "^12.30.0",
     "googleapis": "^144.0.0",
+    "ioredis": "^6.2.0",
     "lucide-react": "^0.563.0",
     "next": "16.1.4",
     "razorpay": "^2.9.6",

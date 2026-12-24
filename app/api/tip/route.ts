@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import Razorpay from 'razorpay';
-import { kv } from '@vercel/kv';
+import { kv } from '@/app/lib/kv';
 import { tipRatelimit, checkRateLimitStrict } from '@/app/lib/ratelimit';
 import { getPublicKeyId } from '@/app/lib/razorpay';
 import { recordCreatedOrder } from '@/app/lib/paymentFulfilment';

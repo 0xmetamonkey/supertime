@@ -1,5 +1,5 @@
 import type { MetadataRoute } from 'next';
-import { kv } from '@vercel/kv';
+import { kv } from '@/app/lib/kv';
 import { TEAM_MEMBERS } from './config';
 import { getAllNotes } from './lib/notes';
 

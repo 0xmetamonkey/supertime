@@ -21,18 +21,20 @@ import {
   QrCode,
   PanelLeftClose,
   FileText,
+  ExternalLink,
 } from 'lucide-react';
 import { UserButton } from "@clerk/nextjs";
 
 import OverviewTab from './OverviewTab';
 import WalletTab from './WalletTab';
 import BookingsTab from './BookingsTab';
-import FeastTab from './FeastTab';
+import PostsTab from './PostsTab';
 import ProfileEditor from './ProfileEditor';
 import SettingsClient from '../studio/settings/SettingsClient';
 import SupertimeLogo from '../components/SupertimeLogo';
 import InboxTab from './InboxTab';
 import { useTheme } from '../components/ThemeProvider';
+import { getContrastForeground } from '../lib/theme';
 import MessagesPanel from '../components/chat/upgrade/MessagesPanel';
 import ActiveChatWindow from '../components/chat/upgrade/ActiveChatWindow';
 import ProfileQRModal from '../components/ProfileQRModal';
@@ -41,6 +43,8 @@ interface UIProps {
   session: any;
   username: string | null;
   role?: string | null;
+  plan?: 'free' | 'pro' | 'pro_plus' | 'enterprise';
+  isPro?: boolean;
   initialBalance: number;
   initialWithdrawable: number;
   initialSettings?: any;
@@ -48,10 +52,10 @@ interface UIProps {
 
 type Tab = 'overview' | 'bookings' | 'wallet' | 'feast' | 'settings' | 'inbox';
 
-export default function DashboardClient({ session, username: initialUsername, role: initialRole, initialBalance, initialWithdrawable, initialSettings }: UIProps) {
+export default function DashboardClient({ session, username: initialUsername, role: initialRole, plan = 'free', isPro = false, initialBalance, initialWithdrawable, initialSettings }: UIProps) {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const { theme, setTheme } = useTheme();
+  const { theme, setTheme, accentColor } = useTheme();
 
   // Platform Identity State
   const [username, setUsername] = useState(initialUsername);
@@ -80,6 +84,33 @@ export default function DashboardClient({ session, username: initialUsername, ro
   const [activeChatUser, setActiveChatUser] = useState<string | null>(() => searchParams.get('to'));
   const [unreadFrom, setUnreadFrom] = useState<Set<string>>(new Set());
   const [chatListRefreshKey, setChatListRefreshKey] = useState(0);
+  const [settingsView, setSettingsView] = useState<'list' | 'profile'>(() =>
+    searchParams.get('section') === 'profile' ? 'profile' : 'list'
+  );
+  const [isAcceptingCalls, setIsAcceptingCalls] = useState<boolean>(
+    initialSettings?.isAcceptingCalls ?? true
+  );
+  const [isTogglingInstant, setIsTogglingInstant] = useState(false);
+
+  const handleToggleInstantCallsHeader = async () => {
+    if (isTogglingInstant) return;
+    const prev = isAcceptingCalls;
+    const next = !prev;
+    setIsAcceptingCalls(next);
+    setIsTogglingInstant(true);
+    try {
+      const res = await fetch('/api/studio/update', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ isAcceptingCalls: next }),
+      });
+      if (!res.ok) setIsAcceptingCalls(prev);
+    } catch {
+      setIsAcceptingCalls(prev);
+    } finally {
+      setIsTogglingInstant(false);
+    }
+  };
 
   const hasUnreadInbox = unreadFrom.size > 0;
 
@@ -260,7 +291,7 @@ export default function DashboardClient({ session, username: initialUsername, ro
                     <MessageSquare className="w-6 h-6 text-foreground" />
                   </div>
                   <div>
-                    <h3 className="font-semibold text-foreground">I am a Fan</h3>
+                    <h3 className="font-semibold text-foreground">I am a Believer</h3>
                     <p className="text-sm text-muted">I just want to message and book calls with my favorite artists.</p>
                   </div>
                 </button>
@@ -330,7 +361,7 @@ export default function DashboardClient({ session, username: initialUsername, ro
     { label: 'Overview', icon: LayoutDashboard, id: 'overview' as const },
     { label: 'Bookings', icon: Calendar, id: 'bookings' as const },
     { label: 'Inbox', icon: MessageSquare, id: 'inbox' as const },
-    { label: 'Posts', icon: FileText, id: 'feast' as const },
+    { label: 'Feast', icon: FileText, id: 'feast' as const },
     { label: 'Wallet', icon: Wallet, id: 'wallet' as const },
     ...(isCreator ? [
       { label: 'Settings', icon: Settings, id: 'settings' as const },
@@ -338,8 +369,20 @@ export default function DashboardClient({ session, username: initialUsername, ro
   ];
 
   return (
-    <div className="min-h-screen bg-background text-foreground font-sans flex overflow-hidden transition-colors">
-      {/* COLLAPSIBLE SIDEBAR */}
+    <div
+      data-custom-accent={accentColor ? 'true' : undefined}
+      style={
+        accentColor
+          ? ({
+              '--accent': accentColor,
+              '--accent-fg': getContrastForeground(accentColor),
+            } as React.CSSProperties)
+          : undefined
+      }
+      className="min-h-screen bg-background text-foreground font-sans flex overflow-hidden transition-colors"
+    >
+      {/* COLLAPSIBLE SIDEBAR (hidden in fullscreen Chats view) */}
+      {!isChatSplitView && (
       <aside
         className={`hidden lg:flex flex-col bg-surface border-r border-border h-screen sticky top-0 z-50 sidebar-collapsible relative ${isSidebarCollapsed ? 'sidebar-collapsed' : ''}`}
         style={{ width: isSidebarCollapsed ? 'var(--sidebar-collapsed)' : 'var(--sidebar-expanded)' }}
@@ -427,20 +470,22 @@ export default function DashboardClient({ session, username: initialUsername, ro
           </button>
         </div>
       </aside>
+      )}
 
       {/* MOBILE DASHBOARD VIEW — sub-tabs moved to header for clean native navigation */}
 
       {/* MAIN CONTENT AREA */}
       {isChatSplitView ? (
         /* ── CHAT SPLIT-SCREEN MODE ── */
-        <main className="flex-1 h-screen flex overflow-hidden bg-background transition-colors">
+        <main className="fixed inset-0 z-40 lg:static lg:flex-1 h-[100dvh] flex overflow-hidden bg-background transition-colors">
           {/* Left: Messages Panel (conversation list) */}
-          <div className={`${activeChatUser ? 'hidden lg:flex' : 'flex'} flex-col`}>
+          <div className={`${activeChatUser ? 'hidden lg:flex' : 'flex w-full lg:w-auto'} flex-col`}>
             <MessagesPanel
               key={chatListRefreshKey}
               username={username || ''}
               activeChatUser={activeChatUser}
               onSelectChat={(chatUser) => setActiveChatUser(chatUser)}
+              onBack={() => handleTabChange('overview')}
               unreadFrom={unreadFrom}
             />
           </div>
@@ -483,23 +528,81 @@ export default function DashboardClient({ session, username: initialUsername, ro
               <h2 className="text-base sm:text-lg font-bold text-foreground">
                 {menuItems.find(m => m.id === activeTab)?.label}
               </h2>
-              <div className="flex items-center gap-2 sm:gap-3">
+              <div className="flex items-center gap-2 sm:gap-2.5">
                 {username && (
                   <>
+                    {/* Instant Calls Toggle in Top Corner */}
+                    {isCreator && (
+                      <button
+                        type="button"
+                        role="switch"
+                        aria-checked={isAcceptingCalls}
+                        disabled={isTogglingInstant}
+                        onClick={handleToggleInstantCallsHeader}
+                        title={
+                          isAcceptingCalls
+                            ? 'Instant Calls ON — visible as Available Now'
+                            : 'Instant Calls OFF — scheduled bookings only'
+                        }
+                        className={`inline-flex items-center gap-2 px-2.5 py-1.5 rounded-full border text-xs font-medium transition-all cursor-pointer disabled:opacity-60 ${
+                          isAcceptingCalls
+                            ? 'border-foreground/30 bg-surface text-foreground'
+                            : 'border-border bg-transparent text-muted hover:text-foreground'
+                        }`}
+                      >
+                        <span
+                          className={`w-2 h-2 rounded-full shrink-0 ${
+                            isAcceptingCalls ? 'bg-foreground animate-pulse' : 'bg-muted/60'
+                          }`}
+                          style={
+                            isAcceptingCalls && accentColor
+                              ? { backgroundColor: accentColor }
+                              : undefined
+                          }
+                        />
+                        <span className="hidden sm:inline">Instant</span>
+                        <span
+                          className={`relative inline-flex h-4 w-7 shrink-0 rounded-full transition-colors ${
+                            isAcceptingCalls ? 'bg-foreground' : 'bg-border'
+                          }`}
+                          style={
+                            isAcceptingCalls && accentColor
+                              ? { backgroundColor: accentColor }
+                              : undefined
+                          }
+                        >
+                          <span
+                            className={`pointer-events-none inline-block h-3 w-3 mt-0.5 rounded-full bg-background transition-transform ${
+                              isAcceptingCalls ? 'translate-x-3.5' : 'translate-x-0.5'
+                            }`}
+                          />
+                        </span>
+                      </button>
+                    )}
+
+                    {/* Clear, identifiable public profile link */}
                     <a
                       href={`/${username}`}
                       target="_blank"
-                      className="hidden md:flex items-center gap-2 text-xs font-medium text-muted hover:text-foreground transition-colors"
+                      rel="noopener noreferrer"
+                      title={`Open public profile: supertime.wtf/${username}`}
+                      className="hidden md:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border border-border/80 bg-surface/60 hover:border-foreground/40 text-xs font-medium text-foreground transition-colors"
                     >
-                      @{username}
+                      <span className="max-w-[160px] truncate">supertime.wtf/{username}</span>
+                      <ExternalLink className="w-3 h-3 text-muted shrink-0" />
                     </a>
+
+                    {/* Compact circular QR icon button */}
                     <button
+                      type="button"
                       onClick={() => setShowQRModal(true)}
-                      className="flex items-center gap-1.5 px-3 py-1.5 rounded-full border border-border text-xs font-semibold text-foreground hover:bg-surface transition-colors cursor-pointer"
+                      aria-label="Open QR Code"
+                      title="Profile QR Code"
+                      className="w-8 h-8 rounded-full border border-border flex items-center justify-center text-foreground hover:bg-surface hover:border-foreground/40 transition-colors cursor-pointer shrink-0"
                     >
-                      <QrCode className="w-3.5 h-3.5 text-foreground" />
-                      <span className="hidden sm:inline">QR & Share</span>
+                      <QrCode className="w-4 h-4" />
                     </button>
+
                     <div className="flex items-center">
                       <UserButton />
                     </div>
@@ -563,7 +666,7 @@ export default function DashboardClient({ session, username: initialUsername, ro
               )}
 
               {activeTab === 'feast' && (
-                <FeastTab username={username || ''} />
+                <PostsTab username={username || ''} />
               )}
 
               {activeTab === 'wallet' && (
@@ -575,8 +678,18 @@ export default function DashboardClient({ session, username: initialUsername, ro
               )}
 
               {activeTab === 'settings' && (
-                <div className="space-y-12">
-                  <div className="mb-12">
+                settingsView === 'profile' ? (
+                  <div className="space-y-6">
+                    <div className="flex items-center justify-between border-b border-border pb-4">
+                      <button
+                        type="button"
+                        onClick={() => setSettingsView('list')}
+                        className="inline-flex items-center gap-2 text-sm font-medium text-muted hover:text-foreground transition-colors cursor-pointer"
+                      >
+                        ← Back to Settings
+                      </button>
+                      <span className="text-xs font-medium text-muted">Profile &amp; Media Editor</span>
+                    </div>
                     <ProfileEditor username={username || ''} initialSettings={{
                       profileImage: initialSettings?.profileImage || '',
                       coverImage: initialSettings?.coverImage || '',
@@ -589,17 +702,28 @@ export default function DashboardClient({ session, username: initialUsername, ro
                       moveMe: initialSettings?.moveMe || null,
                     }} />
                   </div>
-                  <div className="w-full h-px bg-border my-8" />
-                  <SettingsClient initialSettings={{
-                    videoRate: initialSettings?.videoRate ?? 100,
-                    audioRate: initialSettings?.audioRate ?? 50,
-                    roomType: initialSettings?.roomType || 'audio',
-                    isRoomFree: initialSettings?.isRoomFree ?? true,
-                    videoProvider: initialSettings?.videoProvider || 'supercalls',
-                    isGoogleConnected: initialSettings?.isGoogleConnected ?? false,
-                    isZoomConnected: initialSettings?.isZoomConnected ?? false,
-                  }} />
-                </div>
+                ) : (
+                  <SettingsClient
+                    username={username || undefined}
+                    plan={plan}
+                    isPro={isPro}
+                    hasIntroVideo={Boolean(initialSettings?.introVideo)}
+                    onEditProfile={() => setSettingsView('profile')}
+                    initialSettings={{
+                      videoRate: initialSettings?.videoRate ?? 100,
+                      audioRate: initialSettings?.audioRate ?? 50,
+                      isAcceptingCalls: initialSettings?.isAcceptingCalls ?? true,
+                      subscriptionPrice: initialSettings?.subscriptionPrice ?? 199,
+                      upiId: initialSettings?.upiId ?? '',
+                      roomType: initialSettings?.roomType || 'audio',
+                      isRoomFree: initialSettings?.isRoomFree ?? true,
+                      videoProvider: initialSettings?.videoProvider || 'supercalls',
+                      isGoogleConnected: initialSettings?.isGoogleConnected ?? false,
+                      isZoomConnected: initialSettings?.isZoomConnected ?? false,
+                      accentColor: initialSettings?.accentColor ?? null,
+                    }}
+                  />
+                )
               )}
             </motion.div>
           </div>
@@ -612,6 +736,7 @@ export default function DashboardClient({ session, username: initialUsername, ro
           isOpen={showQRModal}
           onClose={() => setShowQRModal(false)}
           username={username}
+          displayName={initialSettings?.displayName}
           profileImage={initialSettings?.profileImage}
           bio={initialSettings?.bio}
         />

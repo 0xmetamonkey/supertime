@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { kv } from '@vercel/kv';
+import { kv } from '@/app/lib/kv';
 import { auth, currentUser } from "@clerk/nextjs/server";
 import { resolveUsername } from '@/app/actions';
 
@@ -101,8 +101,9 @@ export async function POST(req: NextRequest) {
       const content = typeof post.content === 'string' ? post.content.trim() : '';
       const imageUrl = typeof post.imageUrl === 'string' ? post.imageUrl.trim() : '';
       const audioUrl = typeof post.audioUrl === 'string' ? post.audioUrl.trim() : '';
+      const videoUrl = typeof post.videoUrl === 'string' ? post.videoUrl.trim() : '';
 
-      if (!title && !content && !imageUrl && !audioUrl) {
+      if (!title && !content && !imageUrl && !audioUrl && !videoUrl) {
         return NextResponse.json({ error: 'Post content or media is required.' }, { status: 400 });
       }
 
@@ -117,6 +118,7 @@ export async function POST(req: NextRequest) {
         content,
         imageUrl: imageUrl || undefined,
         audioUrl: audioUrl || undefined,
+        videoUrl: videoUrl || undefined,
         isLocked: Boolean(post.isLocked),
       };
 

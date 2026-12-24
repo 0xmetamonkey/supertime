@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { auth, currentUser } from "@clerk/nextjs/server";
-import { kv } from "@vercel/kv";
+import { kv } from '@/app/lib/kv';
 import { trackEvent, trackPlatformEvent, PlatformEventCategory } from "@/app/lib/analytics";
 
 const emailCache = new Map<string, { email: string; username?: string; expiresAt: number }>();

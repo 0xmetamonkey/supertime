@@ -1,5 +1,5 @@
 import crypto from 'crypto';
-import { kv } from '@vercel/kv';
+import { kv } from '@/app/lib/kv';
 import { verifyMessage, type Hex } from 'viem';
 import {
   TIME_EPOCH_SECONDS,

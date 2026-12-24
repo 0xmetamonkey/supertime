@@ -1,4 +1,4 @@
-import { kv } from "@vercel/kv";
+import { kv } from '@/app/lib/kv';
 import type Ably from "ably";
 
 export type AnalyticsEvent =

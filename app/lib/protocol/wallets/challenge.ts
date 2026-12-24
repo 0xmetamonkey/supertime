@@ -1,5 +1,5 @@
 import crypto from 'crypto';
-import { kv } from '@vercel/kv';
+import { kv } from '@/app/lib/kv';
 import { STChallenge, STAssociatedWallet, STNetworkType } from '../types';
 import { ST_CHALLENGE_TTL_SECONDS, ST_SUPPORTED_NETWORKS } from '../constants';
 import { getSTIdentityByUID, logSTIdentityEvent } from '../registry';

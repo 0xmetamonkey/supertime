@@ -1,4 +1,4 @@
-import { kv } from '@vercel/kv';
+import { kv } from '@/app/lib/kv';
 import { Metadata } from 'next';
 import FundraiserClient from './FundraiserClient';
 
