@@ -32,7 +32,7 @@ import {
 
 export interface HeroRecorderHandle {
   toggleRecording: () => void;
-  startRecording: () => void;
+  startRecording: (bypassConsent?: boolean) => void;
   stopRecording: () => void;
   openArchive: () => void;
 }
@@ -49,12 +49,21 @@ interface HeroRecorderBarProps {
   cameraActive: boolean;
   cameraStreamRef: React.MutableRefObject<MediaStream | null>;
   videoElementRef?: React.RefObject<HTMLVideoElement | null>;
+  remoteStreamRef?: React.MutableRefObject<MediaStream | null>;
+  remoteVideoElementRef?: React.RefObject<HTMLVideoElement | null>;
   maskCanvasRef?: React.RefObject<HTMLCanvasElement | null>;
   selectedAudioId?: string;
   activeFilterLabel?: string;
   activeFilterPreset?: ActiveFilterPresetLike;
   faceMaskActive?: boolean;
   username?: string | null;
+  /** When true (matched call), starting recording runs `onRequestConsentRecording` first instead of starting immediately. */
+  isInActiveCall?: boolean;
+  consentWaiting?: boolean;
+  onRequestConsentRecording?: () => void;
+  onRecordingStateChange?: (recording: boolean) => void;
+  /** When true (landing viewfinder), rearranges into a vertical right-edge camera shutter rail in mobile landscape. */
+  cameraRailMode?: boolean;
 }
 
 interface PendingTake {
@@ -73,8 +82,22 @@ function pickSupportedMimeType(mode: 'video' | 'audio'): string {
   }
   const candidates =
     mode === 'video'
-      ? ['video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus', 'video/webm', 'video/mp4']
-      : ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4', 'audio/ogg'];
+      ? [
+          'video/mp4;codecs=avc1.42E01E,mp4a.40.2',
+          'video/mp4;codecs=avc1,mp4a.40.2',
+          'video/mp4',
+          'video/webm;codecs=h264,opus',
+          'video/webm;codecs=vp8,opus',
+          'video/webm;codecs=vp9,opus',
+          'video/webm',
+        ]
+      : [
+          'audio/mp4;codecs=mp4a.40.2',
+          'audio/mp4',
+          'audio/webm;codecs=opus',
+          'audio/webm',
+          'audio/ogg',
+        ];
   return candidates.find((c) => MediaRecorder.isTypeSupported(c)) || '';
 }
 
@@ -90,11 +113,18 @@ const HeroRecorderBar = forwardRef<HeroRecorderHandle, HeroRecorderBarProps>(fun
     cameraActive,
     cameraStreamRef,
     videoElementRef,
+    remoteStreamRef,
+    remoteVideoElementRef,
     maskCanvasRef,
     selectedAudioId,
     activeFilterLabel,
     activeFilterPreset,
     faceMaskActive = false,
+    isInActiveCall = false,
+    consentWaiting = false,
+    onRequestConsentRecording,
+    onRecordingStateChange,
+    cameraRailMode = false,
   },
   ref
 ) {
@@ -122,6 +152,7 @@ const HeroRecorderBar = forwardRef<HeroRecorderHandle, HeroRecorderBarProps>(fun
 
   const recorderRef = useRef<MediaRecorder | null>(null);
   const ownedTracksRef = useRef<MediaStreamTrack[]>([]);
+  const mixAudioCtxRef = useRef<AudioContext | null>(null);
   const compositeRafRef = useRef<number | null>(null);
   const chunksRef = useRef<BlobPart[]>([]);
   const timerRef = useRef<NodeJS.Timeout | null>(null);
@@ -129,6 +160,11 @@ const HeroRecorderBar = forwardRef<HeroRecorderHandle, HeroRecorderBarProps>(fun
   const activeModeRef = useRef<'video' | 'audio'>('video');
   const activeFilterRef = useRef<string | undefined>(undefined);
   const toastTimerRef = useRef<NodeJS.Timeout | null>(null);
+  const onRecordingStateChangeRef = useRef(onRecordingStateChange);
+
+  useEffect(() => {
+    onRecordingStateChangeRef.current = onRecordingStateChange;
+  }, [onRecordingStateChange]);
 
   // Gesture tracking refs
   const holdTimerRef = useRef<NodeJS.Timeout | null>(null);
@@ -199,7 +235,7 @@ const HeroRecorderBar = forwardRef<HeroRecorderHandle, HeroRecorderBarProps>(fun
     };
   }, [playingUrl]);
 
-  const stopOwnedTracks = () => {
+  const stopOwnedTracks = useCallback(() => {
     if (compositeRafRef.current !== null) {
       cancelAnimationFrame(compositeRafRef.current);
       compositeRafRef.current = null;
@@ -210,26 +246,34 @@ const HeroRecorderBar = forwardRef<HeroRecorderHandle, HeroRecorderBarProps>(fun
       } catch {}
     });
     ownedTracksRef.current = [];
-  };
+    if (mixAudioCtxRef.current) {
+      mixAudioCtxRef.current.close().catch(() => {});
+      mixAudioCtxRef.current = null;
+    }
+  }, []);
 
-  const stopTimer = () => {
+  const stopTimer = useCallback(() => {
     if (timerRef.current) {
       clearInterval(timerRef.current);
       timerRef.current = null;
     }
-  };
+  }, []);
 
-  const startTimer = () => {
+  const startTimer = useCallback(() => {
     stopTimer();
     timerRef.current = setInterval(() => {
       durationRef.current += 1;
       setDurationSec(durationRef.current);
     }, 1000);
-  };
+  }, [stopTimer]);
 
   const startRecording = useCallback(
-    async (lockImmediately = true) => {
+    async (lockImmediately = true, bypassConsent = false) => {
       if (isRecordingRef.current) return;
+      if (isInActiveCall && onRequestConsentRecording && !bypassConsent) {
+        onRequestConsentRecording();
+        return;
+      }
       setRecordError(null);
 
       try {
@@ -237,93 +281,194 @@ const HeroRecorderBar = forwardRef<HeroRecorderHandle, HeroRecorderBarProps>(fun
           throw new Error('Recording is not supported in this browser.');
         }
 
-        const mode: 'video' | 'audio' = talkMode === 'video' && cameraActive ? 'video' : 'audio';
+        const remoteStream = remoteStreamRef?.current || null;
+        const localLiveAudio =
+          cameraStreamRef.current?.getAudioTracks().find((t) => t.readyState === 'live') || null;
+        const remoteLiveAudio =
+          remoteStream?.getAudioTracks().find((t) => t.readyState === 'live') || null;
+        const remoteLiveVideo =
+          remoteStream?.getVideoTracks().find((t) => t.readyState === 'live') || null;
+        const localLiveVideo =
+          cameraStreamRef.current?.getVideoTracks().find((t) => t.readyState === 'live') || null;
+
+        const mode: 'video' | 'audio' =
+          talkMode === 'video' && (cameraActive || Boolean(remoteLiveVideo)) ? 'video' : 'audio';
         activeModeRef.current = mode;
         activeFilterRef.current = mode === 'video' ? activeFilterLabel : undefined;
 
-        const audioConstraints: MediaTrackConstraints = {
-          echoCancellation: true,
-          noiseSuppression: true,
-          autoGainControl: true,
-          ...(selectedAudioId ? { deviceId: { ideal: selectedAudioId } } : {}),
-        };
-
-        const micStream = await navigator.mediaDevices.getUserMedia({ audio: audioConstraints });
-        const ownedTracks = micStream.getAudioTracks();
-        ownedTracksRef.current = ownedTracks;
-
         const combinedStream = new MediaStream();
-        ownedTracks.forEach((track) => combinedStream.addTrack(track));
+        const ownedTracks: MediaStreamTrack[] = [];
+
+        if (remoteLiveAudio || localLiveAudio) {
+          // Inside an active call or with a live mic track: mix cleanly via AudioContext without re-opening mic
+          const AudioCtx =
+            window.AudioContext ||
+            (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+          if (AudioCtx) {
+            const mixCtx = new AudioCtx();
+            mixAudioCtxRef.current = mixCtx;
+            const dest = mixCtx.createMediaStreamDestination();
+            if (localLiveAudio) {
+              const localSrc = mixCtx.createMediaStreamSource(new MediaStream([localLiveAudio]));
+              localSrc.connect(dest);
+            }
+            if (remoteLiveAudio) {
+              const remoteSrc = mixCtx.createMediaStreamSource(new MediaStream([remoteLiveAudio]));
+              remoteSrc.connect(dest);
+            }
+            const mixedTrack = dest.stream.getAudioTracks()[0];
+            if (mixedTrack) {
+              ownedTracks.push(mixedTrack);
+              combinedStream.addTrack(mixedTrack);
+            }
+          } else if (localLiveAudio) {
+            const cloned = localLiveAudio.clone();
+            ownedTracks.push(cloned);
+            combinedStream.addTrack(cloned);
+          }
+        } else {
+          const audioConstraints: MediaTrackConstraints = {
+            echoCancellation: true,
+            noiseSuppression: true,
+            autoGainControl: true,
+            ...(selectedAudioId ? { deviceId: { ideal: selectedAudioId } } : {}),
+          };
+          const micStream = await navigator.mediaDevices.getUserMedia({ audio: audioConstraints });
+          micStream.getAudioTracks().forEach((track) => {
+            ownedTracks.push(track);
+            combinedStream.addTrack(track);
+          });
+        }
+        ownedTracksRef.current = ownedTracks;
 
         if (mode === 'video') {
           const videoEl = videoElementRef?.current;
-          const videoTrack = cameraStreamRef.current?.getVideoTracks()?.[0];
-          const hasFilter = Boolean(activeFilterPreset && activeFilterPreset.cssFilter !== 'none');
-          const hasTint = Boolean(activeFilterPreset?.tint);
-          const hasLetterbox = Boolean(activeFilterPreset?.letterbox);
-          const needsComposite = Boolean(
-            videoEl && videoEl.readyState >= 2 && (faceMaskActive || hasFilter || hasTint || hasLetterbox)
-          );
+          const remoteVideoEl = remoteVideoElementRef?.current;
 
-          if (needsComposite && videoEl) {
-            const width = Math.min(1280, videoEl.videoWidth || 720);
-            const height = Math.min(1280, videoEl.videoHeight || 720);
+          if (remoteLiveVideo && remoteVideoEl && remoteVideoEl.readyState >= 2) {
+            // Active video match/call: composite remote video main stage + self PiP corner
+            const width = Math.min(1280, remoteVideoEl.videoWidth || 720);
+            const height = Math.min(1280, remoteVideoEl.videoHeight || 720);
             const offscreen = document.createElement('canvas');
             offscreen.width = width;
             offscreen.height = height;
             const ctx = offscreen.getContext('2d');
 
             if (ctx) {
-              const drawFrame = () => {
-                ctx.save();
+              const drawCallFrame = () => {
                 ctx.clearRect(0, 0, width, height);
-                // Match mirrored viewfinder with active film look
-                ctx.filter = hasFilter && activeFilterPreset ? activeFilterPreset.cssFilter : 'none';
-                ctx.translate(width, 0);
-                ctx.scale(-1, 1);
-                ctx.drawImage(videoEl, 0, 0, width, height);
-                ctx.restore();
-
-                // Active tint overlay
-                if (hasTint && activeFilterPreset?.tint) {
-                  ctx.save();
-                  ctx.globalAlpha = activeFilterPreset.tint.opacity;
-                  ctx.fillStyle = activeFilterPreset.tint.color;
+                if (remoteVideoEl.readyState >= 2) {
+                  ctx.drawImage(remoteVideoEl, 0, 0, width, height);
+                } else {
+                  ctx.fillStyle = '#09090b';
                   ctx.fillRect(0, 0, width, height);
+                }
+
+                if (videoEl && videoEl.readyState >= 2 && localLiveVideo && localLiveVideo.enabled) {
+                  const pipW = Math.round(width * 0.24);
+                  const pipH = Math.round(pipW * ((videoEl.videoHeight || 3) / (videoEl.videoWidth || 4)));
+                  const pad = 14;
+                  const px = width - pipW - pad;
+                  const py = height - pipH - pad;
+                  ctx.save();
+                  ctx.beginPath();
+                  ctx.roundRect(px, py, pipW, pipH, 12);
+                  ctx.clip();
+                  ctx.translate(px + pipW, py);
+                  ctx.scale(-1, 1);
+                  ctx.drawImage(videoEl, 0, 0, pipW, pipH);
                   ctx.restore();
+                  ctx.strokeStyle = 'rgba(255,255,255,0.35)';
+                  ctx.lineWidth = 2;
+                  ctx.beginPath();
+                  ctx.roundRect(px, py, pipW, pipH, 12);
+                  ctx.stroke();
                 }
 
-                // Active face mask canvas overlay
-                const maskCanvas = maskCanvasRef?.current;
-                if (faceMaskActive && maskCanvas && maskCanvas.width > 0 && maskCanvas.height > 0) {
-                  ctx.drawImage(maskCanvas, 0, 0, width, height);
-                }
-
-                // Optional cinema letterbox bars
-                if (hasLetterbox) {
-                  const barH = Math.round(height * 0.1);
-                  ctx.fillStyle = '#060606';
-                  ctx.fillRect(0, 0, width, barH);
-                  ctx.fillRect(0, height - barH, width, barH);
-                }
-
-                compositeRafRef.current = requestAnimationFrame(drawFrame);
+                compositeRafRef.current = requestAnimationFrame(drawCallFrame);
               };
 
-              drawFrame();
+              drawCallFrame();
               const capturedStream = offscreen.captureStream(30);
               const capturedVideoTrack = capturedStream.getVideoTracks()[0];
               if (capturedVideoTrack) {
                 ownedTracksRef.current.push(capturedVideoTrack);
                 combinedStream.addTrack(capturedVideoTrack);
               }
+            } else {
+              combinedStream.addTrack(remoteLiveVideo);
+            }
+          } else if (remoteLiveVideo) {
+            combinedStream.addTrack(remoteLiveVideo);
+          } else {
+            const videoTrack = localLiveVideo;
+            const hasFilter = Boolean(activeFilterPreset && activeFilterPreset.cssFilter !== 'none');
+            const hasTint = Boolean(activeFilterPreset?.tint);
+            const hasLetterbox = Boolean(activeFilterPreset?.letterbox);
+            const needsComposite = Boolean(
+              videoEl && videoEl.readyState >= 2 && (faceMaskActive || hasFilter || hasTint || hasLetterbox)
+            );
+
+            if (needsComposite && videoEl) {
+              const width = Math.min(1280, videoEl.videoWidth || 720);
+              const height = Math.min(1280, videoEl.videoHeight || 720);
+              const offscreen = document.createElement('canvas');
+              offscreen.width = width;
+              offscreen.height = height;
+              const ctx = offscreen.getContext('2d');
+
+              if (ctx) {
+                const drawFrame = () => {
+                  ctx.save();
+                  ctx.clearRect(0, 0, width, height);
+                  // Match mirrored viewfinder with active film look
+                  ctx.filter = hasFilter && activeFilterPreset ? activeFilterPreset.cssFilter : 'none';
+                  ctx.translate(width, 0);
+                  ctx.scale(-1, 1);
+                  ctx.drawImage(videoEl, 0, 0, width, height);
+                  ctx.restore();
+
+                  // Active tint overlay
+                  if (hasTint && activeFilterPreset?.tint) {
+                    ctx.save();
+                    ctx.globalAlpha = activeFilterPreset.tint.opacity;
+                    ctx.fillStyle = activeFilterPreset.tint.color;
+                    ctx.fillRect(0, 0, width, height);
+                    ctx.restore();
+                  }
+
+                  // Active face mask canvas overlay
+                  const maskCanvas = maskCanvasRef?.current;
+                  if (faceMaskActive && maskCanvas && maskCanvas.width > 0 && maskCanvas.height > 0) {
+                    ctx.drawImage(maskCanvas, 0, 0, width, height);
+                  }
+
+                  // Optional cinema letterbox bars
+                  if (hasLetterbox) {
+                    const barH = Math.round(height * 0.1);
+                    ctx.fillStyle = '#060606';
+                    ctx.fillRect(0, 0, width, barH);
+                    ctx.fillRect(0, height - barH, width, barH);
+                  }
+
+                  compositeRafRef.current = requestAnimationFrame(drawFrame);
+                };
+
+                drawFrame();
+                const capturedStream = offscreen.captureStream(30);
+                const capturedVideoTrack = capturedStream.getVideoTracks()[0];
+                if (capturedVideoTrack) {
+                  ownedTracksRef.current.push(capturedVideoTrack);
+                  combinedStream.addTrack(capturedVideoTrack);
+                }
+              } else if (videoTrack && videoTrack.readyState === 'live') {
+                combinedStream.addTrack(videoTrack);
+              }
             } else if (videoTrack && videoTrack.readyState === 'live') {
               combinedStream.addTrack(videoTrack);
+            } else {
+              activeModeRef.current = 'audio';
             }
-          } else if (videoTrack && videoTrack.readyState === 'live') {
-            combinedStream.addTrack(videoTrack);
-          } else {
-            activeModeRef.current = 'audio';
           }
         }
 
@@ -353,8 +498,10 @@ const HeroRecorderBar = forwardRef<HeroRecorderHandle, HeroRecorderBarProps>(fun
           setIsPaused(false);
           setIsHolding(false);
           setIsLocked(false);
+          onRecordingStateChangeRef.current?.(false);
 
-          const finalMime = recorder.mimeType || mimeType || (activeModeRef.current === 'video' ? 'video/webm' : 'audio/webm');
+          const rawMime = recorder.mimeType || mimeType || (activeModeRef.current === 'video' ? 'video/mp4' : 'audio/mp4');
+          const finalMime = rawMime.split(';')[0].trim();
           const blob = new Blob(chunksRef.current, { type: finalMime });
           chunksRef.current = [];
 
@@ -378,18 +525,38 @@ const HeroRecorderBar = forwardRef<HeroRecorderHandle, HeroRecorderBarProps>(fun
         recorderRef.current = recorder;
         recorder.start(500);
         setIsRecording(true);
+        onRecordingStateChangeRef.current?.(true);
         startTimer();
       } catch (err: unknown) {
         stopOwnedTracks();
         stopTimer();
         setIsRecording(false);
         setIsHolding(false);
+        onRecordingStateChangeRef.current?.(false);
         const message = err instanceof Error ? err.message : 'Could not start recording. Check mic permissions.';
         setRecordError(message);
         showToast(message);
       }
     },
-    [activeFilterLabel, activeFilterPreset, cameraActive, cameraStreamRef, faceMaskActive, maskCanvasRef, selectedAudioId, showToast, talkMode, videoElementRef]
+    [
+      activeFilterLabel,
+      activeFilterPreset,
+      cameraActive,
+      cameraStreamRef,
+      faceMaskActive,
+      isInActiveCall,
+      maskCanvasRef,
+      onRequestConsentRecording,
+      remoteStreamRef,
+      remoteVideoElementRef,
+      selectedAudioId,
+      showToast,
+      startTimer,
+      stopOwnedTracks,
+      stopTimer,
+      talkMode,
+      videoElementRef,
+    ]
   );
 
   const stopRecording = useCallback(() => {
@@ -412,11 +579,11 @@ const HeroRecorderBar = forwardRef<HeroRecorderHandle, HeroRecorderBarProps>(fun
       startTimer();
       setIsPaused(false);
     }
-  }, []);
+  }, [startTimer, stopTimer]);
 
   // Shutter button gesture handlers: Tap = toggle, Hold = record until release, Slide up = lock
   const handleShutterPointerDown = (e: React.PointerEvent<HTMLButtonElement>) => {
-    if (isRecording) {
+    if (isRecording || isInActiveCall || consentWaiting) {
       return;
     }
     e.currentTarget.setPointerCapture?.(e.pointerId);
@@ -641,7 +808,7 @@ const HeroRecorderBar = forwardRef<HeroRecorderHandle, HeroRecorderBarProps>(fun
           void startRecording(true);
         }
       },
-      startRecording: () => void startRecording(true),
+      startRecording: (bypassConsent = false) => void startRecording(true, bypassConsent),
       stopRecording: () => stopRecording(),
       openArchive: () => {
         setArchiveOpen(true);
@@ -653,12 +820,21 @@ const HeroRecorderBar = forwardRef<HeroRecorderHandle, HeroRecorderBarProps>(fun
 
   return (
     <>
-      {/* Quiet Top-Right Shutter & Archive Trigger */}
-      <div className="flex items-center gap-1.5 shrink-0" data-no-swipe="true">
-        {/* Hold-to-record + slide-up-to-lock monochrome dot */}
-        <div className="relative flex items-center">
+      {/* Quiet Top-Right Shutter & Archive Trigger (vertical right-edge camera rail in mobile landscape) */}
+      <div
+        className={`flex items-center gap-1.5 shrink-0 ${
+          cameraRailMode ? 'mobile-landscape:contents' : ''
+        }`}
+        data-no-swipe="true"
+      >
+        {/* Hold-to-record + slide-up-to-lock shutter button */}
+        <div
+          className={`relative flex items-center ${
+            cameraRailMode ? 'mobile-landscape:order-2' : ''
+          }`}
+        >
           {isHolding && !isLocked && (
-            <div className="absolute top-11 right-0 whitespace-nowrap px-2.5 py-1 rounded-full bg-black/85 border border-white/20 text-[10px] font-medium text-white flex items-center gap-1 shadow-xl pointer-events-none">
+            <div className="absolute top-11 right-0 mobile-landscape:top-1/2 mobile-landscape:-translate-y-1/2 mobile-landscape:right-20 whitespace-nowrap px-2.5 py-1 rounded-full bg-black/85 border border-white/20 text-[10px] font-medium text-white flex items-center gap-1 shadow-xl pointer-events-none">
               <Lock className="w-2.5 h-2.5" />
               <span>Slide up to lock</span>
             </div>
@@ -666,25 +842,58 @@ const HeroRecorderBar = forwardRef<HeroRecorderHandle, HeroRecorderBarProps>(fun
 
           <button
             type="button"
+            disabled={consentWaiting}
             onPointerDown={handleShutterPointerDown}
             onPointerMove={handleShutterPointerMove}
             onPointerUp={handleShutterPointerUp}
             onPointerCancel={handleShutterPointerCancel}
-            aria-label={isRecording ? 'Stop recording' : 'Record to local archive (or double-tap viewfinder)'}
-            title={isRecording ? 'Tap to stop' : 'Record · or double-tap viewfinder'}
-            className={`relative w-9 h-9 rounded-full border flex items-center justify-center transition-all cursor-pointer touch-none select-none shadow-lg ${
+            aria-label={
+              consentWaiting
+                ? 'Waiting for recording consent'
+                : isRecording
+                ? 'Stop recording'
+                : isInActiveCall
+                ? 'Request consent to record call'
+                : 'Record to local archive (or double-tap viewfinder)'
+            }
+            title={
+              consentWaiting
+                ? 'Waiting for partner consent...'
+                : isRecording
+                ? 'Tap to stop'
+                : isInActiveCall
+                ? 'Record call (asks partner consent)'
+                : 'Record · or double-tap viewfinder'
+            }
+            className={`relative w-9 h-9 rounded-full border flex items-center justify-center transition-all cursor-pointer touch-none select-none shadow-lg disabled:opacity-75 disabled:cursor-wait ${
+              cameraRailMode
+                ? 'mobile-landscape:w-16 mobile-landscape:h-16 mobile-landscape:border-[3px] mobile-landscape:border-white mobile-landscape:bg-black/30 mobile-landscape:backdrop-blur-md mobile-landscape:p-1.5 mobile-landscape:shadow-[0_8px_28px_rgba(0,0,0,0.45)]'
+                : ''
+            } ${
               isRecording
                 ? 'border-white/50 bg-black/80 scale-105'
                 : 'border-white/15 bg-black/55 backdrop-blur-xl hover:bg-black/75 hover:border-white/35 active:scale-95'
             }`}
           >
-            <span
-              className={`transition-all duration-200 ${
-                isRecording
-                  ? 'w-3 h-3 rounded-[3px] bg-red-500/90 animate-pulse'
-                  : 'w-2.5 h-2.5 rounded-full bg-white/80'
-              }`}
-            />
+            {consentWaiting ? (
+              <Loader2 className="w-3.5 h-3.5 text-white animate-spin" />
+            ) : (
+              <span
+                className={`transition-all duration-200 ${
+                  isRecording
+                    ? `w-3 h-3 rounded-[3px] bg-red-500/90 animate-pulse ${
+                        cameraRailMode
+                          ? 'mobile-landscape:w-6 mobile-landscape:h-6 mobile-landscape:rounded-md mobile-landscape:bg-red-500'
+                          : ''
+                      }`
+                    : `w-2.5 h-2.5 rounded-full bg-white/80 ${
+                        cameraRailMode
+                          ? 'mobile-landscape:w-full mobile-landscape:h-full mobile-landscape:bg-white'
+                          : ''
+                      }`
+                }`}
+              />
+            )}
           </button>
         </div>
 
@@ -697,7 +906,11 @@ const HeroRecorderBar = forwardRef<HeroRecorderHandle, HeroRecorderBarProps>(fun
           }}
           aria-label="Open local archive"
           title="Local Archive"
-          className="relative w-9 h-9 rounded-full bg-black/55 backdrop-blur-xl border border-white/15 text-white/85 hover:text-white hover:bg-black/75 hover:border-white/35 flex items-center justify-center transition-all cursor-pointer shadow-lg"
+          className={`relative w-9 h-9 rounded-full bg-black/55 backdrop-blur-xl border border-white/15 text-white/85 hover:text-white hover:bg-black/75 hover:border-white/35 flex items-center justify-center transition-all cursor-pointer shadow-lg ${
+            cameraRailMode
+              ? 'mobile-landscape:order-3 mobile-landscape:w-10 mobile-landscape:h-10 mobile-landscape:bg-black/45 mobile-landscape:border-white/25'
+              : ''
+          }`}
         >
           <Archive className="w-4 h-4" />
           {archiveItems.length > 0 && (
@@ -712,7 +925,7 @@ const HeroRecorderBar = forwardRef<HeroRecorderHandle, HeroRecorderBarProps>(fun
       {isRecording && (
         <div
           data-no-swipe="true"
-          className="fixed top-20 left-1/2 -translate-x-1/2 z-40 flex items-center gap-2.5 px-3.5 py-2 rounded-full bg-black/85 backdrop-blur-2xl border border-white/20 shadow-2xl text-white"
+          className="fixed top-20 mobile-landscape:top-3 left-1/2 -translate-x-1/2 z-[630] flex items-center gap-2.5 px-3.5 py-2 rounded-full bg-black/85 backdrop-blur-2xl border border-white/20 shadow-2xl text-white"
         >
           <span className={`w-2 h-2 rounded-full ${isPaused ? 'bg-amber-400' : 'bg-red-500 animate-pulse'}`} />
           <span className="text-xs font-mono font-semibold tracking-wide min-w-[38px]">
@@ -745,7 +958,7 @@ const HeroRecorderBar = forwardRef<HeroRecorderHandle, HeroRecorderBarProps>(fun
       {(toast || recordError) && (
         <div
           data-no-swipe="true"
-          className="fixed bottom-24 left-1/2 -translate-x-1/2 z-50 px-4 py-2 rounded-full bg-black/90 backdrop-blur-xl border border-white/20 text-xs font-medium text-white shadow-2xl pointer-events-none"
+          className="fixed bottom-24 left-1/2 -translate-x-1/2 z-[660] px-4 py-2 rounded-full bg-black/90 backdrop-blur-xl border border-white/20 text-xs font-medium text-white shadow-2xl pointer-events-none"
         >
           {toast || recordError}
         </div>
@@ -755,7 +968,7 @@ const HeroRecorderBar = forwardRef<HeroRecorderHandle, HeroRecorderBarProps>(fun
       {pendingTake && (
         <div
           data-no-swipe="true"
-          className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/75 backdrop-blur-md p-4"
+          className="fixed inset-0 z-[660] flex items-end sm:items-center justify-center bg-black/75 backdrop-blur-md p-4"
         >
           <div className="w-full max-w-md max-h-[calc(100dvh-2rem)] overflow-y-auto rounded-3xl bg-neutral-950 border border-white/15 shadow-2xl text-white">
             {/* Header */}
@@ -784,6 +997,7 @@ const HeroRecorderBar = forwardRef<HeroRecorderHandle, HeroRecorderBarProps>(fun
                   src={pendingTake.url}
                   controls
                   playsInline
+                  preload="auto"
                   className="w-full max-h-64 object-contain"
                 />
               ) : (
@@ -886,7 +1100,7 @@ const HeroRecorderBar = forwardRef<HeroRecorderHandle, HeroRecorderBarProps>(fun
       {archiveOpen && (
         <div
           data-no-swipe="true"
-          className="fixed inset-0 z-50 flex justify-end bg-black/70 backdrop-blur-sm"
+          className="fixed inset-0 z-[660] flex justify-end bg-black/70 backdrop-blur-sm"
           onClick={() => setArchiveOpen(false)}
         >
           <div
@@ -971,7 +1185,7 @@ const HeroRecorderBar = forwardRef<HeroRecorderHandle, HeroRecorderBarProps>(fun
                       {isPlaying && playingUrl && (
                         <div className="rounded-xl overflow-hidden bg-black">
                           {item.mode === 'video' ? (
-                            <video src={playingUrl} controls autoPlay playsInline className="w-full max-h-48 object-contain" />
+                            <video src={playingUrl} controls playsInline preload="auto" className="w-full max-h-48 object-contain" />
                           ) : (
                             <audio src={playingUrl} controls autoPlay className="w-full" />
                           )}

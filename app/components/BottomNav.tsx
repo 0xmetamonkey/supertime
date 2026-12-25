@@ -83,7 +83,9 @@ function BottomNavContent() {
   return (
     <nav
       aria-label="Mobile Bottom Navigation"
-      className="fixed bottom-0 left-0 right-0 z-50 md:hidden pointer-events-none px-3 transition-all duration-300"
+      className={`fixed bottom-0 left-0 right-0 z-50 md:hidden pointer-events-none px-3 transition-all duration-300 ${
+        isHome && isSignedIn ? 'mobile-landscape:hidden' : ''
+      }`}
       style={{
         paddingBottom: 'max(env(safe-area-inset-bottom, 0px), 10px)',
       }}
