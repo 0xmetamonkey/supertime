@@ -1,6 +1,7 @@
 @import "tailwindcss";
 
 @custom-variant dark (&:where(.dark, .dark *));
+@custom-variant mobile-landscape (@media (orientation: landscape) and (max-height: 560px));
 
 @theme inline {
   --color-background: var(--background);

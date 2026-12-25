@@ -129,7 +129,7 @@ export function resolveRecordingExtension(mimeType: string, mode: 'video' | 'aud
   return 'webm';
 }
 
-export function downloadLocalBlob(blob: Blob, title: string, mimeType: string, mode: 'video' | 'audio'): void {
+export async function downloadLocalBlob(blob: Blob, title: string, mimeType: string, mode: 'video' | 'audio'): Promise<void> {
   const ext = resolveRecordingExtension(mimeType, mode);
   const safeBase =
     (title || `supertime-${mode}`)
@@ -137,15 +137,39 @@ export function downloadLocalBlob(blob: Blob, title: string, mimeType: string, m
       .replace(/[^a-z0-9-_]+/g, '-')
       .replace(/^-+|-+$/g, '')
       .slice(0, 60) || `supertime-${mode}`;
+  const filename = `${safeBase}.${ext}`;
+  const cleanMime = (mimeType || blob.type || (mode === 'video' ? 'video/mp4' : 'audio/mp4'))
+    .split(';')[0]
+    .trim();
+  const normalizedBlob = blob.type === cleanMime ? blob : new Blob([blob], { type: cleanMime });
 
-  const url = URL.createObjectURL(blob);
+  // Prefer native Share Sheet on mobile (Android/iOS) so "Save to Device / Photos / Files" works reliably
+  if (typeof navigator !== 'undefined' && typeof navigator.share === 'function' && typeof File !== 'undefined') {
+    try {
+      const file = new File([normalizedBlob], filename, { type: cleanMime });
+      if (typeof navigator.canShare === 'function' && navigator.canShare({ files: [file] })) {
+        await navigator.share({ files: [file], title: filename });
+        return;
+      }
+    } catch (err) {
+      // User dismissed share sheet -> don't force fallback download
+      if (err instanceof Error && err.name === 'AbortError') return;
+    }
+  }
+
+  const url = URL.createObjectURL(normalizedBlob);
   const anchor = document.createElement('a');
   anchor.href = url;
-  anchor.download = `${safeBase}.${ext}`;
+  anchor.download = filename;
+  anchor.rel = 'noopener';
+  anchor.style.display = 'none';
   document.body.appendChild(anchor);
   anchor.click();
-  anchor.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
+  setTimeout(() => {
+    anchor.remove();
+    // Android DownloadManager reads blob URLs asynchronously; keep alive long enough to finish
+    URL.revokeObjectURL(url);
+  }, 60_000);
 }
 
 export function formatBytes(bytes: number): string {

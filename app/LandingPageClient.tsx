@@ -66,7 +66,18 @@ export default function LandingPageClient({
   const [palmCountdown, setPalmCountdown] = useState<number | null>(null);
   const [palmStatus, setPalmStatus] = useState<'idle' | 'loading' | 'ready' | 'error'>('idle');
   const recorderRef = useRef<HeroRecorderHandle | null>(null);
+  const heroHeadlineRef = useRef<HTMLHeadingElement | null>(null);
   const lastTapRef = useRef<number>(0);
+
+  // Restore user-customized hero headline client-side to avoid SSR hydration mismatch
+  useEffect(() => {
+    try {
+      const saved = localStorage.getItem('supertime_hero_headline')?.trim();
+      if (saved && heroHeadlineRef.current) {
+        heroHeadlineRef.current.textContent = saved.slice(0, 64);
+      }
+    } catch {}
+  }, []);
   const countdownTimerRef = useRef<NodeJS.Timeout | null>(null);
   // The server already resolved the session for this request. Use it for the
   // first paint so a signed-in reload never renders the logged-out landing
@@ -724,11 +735,12 @@ export default function LandingPageClient({
           </div>
         )}
 
-        {/* Full-Width Top-Right Corner: Quiet Recorder + Archive + Device Controls */}
-        <div className="relative z-30 shrink-0 w-full px-4 sm:px-6 pt-3 sm:pt-4 flex justify-end pointer-events-none">
-          <div className="pointer-events-auto flex items-center gap-1.5">
+        {/* Full-Width Top-Right Corner: Quiet Recorder + Archive + Device Controls (vertical centered camera shutter rail in mobile landscape) */}
+        <div className="relative z-30 shrink-0 w-full px-4 sm:px-6 pt-3 sm:pt-4 flex justify-end pointer-events-none mobile-landscape:fixed mobile-landscape:inset-y-0 mobile-landscape:right-0 mobile-landscape:w-auto mobile-landscape:pt-0 mobile-landscape:px-0 mobile-landscape:pr-[max(env(safe-area-inset-right),16px)] mobile-landscape:items-center mobile-landscape:justify-center">
+          <div className="pointer-events-auto flex items-center gap-1.5 mobile-landscape:flex-col mobile-landscape:gap-4 mobile-landscape:items-center">
             <HeroRecorderBar
               ref={recorderRef}
+              cameraRailMode
               talkMode={talkMode}
               cameraActive={cameraActive}
               cameraStreamRef={streamRef}
@@ -740,59 +752,101 @@ export default function LandingPageClient({
               faceMaskActive={effectToggles.faceGestures && faceMask !== 'none'}
               username={savedUsername}
             />
-            <CameraMicSettingsButton
-              mode={talkMode}
-              videoDevices={videoDevices}
-              audioDevices={audioDevices}
-              speakerDevices={speakerDevices}
-              selectedVideoId={selectedVideoId}
-              selectedAudioId={selectedAudioId}
-              selectedSpeakerId={selectedSpeakerId}
-              onVideoChange={(id) => void handleVideoChange(id)}
-              onAudioChange={handleAudioChange}
-              onSpeakerChange={handleSpeakerChange}
-              onMicInteract={() => {
-                notifyNativeBluetoothWarmup();
-                if (audioDevices.every((d) => !d.label || !d.deviceId)) {
-                  void unlockAudioDevices(true);
-                } else {
-                  void refreshDevices();
-                }
-              }}
-              onMenuOpen={() => {
-                notifyNativeBluetoothWarmup();
-                if (audioDevices.every((d) => !d.label || !d.deviceId)) {
-                  void unlockAudioDevices(true);
-                } else {
-                  void refreshDevices();
-                }
-              }}
-              cameraFallbackLabel={cameraActive ? 'Camera Connected' : 'Default Camera'}
-              effectToggles={effectToggles}
-              onToggleEffect={toggleEffect}
-              doubleTapRecord={doubleTapRecordEnabled}
-              onToggleDoubleTapRecord={() => setDoubleTapRecordEnabled((v) => !v)}
-              palmRecord={palmGestureEnabled}
-              palmRecordStatus={palmStatus}
-              onTogglePalmRecord={() => setPalmGestureEnabled((v) => !v)}
-            />
+            <div className="mobile-landscape:order-1">
+              <CameraMicSettingsButton
+                mode={talkMode}
+                videoDevices={videoDevices}
+                audioDevices={audioDevices}
+                speakerDevices={speakerDevices}
+                selectedVideoId={selectedVideoId}
+                selectedAudioId={selectedAudioId}
+                selectedSpeakerId={selectedSpeakerId}
+                onVideoChange={(id) => void handleVideoChange(id)}
+                onAudioChange={handleAudioChange}
+                onSpeakerChange={handleSpeakerChange}
+                onMicInteract={() => {
+                  notifyNativeBluetoothWarmup();
+                  if (audioDevices.every((d) => !d.label || !d.deviceId)) {
+                    void unlockAudioDevices(true);
+                  } else {
+                    void refreshDevices();
+                  }
+                }}
+                onMenuOpen={() => {
+                  notifyNativeBluetoothWarmup();
+                  if (audioDevices.every((d) => !d.label || !d.deviceId)) {
+                    void unlockAudioDevices(true);
+                  } else {
+                    void refreshDevices();
+                  }
+                }}
+                cameraFallbackLabel={cameraActive ? 'Camera Connected' : 'Default Camera'}
+                effectToggles={effectToggles}
+                onToggleEffect={toggleEffect}
+                doubleTapRecord={doubleTapRecordEnabled}
+                onToggleDoubleTapRecord={() => setDoubleTapRecordEnabled((v) => !v)}
+                palmRecord={palmGestureEnabled}
+                palmRecordStatus={palmStatus}
+                onTogglePalmRecord={() => setPalmGestureEnabled((v) => !v)}
+              />
+            </div>
           </div>
         </div>
 
-        {/* Always-Visible Foreground Text & CTA (above transparent bottom nav on phone) */}
-        <main className="relative z-20 flex-1 flex flex-col justify-end w-full max-w-6xl mx-auto px-5 sm:px-8 md:px-12 pb-24 sm:pb-16">
+        {/* Always-Visible Foreground Text & CTA (above transparent bottom nav on phone; horizontal row in mobile landscape) */}
+        <main className="relative z-20 flex-1 flex flex-col justify-end w-full max-w-6xl mx-auto px-5 sm:px-8 md:px-12 pb-24 sm:pb-16 mobile-landscape:max-w-none mobile-landscape:pl-[max(env(safe-area-inset-left),20px)] mobile-landscape:pr-28 mobile-landscape:pb-4">
 
-          <div className="flex flex-col items-start gap-6">
+          <div className="flex flex-col items-start gap-6 mobile-landscape:gap-2.5">
             {/* Bottom-Left: Hero Text & Action Stack */}
-            <div className="space-y-3.5 max-w-md">
-              <h1 className="text-3xl sm:text-4xl md:text-5xl font-bold tracking-tight text-white leading-[1.08] drop-shadow-lg">
+            <div className="space-y-3.5 max-w-md mobile-landscape:max-w-none mobile-landscape:space-y-2">
+              <h1
+                ref={heroHeadlineRef}
+                contentEditable
+                suppressContentEditableWarning
+                role="textbox"
+                aria-label="Edit hero headline (default: Talk live in Supertime.)"
+                title="Click to edit"
+                spellCheck={false}
+                data-no-swipe="true"
+                onPaste={(e) => {
+                  e.preventDefault();
+                  const text = e.clipboardData.getData('text/plain').replace(/\s+/g, ' ').trim().slice(0, 64);
+                  document.execCommand('insertText', false, text);
+                }}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') {
+                    e.preventDefault();
+                    e.currentTarget.blur();
+                  } else if (e.key === 'Escape') {
+                    e.preventDefault();
+                    e.currentTarget.textContent = 'Talk live in Supertime.';
+                    try { localStorage.removeItem('supertime_hero_headline'); } catch {}
+                    e.currentTarget.blur();
+                  }
+                }}
+                onBlur={(e) => {
+                  const cleaned = (e.currentTarget.textContent || '').replace(/\s+/g, ' ').trim().slice(0, 64);
+                  const next = cleaned || 'Talk live in Supertime.';
+                  e.currentTarget.textContent = next;
+                  try {
+                    if (next === 'Talk live in Supertime.') {
+                      localStorage.removeItem('supertime_hero_headline');
+                    } else {
+                      localStorage.setItem('supertime_hero_headline', next);
+                    }
+                  } catch {}
+                }}
+                className="text-3xl sm:text-4xl md:text-5xl font-bold tracking-tight text-white leading-[1.08] drop-shadow-lg outline-none cursor-text rounded-lg px-1 -mx-1 hover:bg-white/5 focus:bg-white/10 transition-colors mobile-landscape:text-2xl"
+              >
                 Talk live in Supertime.
               </h1>
 
-              <p className="text-xs sm:text-sm text-neutral-200 leading-relaxed max-w-sm drop-shadow">
+              <p className="text-xs sm:text-sm text-neutral-200 leading-relaxed max-w-sm drop-shadow mobile-landscape:hidden">
                 Spontaneous 1-on-1 conversations with real people. Pure human presence.
               </p>
 
+              {/* Controls: stacked on portrait, sleek single horizontal row in mobile landscape */}
+              <div className="flex flex-col gap-3.5 mobile-landscape:flex-row mobile-landscape:items-center mobile-landscape:gap-2.5">
               {/* Compact Media Mode Switcher + Minimal Black Globe Preferences */}
               <div className="flex items-center gap-2" data-no-swipe="true">
                 <div className="inline-flex items-center p-0.5 rounded-xl bg-black/60 backdrop-blur-xl border border-white/15 shadow-lg">
@@ -1020,13 +1074,14 @@ export default function LandingPageClient({
               </div>
 
               {/* Primary CTA */}
-              <div className="max-w-xs w-full">
+              <div className="max-w-xs w-full mobile-landscape:w-auto mobile-landscape:max-w-none">
                 <Link
                   href={supertalksHref}
-                  className="w-full flex items-center justify-center gap-2 py-3.5 px-6 rounded-2xl bg-white text-black font-bold text-sm sm:text-base hover:bg-neutral-200 active:scale-[0.99] transition-all cursor-pointer shadow-2xl whitespace-nowrap"
+                  className="w-full flex items-center justify-center gap-2 py-3.5 px-6 rounded-2xl bg-white text-black font-bold text-sm sm:text-base hover:bg-neutral-200 active:scale-[0.99] transition-all cursor-pointer shadow-2xl whitespace-nowrap mobile-landscape:w-auto mobile-landscape:py-2 mobile-landscape:px-5 mobile-landscape:text-xs mobile-landscape:rounded-xl"
                 >
                   <span>{talkMode === 'audio' ? 'Start an Audio Supertalk' : 'Start a Supertalk'}</span>
                 </Link>
+              </div>
               </div>
             </div>
           </div>
