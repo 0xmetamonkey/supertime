@@ -69,7 +69,9 @@ export async function GET(req: NextRequest) {
     ? hashUID(rawUid)
     : Number(rawUid);
 
-  const role = RtcRole.PUBLISHER; // Everyone can publish in this 1:1 setup
+  const requestedRole = req.nextUrl.searchParams.get('role')?.toLowerCase();
+  const isAudience = requestedRole === 'audience' || requestedRole === 'subscriber';
+  const role = isAudience ? RtcRole.SUBSCRIBER : RtcRole.PUBLISHER;
   const expirationTimeInSeconds = 3600;
   const currentTimestamp = Math.floor(Date.now() / 1000);
   const privilegeExpiredTs = currentTimestamp + expirationTimeInSeconds;

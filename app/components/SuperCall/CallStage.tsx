@@ -30,6 +30,8 @@ import { useCallKeepAlive } from '@/app/hooks/useCallKeepAlive';
 import { getCameraFilterPreset, stepCameraFilter } from '@/app/utils/cameraFilters';
 import { CameraFilterPopover } from '../CameraFilterStrip';
 import CameraMicSettingsButton from '../CameraMicSettingsButton';
+import HeroRecorderBar, { type HeroRecorderHandle } from '../landing/HeroRecorderBar';
+import RecordingConsentModal, { type RecordingConsentState } from '../RecordingConsentModal';
 
 interface CallStageProps {
   channelName: string;
@@ -74,10 +76,41 @@ export default function CallStage({
   // Recording & Consent State
   const [isRecording, setIsRecording] = useState(false);
   const [isUploading, setIsUploading] = useState(false);
-  const [consentState, setConsentState] = useState<'idle' | 'requesting' | 'pending_approval' | 'granted' | 'denied'>('idle');
+  const [consentState, setConsentState] = useState<RecordingConsentState>('idle');
+  const [partnerIsRecording, setPartnerIsRecording] = useState(false);
+  const [consentStatusMsg, setConsentStatusMsg] = useState<string | null>(null);
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
   const chunksRef = useRef<Blob[]>([]);
   const dataStreamIdRef = useRef<number | null>(null);
+  const callRecorderRef = useRef<HeroRecorderHandle | null>(null);
+  const callLocalStreamRef = useRef<MediaStream | null>(null);
+  const callRemoteStreamRef = useRef<MediaStream | null>(null);
+  const callRemoteVideoElRef = useRef<HTMLVideoElement | null>(null);
+  const consentTargetRef = useRef<'vault' | 'archive'>('vault');
+  const isConsentRequesterRef = useRef(false);
+  const consentTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const consentToastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const [isProUser, setIsProUser] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    const loadPlan = () => {
+      fetch('/api/wallet')
+        .then((res) => (res.ok ? res.json() : null))
+        .then((data) => {
+          if (active && data && typeof data.isPro === 'boolean') {
+            setIsProUser(data.isPro);
+          }
+        })
+        .catch(() => {});
+    };
+    loadPlan();
+    window.addEventListener('supertime:plan-upgraded', loadPlan);
+    return () => {
+      active = false;
+      window.removeEventListener('supertime:plan-upgraded', loadPlan);
+    };
+  }, []);
 
   // Dragging state for PiP
   const [pos, setPos] = useState({ x: 0, y: 0 });
@@ -273,6 +306,14 @@ export default function CallStage({
         const next = prev.filter(u => u.uid !== user.uid);
         if (prev.length > 0 && next.length === 0) {
           onPeerLeft?.();
+          callRecorderRef.current?.stopRecording();
+          setPartnerIsRecording(false);
+          if (consentTimeoutRef.current) {
+            clearTimeout(consentTimeoutRef.current);
+            consentTimeoutRef.current = null;
+          }
+          isConsentRequesterRef.current = false;
+          setConsentState('idle');
         }
         return next;
       });
@@ -303,12 +344,36 @@ export default function CallStage({
         const msg = JSON.parse(text);
         console.log("[CALL] 📨 Stream message received:", msg);
         if (msg.type === 'REQ_REC') {
+          isConsentRequesterRef.current = false;
           setConsentState('pending_approval');
+        } else if (msg.type === 'CANCEL_REC') {
+          setConsentState((prev) => (prev === 'pending_approval' ? 'idle' : prev));
         } else if (msg.type === 'RES_REC_OK') {
+          if (consentTimeoutRef.current) {
+            clearTimeout(consentTimeoutRef.current);
+            consentTimeoutRef.current = null;
+          }
+          if (!isConsentRequesterRef.current) return;
           setConsentState('granted');
+          if (consentTargetRef.current === 'archive') {
+            isConsentRequesterRef.current = false;
+            callRecorderRef.current?.startRecording(true);
+          }
         } else if (msg.type === 'RES_REC_NO') {
+          if (consentTimeoutRef.current) {
+            clearTimeout(consentTimeoutRef.current);
+            consentTimeoutRef.current = null;
+          }
+          isConsentRequesterRef.current = false;
           setConsentState('denied');
-          setTimeout(() => setConsentState('idle'), 3000);
+          setConsentStatusMsg('Peer declined recording — nothing captured');
+          if (consentToastTimerRef.current) clearTimeout(consentToastTimerRef.current);
+          consentToastTimerRef.current = setTimeout(() => setConsentStatusMsg(null), 2800);
+          setTimeout(() => setConsentState((prev) => (prev === 'denied' ? 'idle' : prev)), 2500);
+        } else if (msg.type === 'REC_STARTED') {
+          setPartnerIsRecording(true);
+        } else if (msg.type === 'REC_STOPPED') {
+          setPartnerIsRecording(false);
         }
       } catch (e) {
         console.error("Failed to parse stream message", e);
@@ -780,33 +845,118 @@ export default function CallStage({
     }
   };
 
-  const sendSignal = (msg: any) => {
-    if (!client || dataStreamIdRef.current === null) return;
+  const sendSignal = (msg: any): boolean => {
+    if (!client) return false;
     try {
+      if (dataStreamIdRef.current === null) {
+        const streamId = (client as any).createDataStream?.({ ordered: true, reliable: true });
+        if (typeof streamId === 'number' || streamId !== undefined) {
+          dataStreamIdRef.current = streamId;
+        }
+      }
+      if (dataStreamIdRef.current === null) return false;
       const payload = new TextEncoder().encode(JSON.stringify(msg));
       (client as any).sendStreamMessage(dataStreamIdRef.current, payload);
+      return true;
     } catch (e) {
       console.error("Failed to send stream message", e);
+      return false;
     }
-  };
-
-  const requestRecording = () => {
-    // Force record instantly to bypass missing RTM
-    setConsentState('granted');
-    startRecording();
-  };
-
-  const respondToConsent = (granted: boolean) => {
-    setConsentState(granted ? 'granted' : 'denied');
-    sendSignal({ type: granted ? 'RES_REC_OK' : 'RES_REC_NO' });
   };
 
   useEffect(() => {
-    if (consentState === 'granted' && !isRecording && !isUploading && onSaveArtifact) {
-      // Only the party with a save destination actually triggers the recording
-      startRecording();
+    const lTracks: MediaStreamTrack[] = [];
+    const localAudio = localTracks?.[0]?.getMediaStreamTrack?.() as MediaStreamTrack | undefined;
+    const localVideo = localTracks?.[1]?.getMediaStreamTrack?.() as MediaStreamTrack | undefined;
+    if (localAudio) lTracks.push(localAudio);
+    if (localVideo) lTracks.push(localVideo);
+    callLocalStreamRef.current = lTracks.length > 0 ? new MediaStream(lTracks) : null;
+
+    const rTracks: MediaStreamTrack[] = [];
+    const primaryRemote = remoteUsers[0];
+    const remoteAudio = primaryRemote?.audioTrack?.getMediaStreamTrack?.() as MediaStreamTrack | undefined;
+    const remoteVideo = primaryRemote?.videoTrack?.getMediaStreamTrack?.() as MediaStreamTrack | undefined;
+    if (remoteAudio) rTracks.push(remoteAudio);
+    if (remoteVideo) rTracks.push(remoteVideo);
+    callRemoteStreamRef.current = rTracks.length > 0 ? new MediaStream(rTracks) : null;
+    callRemoteVideoElRef.current =
+      (remoteStageRef.current?.querySelector('video') as HTMLVideoElement | null) || null;
+  }, [localTracks, remoteUsers]);
+
+  useEffect(() => {
+    return () => {
+      if (consentTimeoutRef.current) clearTimeout(consentTimeoutRef.current);
+      if (consentToastTimerRef.current) clearTimeout(consentToastTimerRef.current);
+    };
+  }, []);
+
+  const requestRecording = (target: 'vault' | 'archive' = 'vault') => {
+    if (remoteUsers.length === 0) {
+      consentTargetRef.current = target;
+      isConsentRequesterRef.current = true;
+      if (target === 'archive') {
+        callRecorderRef.current?.startRecording(true);
+      } else {
+        setConsentState('granted');
+        void startRecording();
+      }
+      return;
     }
-  }, [consentState, onSaveArtifact]);
+
+    if (consentState === 'requesting') return;
+    consentTargetRef.current = target;
+    isConsentRequesterRef.current = true;
+    setConsentStatusMsg(null);
+    const sent = sendSignal({ type: 'REQ_REC' });
+    if (!sent) {
+      isConsentRequesterRef.current = false;
+      setConsentStatusMsg('Unable to reach peer for recording consent');
+      if (consentToastTimerRef.current) clearTimeout(consentToastTimerRef.current);
+      consentToastTimerRef.current = setTimeout(() => setConsentStatusMsg(null), 2800);
+      return;
+    }
+
+    setConsentState('requesting');
+    if (consentTimeoutRef.current) clearTimeout(consentTimeoutRef.current);
+    consentTimeoutRef.current = setTimeout(() => {
+      isConsentRequesterRef.current = false;
+      sendSignal({ type: 'CANCEL_REC' });
+      setConsentState('idle');
+      setConsentStatusMsg('Peer didn’t respond to recording request');
+      if (consentToastTimerRef.current) clearTimeout(consentToastTimerRef.current);
+      consentToastTimerRef.current = setTimeout(() => setConsentStatusMsg(null), 2800);
+    }, 25000);
+  };
+
+  const respondToConsent = (granted: boolean) => {
+    isConsentRequesterRef.current = false;
+    sendSignal({ type: granted ? 'RES_REC_OK' : 'RES_REC_NO' });
+    setConsentState('idle');
+  };
+
+  const cancelConsentRequest = () => {
+    if (consentTimeoutRef.current) {
+      clearTimeout(consentTimeoutRef.current);
+      consentTimeoutRef.current = null;
+    }
+    isConsentRequesterRef.current = false;
+    sendSignal({ type: 'CANCEL_REC' });
+    setConsentState('idle');
+  };
+
+  useEffect(() => {
+    if (
+      consentState === 'granted' &&
+      isConsentRequesterRef.current &&
+      consentTargetRef.current === 'vault' &&
+      !isRecording &&
+      !isUploading &&
+      onSaveArtifact
+    ) {
+      isConsentRequesterRef.current = false;
+      void startRecording();
+    }
+  }, [consentState, isRecording, isUploading, onSaveArtifact]);
 
   // Recording Logic (Optimized)
   const [recordDuration, setRecordDuration] = useState(0);
@@ -852,17 +1002,20 @@ export default function CallStage({
       };
 
       recorder.onstop = async () => {
+        sendSignal({ type: 'REC_STOPPED' });
         const blob = new Blob(chunksRef.current, { type: mimeType || 'video/webm' });
         await uploadRecording(blob);
         audioCtx.close();
       };
 
       recorder.start();
+      sendSignal({ type: 'REC_STARTED' });
       setIsRecording(true);
       setRecordDuration(0);
       timerRef.current = setInterval(() => setRecordDuration(d => d + 1), 1000);
     } catch (e) {
       console.error("Recording failed", e);
+      sendSignal({ type: 'REC_STOPPED' });
       setConsentState('idle');
     }
   };
@@ -1066,9 +1219,9 @@ export default function CallStage({
         )}
       </div>
 
-      {/* TOP-RIGHT OVERLAYS (DEVICE SETTINGS + LIVE / REC / RECONNECTING) */}
+      {/* TOP-RIGHT OVERLAYS (ARCHIVE + RECORD + DEVICE SETTINGS + LIVE / REC / RECONNECTING) */}
       <div className="absolute top-0 left-0 right-0 px-5 pt-[max(1.25rem,env(safe-area-inset-top))] flex flex-col items-end gap-2 z-[520] pointer-events-none">
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-1.5 sm:gap-2">
           {remotePeer && (
             <div className={`px-3 py-1.5 rounded-full bg-black/45 backdrop-blur-xl border border-white/[0.10] flex items-center gap-2 ${isHudHidden ? idleHudClass : 'pointer-events-auto transition-opacity duration-300'}`}>
               <span className="w-1.5 h-1.5 rounded-full bg-[#10B981] shadow-[0_0_8px_#10B981]" />
@@ -1077,7 +1230,23 @@ export default function CallStage({
               </span>
             </div>
           )}
-          <div className={showDeviceSettings || !isHudHidden ? 'pointer-events-auto opacity-100 transition-opacity duration-300' : idleHudClass}>
+          <div className={`flex items-center gap-1.5 ${showDeviceSettings || consentState === 'requesting' || !isHudHidden ? 'pointer-events-auto opacity-100 transition-opacity duration-300' : idleHudClass}`}>
+            <HeroRecorderBar
+              ref={callRecorderRef}
+              talkMode={isVideo ? 'video' : 'audio'}
+              cameraActive={Boolean(isVideo && localTracks?.[1]?.enabled)}
+              cameraStreamRef={callLocalStreamRef}
+              remoteStreamRef={callRemoteStreamRef}
+              remoteVideoElementRef={callRemoteVideoElRef}
+              selectedAudioId={selectedAudioId}
+              activeFilterLabel={getCameraFilterPreset(cameraFilter).label}
+              activeFilterPreset={getCameraFilterPreset(cameraFilter)}
+              isPro={isProUser}
+              isInActiveCall={remoteUsers.length > 0}
+              consentWaiting={consentState === 'requesting'}
+              onRequestConsentRecording={() => requestRecording('archive')}
+              onRecordingStateChange={(rec) => sendSignal({ type: rec ? 'REC_STARTED' : 'REC_STOPPED' })}
+            />
             <CameraMicSettingsButton
               mode={isVideo ? 'video' : 'audio'}
               videoDevices={videoDevices}
@@ -1239,24 +1408,24 @@ export default function CallStage({
                   <span className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-emerald-500 border border-black" />
                 )}
               </button>
-
-              {canPiP && (isVideo ? Boolean(remotePeer?.videoTrack) : Boolean(remotePeer)) && (
-                <button
-                  type="button"
-                  onClick={() => void togglePiP()}
-                  aria-pressed={isPiPActive}
-                  aria-label="Pop out mini call window"
-                  title={isPiPActive ? 'Exit Floating Mini Window' : 'Pop Out Mini Window'}
-                  className={`flex-shrink-0 w-11 h-11 sm:w-12 sm:h-12 rounded-full flex items-center justify-center transition-all border cursor-pointer ${
-                    isPiPActive
-                      ? 'bg-white text-black border-white'
-                      : 'bg-white/[0.06] border-white/[0.10] text-white/85 hover:bg-white/[0.12]'
-                  }`}
-                >
-                  <PictureInPicture2 className="w-5 h-5" />
-                </button>
-              )}
             </>
+          )}
+
+          {canPiP && (isVideo ? Boolean(remotePeer?.videoTrack) : Boolean(remotePeer)) && (
+            <button
+              type="button"
+              onClick={() => void togglePiP()}
+              aria-pressed={isPiPActive}
+              aria-label="Pop out mini call window"
+              title={isPiPActive ? 'Exit Floating Mini Window' : 'Pop Out Mini Window'}
+              className={`flex-shrink-0 w-11 h-11 sm:w-12 sm:h-12 rounded-full flex items-center justify-center transition-all border cursor-pointer ${
+                isPiPActive
+                  ? 'bg-white text-black border-white'
+                  : 'bg-white/[0.06] border-white/[0.10] text-white/85 hover:bg-white/[0.12]'
+              }`}
+            >
+              <PictureInPicture2 className="w-5 h-5" />
+            </button>
           )}
 
           <button
@@ -1277,7 +1446,7 @@ export default function CallStage({
           </button>
 
           <button
-            onClick={isRecording ? stopRecording : requestRecording}
+            onClick={() => (isRecording ? stopRecording() : requestRecording('vault'))}
             disabled={isUploading || consentState === 'requesting'}
             aria-label="Record call"
             className={`flex-shrink-0 w-11 h-11 sm:w-12 sm:h-12 rounded-full flex items-center justify-center transition-all border cursor-pointer ${
@@ -1303,50 +1472,17 @@ export default function CallStage({
         </div>
       </div>
 
-      {/* CONSENT MODAL (OBSIDIAN HAIRLINE CARD) */}
-      <AnimatePresence>
-        {consentState === 'pending_approval' && (
-          <motion.div
-            initial={{ opacity: 0, backdropFilter: 'blur(0px)' }}
-            animate={{ opacity: 1, backdropFilter: 'blur(20px)' }}
-            exit={{ opacity: 0, backdropFilter: 'blur(0px)' }}
-            className="fixed inset-0 z-[600] bg-black/60 flex items-center justify-center p-6"
-          >
-            <motion.div
-              initial={{ scale: 0.94, opacity: 0, y: 14 }}
-              animate={{ scale: 1, opacity: 1, y: 0 }}
-              className="w-full max-w-sm bg-[#0C0C0E]/95 backdrop-blur-3xl border border-white/[0.12] rounded-3xl p-8 shadow-[0_32px_64px_rgba(0,0,0,0.75)] text-center relative overflow-hidden"
-            >
-              <div className="w-14 h-14 bg-white/[0.05] border border-white/[0.10] rounded-2xl flex items-center justify-center mx-auto mb-6">
-                <div className="w-3.5 h-3.5 bg-red-500 rounded-full animate-pulse shadow-[0_0_16px_#ef4444]" />
-              </div>
-              <p className="font-mono text-[10px] uppercase tracking-[0.22em] text-zinc-500 mb-2">
-                Recording Consent
-              </p>
-              <h2 className="text-xl font-semibold tracking-tight text-white mb-2">
-                Save This Session?
-              </h2>
-              <p className="text-zinc-400 text-sm leading-relaxed mb-8">
-                The host wants to archive this session to their Private Vault. Nothing is recorded without your approval.
-              </p>
-              <div className="flex gap-3">
-                <button
-                  onClick={() => respondToConsent(false)}
-                  className="flex-1 py-3.5 bg-white/[0.06] text-zinc-300 text-xs font-mono uppercase tracking-[0.16em] rounded-full border border-white/[0.10] hover:bg-white/[0.12] transition-all active:scale-95 cursor-pointer"
-                >
-                  Decline
-                </button>
-                <button
-                  onClick={() => respondToConsent(true)}
-                  className="flex-1 py-3.5 bg-white text-black text-xs font-mono uppercase tracking-[0.16em] rounded-full hover:opacity-90 transition-all active:scale-95 cursor-pointer"
-                >
-                  Allow
-                </button>
-              </div>
-            </motion.div>
-          </motion.div>
-        )}
-      </AnimatePresence>
+      {/* SHARED RECORDING CONSENT FLOW */}
+      <RecordingConsentModal
+        consentState={consentState}
+        partnerName={isCreator ? 'Caller' : 'Host'}
+        callMode={isVideo ? 'video' : 'audio'}
+        partnerIsRecording={partnerIsRecording}
+        statusMessage={consentStatusMsg}
+        onAccept={() => respondToConsent(true)}
+        onDecline={() => respondToConsent(false)}
+        onCancelRequest={cancelConsentRequest}
+      />
 
       <style jsx global>{`
         video { object-fit: cover !important; width: 100% !important; height: 100% !important; }

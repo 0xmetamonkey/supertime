@@ -26,8 +26,7 @@ export function AblyProvider({ children, clientId }: AblyProviderProps) {
   const [isConnected, setIsConnected] = useState(false);
 
   useEffect(() => {
-    if (!clientId) {
-      console.log('[Ably] Waiting for clientId...');
+    if (!clientId || clientId.toLowerCase().startsWith('visitor-')) {
       return;
     }
 
@@ -517,22 +516,12 @@ export function useBroadcastChat(channelName: string, username: string) {
       timestamp: Date.now()
     };
 
-    // Optimistic Update
+    // Optimistic Update (server POST /api/broadcast/chat performs the single Ably publish
+    // so messages are sanitized, rate-limited, and never double-published/double-billed)
     addMessage(msg);
 
-    try {
-      if (isConnected && !useFallback) {
-        await publish(`broadcast:${channelName}`, 'message', msg);
-      } else {
-        throw new Error("Ably down");
-      }
-    } catch (e) {
-      console.log('[Chat] Ably failed, relying on API fallback');
-      // API persist handled by component, which is good.
-    }
-
     return msg;
-  }, [publish, channelName, username, isConnected, useFallback, addMessage]);
+  }, [username, addMessage]);
 
   return {
     messages,

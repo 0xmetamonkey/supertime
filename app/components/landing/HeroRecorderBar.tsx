@@ -57,6 +57,8 @@ interface HeroRecorderBarProps {
   activeFilterPreset?: ActiveFilterPresetLike;
   faceMaskActive?: boolean;
   username?: string | null;
+  /** True on Pro / Pro Plus / Founder accounts — removes the free-plan corner watermark on exported video. */
+  isPro?: boolean;
   /** When true (matched call), starting recording runs `onRequestConsentRecording` first instead of starting immediately. */
   isInActiveCall?: boolean;
   consentWaiting?: boolean;
@@ -107,6 +109,30 @@ function defaultTakeTitle(mode: 'video' | 'audio'): string {
   return `${mode === 'video' ? 'Video' : 'Voice'} Take · ${dateStr}, ${timeStr}`;
 }
 
+function drawSupertimeWatermark(ctx: CanvasRenderingContext2D, width: number, height: number) {
+  const pad = Math.max(12, Math.round(width * 0.02));
+  const label = 'supertime.wtf';
+  const fontSize = Math.max(13, Math.round(width * 0.022));
+  ctx.save();
+  ctx.font = `600 ${fontSize}px system-ui, -apple-system, sans-serif`;
+  const textWidth = ctx.measureText(label).width;
+  const boxW = Math.round(textWidth + fontSize * 1.15);
+  const boxH = Math.round(fontSize * 1.65);
+  const x = pad;
+  const y = height - boxH - pad;
+  ctx.fillStyle = 'rgba(0, 0, 0, 0.52)';
+  ctx.strokeStyle = 'rgba(255, 255, 255, 0.18)';
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.roundRect(x, y, boxW, boxH, boxH / 2);
+  ctx.fill();
+  ctx.stroke();
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.9)';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(label, x + (boxW - textWidth) / 2, y + boxH / 2 + 0.5);
+  ctx.restore();
+}
+
 const HeroRecorderBar = forwardRef<HeroRecorderHandle, HeroRecorderBarProps>(function HeroRecorderBar(
   {
     talkMode,
@@ -120,6 +146,7 @@ const HeroRecorderBar = forwardRef<HeroRecorderHandle, HeroRecorderBarProps>(fun
     activeFilterLabel,
     activeFilterPreset,
     faceMaskActive = false,
+    isPro = false,
     isInActiveCall = false,
     consentWaiting = false,
     onRequestConsentRecording,
@@ -385,6 +412,10 @@ const HeroRecorderBar = forwardRef<HeroRecorderHandle, HeroRecorderBarProps>(fun
                   ctx.stroke();
                 }
 
+                if (!isPro) {
+                  drawSupertimeWatermark(ctx, width, height);
+                }
+
                 compositeRafRef.current = requestAnimationFrame(drawCallFrame);
               };
 
@@ -405,8 +436,11 @@ const HeroRecorderBar = forwardRef<HeroRecorderHandle, HeroRecorderBarProps>(fun
             const hasFilter = Boolean(activeFilterPreset && activeFilterPreset.cssFilter !== 'none');
             const hasTint = Boolean(activeFilterPreset?.tint);
             const hasLetterbox = Boolean(activeFilterPreset?.letterbox);
+            const shouldWatermark = !isPro;
             const needsComposite = Boolean(
-              videoEl && videoEl.readyState >= 2 && (faceMaskActive || hasFilter || hasTint || hasLetterbox)
+              videoEl &&
+                videoEl.readyState >= 2 &&
+                (faceMaskActive || hasFilter || hasTint || hasLetterbox || shouldWatermark)
             );
 
             if (needsComposite && videoEl) {
@@ -449,6 +483,10 @@ const HeroRecorderBar = forwardRef<HeroRecorderHandle, HeroRecorderBarProps>(fun
                     ctx.fillStyle = '#060606';
                     ctx.fillRect(0, 0, width, barH);
                     ctx.fillRect(0, height - barH, width, barH);
+                  }
+
+                  if (shouldWatermark) {
+                    drawSupertimeWatermark(ctx, width, height);
                   }
 
                   compositeRafRef.current = requestAnimationFrame(drawFrame);
@@ -544,6 +582,7 @@ const HeroRecorderBar = forwardRef<HeroRecorderHandle, HeroRecorderBarProps>(fun
       cameraActive,
       cameraStreamRef,
       faceMaskActive,
+      isPro,
       isInActiveCall,
       maskCanvasRef,
       onRequestConsentRecording,
@@ -1067,14 +1106,15 @@ const HeroRecorderBar = forwardRef<HeroRecorderHandle, HeroRecorderBarProps>(fun
                 <div className="flex items-center gap-2 pt-1">
                   <button
                     type="button"
-                    onClick={() =>
+                    onClick={() => {
                       downloadLocalBlob(
                         pendingTake.blob,
                         pendingTake.title,
                         pendingTake.mimeType,
                         pendingTake.mode
-                      )
-                    }
+                      );
+                      showToast('Downloading to device...');
+                    }}
                     className="flex-1 py-2.5 rounded-xl bg-transparent hover:bg-white/10 border border-white/10 text-xs font-medium text-neutral-300 flex items-center justify-center gap-1.5 cursor-pointer transition-colors"
                   >
                     <Download className="w-3.5 h-3.5" />

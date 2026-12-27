@@ -116,8 +116,8 @@ export default function BroadcastViewer({
 
     const joinStream = async () => {
       try {
-        // Get token
-        const res = await fetch(`/api/agora/token?channelName=${encodeURIComponent(channelName)}&uid=${uid}`);
+        // Get token as audience (SUBSCRIBER) rather than host (PUBLISHER)
+        const res = await fetch(`/api/agora/token?channelName=${encodeURIComponent(channelName)}&uid=${uid}&role=audience`);
         const data = await res.json();
         if (!data.token || !active) return;
 

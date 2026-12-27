@@ -9,6 +9,15 @@ import { trackPlatformEvent } from '@/app/lib/analytics';
 
 // channelName goes straight into a KV key, so it is restricted to the shapes the
 // clients actually use: room ids and `room-<username>`.
+interface BroadcastChatMessage {
+  id: string;
+  from: string;
+  text: string;
+  isTip: boolean;
+  tipAmount: number;
+  timestamp: number;
+}
+
 const CHANNEL_RE = /^[A-Za-z0-9_.-]{1,80}$/;
 const MAX_MESSAGE_CHARS = 500;
 const MAX_NAME_CHARS = 40;
@@ -59,14 +68,16 @@ export async function POST(req: NextRequest) {
       timestamp: Date.now()
     };
 
-    // Get existing messages (last 50)
-    const existing = await kv.get<any[]>(`broadcast:chat:${channelName}`) || [];
-    const updated = [...existing.slice(-49), newMessage]; // Keep last 50
+    // Store atomically in a Redis list (keep last 50) with 1 hour TTL.
+    // Using a dedicated list key avoids WRONGTYPE collisions with legacy JSON string keys.
+    const chatListKey = `broadcast:chat:list:${channelName}`;
+    const pipe = kv.pipeline();
+    pipe.lpush(chatListKey, newMessage);
+    pipe.ltrim(chatListKey, 0, 49);
+    pipe.expire(chatListKey, 3600);
+    await pipe.exec();
 
-    // Store with 1 hour TTL
-    await kv.set(`broadcast:chat:${channelName}`, updated, { ex: 3600 });
-
-    // Server-side publish to Ably to ensure everyone sees it instantly
+    // Single server-side publish to Ably (client no longer double-publishes)
     try {
       const apiKey = process.env.ABLY_API_KEY;
       if (apiKey) {
@@ -108,8 +119,12 @@ export async function GET(req: NextRequest) {
       return NextResponse.json({ error: 'Too many requests. Please slow down.' }, { status: 429 });
     }
 
-    const chatKey = `broadcast:chat:${channelName}`;
-    const messages = await kv.get<any[]>(chatKey) || [];
+    const chatListKey = `broadcast:chat:list:${channelName}`;
+    const listMessages = await kv.lrange<BroadcastChatMessage>(chatListKey, 0, 49) || [];
+    // lpush stores newest first; reverse back to chronological order
+    const messages = listMessages.length > 0
+      ? [...listMessages].reverse()
+      : (await kv.get<BroadcastChatMessage[]>(`broadcast:chat:${channelName}`) || []);
 
     // Filter messages newer than 'since' timestamp
     const newMessages = since ? messages.filter(m => m.timestamp > since) : messages;
