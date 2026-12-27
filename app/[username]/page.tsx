@@ -60,22 +60,8 @@ export default async function CreatorPage({ params }: Props) {
   let ownerEmail: string | null = null;
 
   if (process.env.KV_URL) {
-    // Check who owns this username
+    // Check who owns this username (never auto-claim on arbitrary 404 routes)
     ownerEmail = await kv.get(`owner:${username}`);
-
-    // AUTO-CLAIM: If username is free and user is logged in but has no name
-    if (!ownerEmail && email) {
-      const existingName = await kv.get(`user:${email}:username`);
-      if (!existingName) {
-        await kv.set(`owner:${username}`, email);
-        await kv.set(`user:${email}:username`, username);
-        ownerEmail = email;
-        isOwner = true;
-        revalidateTag(`creator-profile-${email}`, "max");
-        revalidateTag('featured-creators', "max");
-        revalidateTag('all-creators', "max");
-      }
-    }
   }
 
   if (email && ownerEmail && ownerEmail.toLowerCase() === email) {

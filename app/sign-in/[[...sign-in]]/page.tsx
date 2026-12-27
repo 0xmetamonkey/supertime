@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { SignIn } from "@clerk/nextjs";
 import SupertimeLogo from "@/app/components/SupertimeLogo";
 
@@ -11,6 +12,7 @@ export default function Page() {
         </div>
 
         <SignIn
+          signUpUrl="/sign-up"
           appearance={{
             variables: {
               colorBackground: "transparent",
@@ -20,6 +22,7 @@ export default function Page() {
               cardBox: "!w-full !max-w-none !shadow-none !border-0 !rounded-none !bg-transparent !overflow-visible",
               card: "!w-full !max-w-none !shadow-none !border-0 !rounded-none !bg-transparent !px-0 !py-2 !overflow-visible",
               main: "!overflow-visible",
+              logoBox: "!hidden",
               headerTitle: "!text-2xl !font-bold !tracking-tight !text-foreground",
               headerSubtitle: "!text-sm !text-muted",
               formButtonPrimary: "!h-11 !w-full !flex !items-center !justify-center !text-center !shadow-none !border-0 !bg-foreground hover:!opacity-90 !text-background !font-semibold !rounded-xl [&>span]:!flex [&>span]:!items-center [&>span]:!justify-center [&>span]:!gap-0",
@@ -32,6 +35,13 @@ export default function Page() {
             },
           }}
         />
+
+        <p className="mt-4 text-xs text-muted">
+          New to Supertime?{" "}
+          <Link href="/sign-up?forceRedirectUrl=/setup" className="font-semibold text-foreground underline underline-offset-4 hover:opacity-80">
+            Create an account
+          </Link>
+        </p>
       </div>
     </div>
   );

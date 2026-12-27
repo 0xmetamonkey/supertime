@@ -58,21 +58,9 @@ export default function ExploreClient({ initialCreators = [] }: { initialCreator
   // Categories based on standard creator roles
   const categories = ['All', 'Writers', 'Musicians', 'Artists', 'Filmmakers', 'Other'];
 
-  // Combine real database creators with mock fallbacks to show a beautiful page even if KV is empty
+  // Use only real registered creators from Redis so visitors never book phantom profiles
   const allCreators = useMemo(() => {
-    const list = [...initialCreators];
-    // Fill up to at least 4 if needed
-    if (list.length < 4) {
-      const needed = 4 - list.length;
-      for (let i = 0; i < needed; i++) {
-        const mock = mockCreators[i % mockCreators.length];
-        // Ensure mock is not duplicating name if we already have it
-        if (!list.some(c => c.name.toLowerCase() === mock.name.toLowerCase())) {
-          list.push(mock);
-        }
-      }
-    }
-    return list;
+    return [...initialCreators];
   }, [initialCreators]);
 
   // Filter creators based on category & search query

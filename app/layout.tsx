@@ -113,7 +113,7 @@ export default function RootLayout({
           borderRadius: "8px",
         },
         elements: {
-          formButtonPrimary: "bg-foreground hover:opacity-90 text-background font-semibold transition-opacity !flex !items-center !justify-center !text-center [&>span]:!flex [&>span]:!items-center [&>span]:!justify-center [&>span]:!gap-0",
+          formButtonPrimary: "!bg-foreground hover:!opacity-90 !text-background font-semibold transition-opacity !flex !items-center !justify-center !text-center [&>span]:!flex [&>span]:!items-center [&>span]:!justify-center [&>span]:!gap-0",
           buttonArrowIcon: "!hidden",
           card: "border border-border rounded-xl shadow-sm !overflow-visible !bg-surface !text-foreground",
           cardBox: "!overflow-visible",

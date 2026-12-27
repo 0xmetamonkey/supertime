@@ -16,8 +16,22 @@ export async function POST(req: NextRequest) {
       razorpay_order_id, razorpay_payment_id, razorpay_signature,
       buyerEmail: providedBuyerEmail, buyerName: providedBuyerName } = body;
 
-    // SUBSCRIPTION PRICE (Hardcoded to 199 INR per plan)
-    const amount = 199;
+    // Authoritative subscription price from creator KV config (fallback 199 INR)
+    const getCreatorSubscriptionPrice = async (creatorHandle: string): Promise<number> => {
+      if (!creatorHandle || !process.env.KV_URL) return 199;
+      try {
+        const ownerEmail =
+          (await kv.get<string>(`owner:${creatorHandle.toLowerCase()}`)) ||
+          (await kv.get<string>(`owner:${creatorHandle}`));
+        if (!ownerEmail) return 199;
+        const customPrice = await kv.get<number>(`user:${ownerEmail}:subscriptionPrice`);
+        const parsed = Number(customPrice);
+        if (Number.isFinite(parsed) && parsed >= 1 && parsed <= 200000) {
+          return Math.floor(parsed);
+        }
+      } catch {}
+      return 199;
+    };
 
     // ─── VERIFY PAYMENT ───
     if (action === 'verify') {
@@ -39,8 +53,9 @@ export async function POST(req: NextRequest) {
         return NextResponse.json({ error: 'Order type mismatch' }, { status: 400 });
       }
       const creatorUsername = notes.creatorUsername || '';
+      const expectedAmount = await getCreatorSubscriptionPrice(creatorUsername);
       const verifiedAmount = Math.floor(Number(order.amount) / 100);
-      if (!creatorUsername || verifiedAmount < amount) {
+      if (!creatorUsername || verifiedAmount < expectedAmount) {
         return NextResponse.json({ error: 'Order does not match subscription plan' }, { status: 400 });
       }
 
@@ -155,6 +170,8 @@ export async function POST(req: NextRequest) {
     if (!(await checkRateLimitStrict(paymentRatelimit, identifier))) {
       return NextResponse.json({ error: 'Too many requests. Please slow down.' }, { status: 429 });
     }
+
+    const amount = await getCreatorSubscriptionPrice(requestedCreator);
 
     const instance = new Razorpay({
       key_id: getPublicKeyId(),

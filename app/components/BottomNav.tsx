@@ -14,6 +14,7 @@ const NON_PROFILE_SEGMENTS = new Set([
   'compare',
   'dashboard',
   'demo',
+  'download',
   'explore',
   'feed',
   'fundraise',

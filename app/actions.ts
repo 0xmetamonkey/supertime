@@ -80,7 +80,7 @@ export async function completeOnboarding(usernameRaw: string, role: 'creator' | 
   // Prevent claiming reserved names
   const reservedUsernames = [
     'admin', 'supertime', 'api', 'help', 'support', 'billing', 'auth',
-    'login', 'signup', 'dashboard', 'settings', 'null', 'undefined', 'studio', 'chat', 'feed'
+    'login', 'signup', 'dashboard', 'settings', 'null', 'undefined', 'studio', 'chat', 'feed', 'download'
   ];
   if (reservedUsernames.includes(username)) {
     throw new Error("This username is reserved and cannot be claimed.");

@@ -176,9 +176,19 @@ export default function EarningsCalculator({ onClaimClick }: EarningsCalculatorP
             )}
 
             <div className="flex justify-between text-[11px] text-muted">
-              <span>{isINR ? '₹20/min (Budget)' : '$0.50/min'}</span>
-              <span>{isINR ? '₹75–₹100/min (Typical)' : '$1.50–$2.50/min'}</span>
-              <span>{isINR ? '₹250+/min (Expert)' : '$5.00+/min'}</span>
+              {pricingMode === 'per_min' ? (
+                <>
+                  <span>{isINR ? '₹20/min (Budget)' : '$0.50/min'}</span>
+                  <span>{isINR ? '₹75–₹100/min (Typical)' : '$1.50–$2.50/min'}</span>
+                  <span>{isINR ? '₹250+/min (Expert)' : '$5.00+/min'}</span>
+                </>
+              ) : (
+                <>
+                  <span>{isINR ? '₹300/call (Starter)' : '$10/call'}</span>
+                  <span>{isINR ? '₹1,000–₹2,000/call (Typical)' : '$35–$60/call'}</span>
+                  <span>{isINR ? '₹5,000+/call (Expert)' : '$150+/call'}</span>
+                </>
+              )}
             </div>
           </div>
 
