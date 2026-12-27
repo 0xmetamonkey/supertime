@@ -20,11 +20,14 @@ import {
   LogOut,
   MessageSquare,
   UserPlus,
+  Download,
 } from 'lucide-react';
 import Link from 'next/link';
 import SupertimeLogo from './SupertimeLogo';
 import UpgradeModal from './UpgradeModal';
 import WalletPill from './WalletPill';
+import { useWallet } from './WalletContext';
+import { getPlanDisplayLabel } from '@/app/lib/plans';
 
 export default function Header() {
   const router = useRouter();
@@ -33,6 +36,8 @@ export default function Header() {
   const { user } = useUser();
   const { signOut } = useClerk();
   const { theme, setTheme } = useTheme();
+  const { plan, loaded: walletLoaded } = useWallet();
+  const planLabel = getPlanDisplayLabel(plan);
 
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [activeMenu, setActiveMenu] = useState<{ kind: 'burger' | 'profile' | 'chats'; path: string } | null>(null);
@@ -275,6 +280,15 @@ export default function Header() {
                         <span>How It Works</span>
                       </Link>
 
+                      <Link
+                        href="/download"
+                        onClick={() => setIsBurgerMenuOpen(false)}
+                        className="flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-medium text-foreground hover:bg-background transition-colors"
+                      >
+                        <Download className="w-4 h-4 text-muted" />
+                        <span>Download App</span>
+                      </Link>
+
                       <button
                         type="button"
                         onClick={() => {
@@ -348,19 +362,24 @@ export default function Header() {
               </>
             ) : (
               <>
-                {/* Upgrade Modal Trigger */}
+                {/* Plan / Upgrade Modal Trigger */}
                 <button
                   type="button"
                   onClick={() => setIsUpgradeOpen(!isUpgradeModalOpen)}
-                  className={`flex items-center justify-center p-2 rounded-full border transition-all cursor-pointer shadow-2xs group shrink-0 ${
+                  className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-full border transition-all cursor-pointer shadow-2xs group shrink-0 ${
                     isUpgradeModalOpen
                       ? 'border-foreground text-foreground bg-surface'
                       : 'bg-surface/80 hover:bg-surface border-border/80 text-muted hover:text-foreground'
                   }`}
-                  title="Upgrade"
-                  aria-label="Upgrade options"
+                  title={walletLoaded ? `Current plan: ${planLabel}` : 'Plan & Upgrade'}
+                  aria-label={walletLoaded ? `Current plan: ${planLabel}` : 'Upgrade options'}
                 >
                   <Zap className="w-3.5 h-3.5 text-muted group-hover:text-foreground transition-colors" strokeWidth={1.5} />
+                  {walletLoaded && (
+                    <span className="hidden sm:inline text-[11px] font-semibold text-foreground">
+                      {plan === 'free' || !plan ? 'Free' : planLabel}
+                    </span>
+                  )}
                 </button>
 
                 {/* Chats Dropdown */}
@@ -496,9 +515,24 @@ export default function Header() {
                         <p className="text-[11px] text-muted truncate">
                           {user?.primaryEmailAddress?.emailAddress}
                         </p>
-                        <span className="inline-block mt-1 text-[9px] font-semibold uppercase tracking-wider text-muted bg-background border border-border px-1.5 py-0.5 rounded">
-                          Artist Account
-                        </span>
+                        <div className="mt-1 flex items-center gap-1.5 flex-wrap">
+                          <span className="inline-block text-[9px] font-semibold uppercase tracking-wider text-muted bg-background border border-border px-1.5 py-0.5 rounded">
+                            {isArtist ? 'Artist Account' : 'Member Account'}
+                          </span>
+                          {walletLoaded && (
+                            <span
+                              className={`inline-block text-[9px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded border ${
+                                plan === 'pro_plus' || plan === 'enterprise'
+                                  ? 'bg-foreground text-background border-foreground'
+                                  : plan === 'pro'
+                                  ? 'bg-background text-foreground border-foreground/40'
+                                  : 'bg-background text-muted border-border'
+                              }`}
+                            >
+                              {planLabel}
+                            </span>
+                          )}
+                        </div>
                       </div>
 
                       {/* Artist Studio / Dashboard */}
@@ -556,10 +590,17 @@ export default function Header() {
                           setIsProfileMenuOpen(false);
                           setIsUpgradeOpen(true);
                         }}
-                        className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-medium text-foreground hover:bg-background transition-colors cursor-pointer text-left"
+                        className="w-full flex items-center justify-between gap-2.5 px-3 py-2 rounded-xl text-xs font-medium text-foreground hover:bg-background transition-colors cursor-pointer text-left"
                       >
-                        <Zap className="w-4 h-4 text-muted" strokeWidth={1.5} />
-                        <span>Upgrade</span>
+                        <span className="flex items-center gap-2.5">
+                          <Zap className="w-4 h-4 text-muted" strokeWidth={1.5} />
+                          <span>{plan && plan !== 'free' ? 'Plan' : 'Upgrade Plan'}</span>
+                        </span>
+                        {walletLoaded && (
+                          <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full border border-border bg-background text-foreground">
+                            {planLabel}
+                          </span>
+                        )}
                       </button>
 
                       <Link

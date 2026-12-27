@@ -5,6 +5,8 @@ import { chatRatelimit } from '../../lib/ratelimit';
 import { getIdentity, matchesIdentity } from '@/app/lib/identity';
 import { trackPlatformEvent } from '@/app/lib/analytics';
 import { sendDataPush } from '@/app/lib/push';
+import { ADMIN_EMAILS } from '@/app/config';
+import { processSplitPayment } from '@/app/lib/economics';
 
 // Team chat API — persistent messages in KV, realtime via Ably
 const TEAM_CHAT_KEY = 'team:chat:supertime';
@@ -18,7 +20,7 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
 
-    const { id, message, from, to, type, meta, status, replyTo } = await req.json();
+    const { id, message, from, to, type, meta, status, replyTo, source } = await req.json();
 
     if ((!message && !type) || !from) {
       return NextResponse.json({ error: 'Missing message or from' }, { status: 400 });
@@ -83,10 +85,65 @@ export async function POST(req: NextRequest) {
     // Determine target key and channel
     let chatKey = TEAM_CHAT_KEY;
     let channelName = 'team:supertime';
+    let charged = 0;
+    let remainingBalance: number | undefined;
 
     if (to) {
+      const recipientUsername = String(to).trim().toLowerCase();
+      const senderUsername = String(from).trim().toLowerCase();
+      const senderEmail = (fromEmail || '').trim().toLowerCase();
+
+      if (recipientUsername && recipientUsername !== senderUsername && recipientUsername !== 'supertime ai') {
+        const recipientEmail = await kv.get<string>(`owner:${recipientUsername}`);
+        const cleanRecipientEmail = typeof recipientEmail === 'string' ? recipientEmail.trim().toLowerCase() : '';
+
+        if (cleanRecipientEmail && cleanRecipientEmail !== senderEmail) {
+          const isAdmin = ADMIN_EMAILS.some((e) => e.toLowerCase() === senderEmail);
+          if (!isAdmin) {
+            const [rawPolicy, rawRate, subExpiry] = await kv.mget<[string | null, number | string | null, number | null]>(
+              `user:${cleanRecipientEmail}:dmPolicy`,
+              `user:${cleanRecipientEmail}:dmRate`,
+              `subscription:${recipientUsername}:${senderEmail}`
+            );
+
+            const dmPolicy = rawPolicy === 'free' ? 'free' : 'paid';
+            const parsedRate = Number(rawRate);
+            const dmRate = Number.isFinite(parsedRate) && parsedRate >= 1 ? Math.round(parsedRate) : 10;
+            const isBeliever = typeof subExpiry === 'number' && subExpiry > Date.now();
+            const isFreeFromProfile = source === 'profile' && dmPolicy === 'free';
+
+            if (!isBeliever && !isFreeFromProfile) {
+              if (!senderEmail) {
+                return NextResponse.json(
+                  { error: 'Please sign in to send paid direct messages.', code: 'DM_PAYMENT_REQUIRED', cost: dmRate },
+                  { status: 402 }
+                );
+              }
+              try {
+                const split = await processSplitPayment(senderEmail, cleanRecipientEmail, dmRate);
+                charged = dmRate;
+                remainingBalance = split.balance;
+              } catch (payErr: unknown) {
+                const payMsg = payErr instanceof Error ? payErr.message : '';
+                if (payMsg.toLowerCase().includes('wallet is busy')) {
+                  return NextResponse.json({ error: 'Wallet busy. Please retry.' }, { status: 409 });
+                }
+                return NextResponse.json(
+                  {
+                    error: `Direct messages to @${recipientUsername} cost ${dmRate} tokens. Top up your wallet to continue.`,
+                    code: 'DM_PAYMENT_REQUIRED',
+                    cost: dmRate,
+                  },
+                  { status: 402 }
+                );
+              }
+            }
+          }
+        }
+      }
+
       // Deterministic key for DMs: dm:chat:user1:user2 (sorted)
-      const participants = [from.toLowerCase(), to.toLowerCase()].sort();
+      const participants = [senderUsername, recipientUsername].sort();
       chatKey = `chat:dm:${participants.join(':')}`;
       channelName = `dm:${participants.join(':')}`;
     }
@@ -182,7 +239,12 @@ export async function POST(req: NextRequest) {
       label: to ? `DM → @${to}` : 'Team Chat',
     });
 
-    return NextResponse.json({ success: true, messageId: newMessage.id });
+    return NextResponse.json({
+      success: true,
+      messageId: newMessage.id,
+      charged,
+      ...(typeof remainingBalance === 'number' ? { newBalance: remainingBalance } : {}),
+    });
   } catch (error) {
     console.error('[Chat API] Error:', error);
     return NextResponse.json({ error: 'Failed to send message' }, { status: 500 });

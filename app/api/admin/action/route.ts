@@ -3,6 +3,7 @@ import { currentUser } from '@clerk/nextjs/server';
 import { kv } from '@/app/lib/kv';
 import { ADMIN_EMAILS } from '../../../config';
 import { WithdrawalRequest } from '@/app/lib/economics';
+import { setUserPlan, type PlanTier } from '@/app/lib/quotas';
 
 export async function POST(req: NextRequest) {
   const user = await currentUser();
@@ -14,7 +15,7 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 403 });
   }
 
-  const { action, email, amount, withdrawalId } = await req.json();
+  const { action, email, amount, withdrawalId, plan } = await req.json();
 
   if (!action) {
     return NextResponse.json({ error: 'Invalid arguments' }, { status: 400 });
@@ -71,6 +72,17 @@ export async function POST(req: NextRequest) {
       if (isNaN(amt)) return NextResponse.json({ error: 'Invalid amount' }, { status: 400 });
       const current = (await kv.get<number>(`balance:${email}`)) || 0;
       await kv.set(`balance:${email}`, current + amt);
+    } else if (action === 'set_plan') {
+      const normalizedPlan = typeof plan === 'string' ? plan.trim().toLowerCase() : '';
+      if (!['free', 'pro', 'pro_plus', 'enterprise', 'default'].includes(normalizedPlan)) {
+        return NextResponse.json({ error: 'Invalid plan tier' }, { status: 400 });
+      }
+      if (normalizedPlan === 'default') {
+        await kv.del(`user:${email.toLowerCase()}:plan`);
+        await kv.del(`user:${email.toLowerCase()}:plan:expires_at`);
+      } else {
+        await setUserPlan(email.toLowerCase(), normalizedPlan as PlanTier);
+      }
     } else if (action === 'delete') {
       const username = await kv.get<string>(`user:${email}:username`);
       if (username) {

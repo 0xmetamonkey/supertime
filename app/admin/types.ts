@@ -102,6 +102,7 @@ export interface AdminUser {
   email: string;
   username: string;
   role: string;
+  plan?: 'free' | 'pro' | 'pro_plus' | 'enterprise';
   balance: number;
   withdrawable: number;
   isVerified: boolean;

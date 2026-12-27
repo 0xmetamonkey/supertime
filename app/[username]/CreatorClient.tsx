@@ -1360,7 +1360,7 @@ export default function CreatorClient({
                   showError("This is a preview! Believers will use this to DM you.");
                   return;
                 }
-                router.push(`/dashboard?tab=inbox&to=${username}`);
+                router.push(`/dashboard?tab=inbox&to=${encodeURIComponent(username)}&source=profile`);
               }}
               className="bg-surface border border-border/80 hover:border-foreground/30 hover:bg-background rounded-xl py-2.5 px-4 flex items-center justify-center gap-1.5 transition-all font-semibold text-xs text-foreground active:scale-[0.98] cursor-pointer"
             >
@@ -1376,7 +1376,7 @@ export default function CreatorClient({
             isPreview={isOwner}
             videoRate={videoRate}
             audioRate={audioRate}
-            onOpenChat={() => router.push(`/dashboard?tab=inbox&to=${encodeURIComponent(username)}`)}
+            onOpenChat={() => router.push(`/dashboard?tab=inbox&to=${encodeURIComponent(username)}&source=profile`)}
           />
 
           {/* Fundraiser Card */}
@@ -1835,12 +1835,12 @@ export default function CreatorClient({
                 </div>
                 <span className="text-xs font-medium opacity-80">+24</span>
               </div>
-              <button onClick={() => customAlert({
-                title: 'Coming Soon',
-                message: 'Subscriptions coming soon!',
-                variant: 'info',
-              })} className="w-full bg-background text-foreground font-semibold py-3.5 rounded-xl hover:opacity-90 transition-opacity">
-                Subscribe Now
+              <button
+                onClick={handleSubscribe}
+                disabled={isSubscribing}
+                className="w-full bg-background text-foreground font-semibold py-3.5 rounded-xl hover:opacity-90 transition-opacity disabled:opacity-50 cursor-pointer"
+              >
+                {isSubscribing ? 'Opening Checkout...' : isSubscribed ? 'Subscribed ✓' : 'Subscribe Now'}
               </button>
             </div>
           </div>

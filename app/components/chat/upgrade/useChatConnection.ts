@@ -95,12 +95,19 @@ function playSound(type: 'receive' | 'send') {
   } catch { } // Silently fail if AudioContext unavailable
 }
 
-export function useChatConnection(user: ChatUser, recipient?: string) {
+export interface ChatConnectionOptions {
+  source?: 'profile' | 'inbox';
+  onBalanceChange?: (newBalance: number) => void;
+}
+
+export function useChatConnection(user: ChatUser, recipient?: string, options?: ChatConnectionOptions) {
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [input, setInput] = useState('');
   const [connected, setConnected] = useState(false);
   const [recipientOnline, setRecipientOnline] = useState(false);
   const [loading, setLoading] = useState(true);
+  const [sendError, setSendError] = useState<string | null>(null);
+  const [requiresTopUp, setRequiresTopUp] = useState(false);
   const [typingUsers, setTypingUsers] = useState<Map<string, number>>(new Map());
   const [mentions, setMentions] = useState<{ show: boolean, query: string, index: number }>({ show: false, query: '', index: 0 });
   const [replyingTo, setReplyingTo] = useState<ChatReplyTo | null>(null);
@@ -287,6 +294,43 @@ export function useChatConnection(user: ChatUser, recipient?: string) {
     setReplyingTo(null);
   }, []);
 
+  const clearSendError = useCallback(() => {
+    setSendError(null);
+    setRequiresTopUp(false);
+  }, []);
+
+  const rollbackMessage = useCallback((messageId: string) => {
+    seenIdsRef.current.delete(messageId);
+    setMessages((prev) => prev.filter((m) => m.id !== messageId));
+  }, []);
+
+  const persistChatPost = useCallback(
+    async (payload: Record<string, unknown>, messageId: string): Promise<boolean> => {
+      const res = await fetch('/api/chat', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          ...payload,
+          ...(recipient ? { source: options?.source || 'inbox' } : {}),
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        rollbackMessage(messageId);
+        setSendError(data?.error || 'Failed to send message.');
+        setRequiresTopUp(res.status === 402 || data?.code === 'DM_PAYMENT_REQUIRED');
+        return false;
+      }
+      setSendError(null);
+      setRequiresTopUp(false);
+      if (typeof data?.newBalance === 'number') {
+        options?.onBalanceChange?.(data.newBalance);
+      }
+      return true;
+    },
+    [recipient, options, rollbackMessage]
+  );
+
   const sendMessage = useCallback(async () => {
     const text = input.trim();
     if (!text) return;
@@ -308,14 +352,13 @@ export function useChatConnection(user: ChatUser, recipient?: string) {
     addMessage(msg);
     setInput('');
     setReplyingTo(null);
-    playSound('send');
+    setSendError(null);
+    setRequiresTopUp(false);
 
     // Persist via API (which also publishes to Ably server-side)
     try {
-      await fetch('/api/chat', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
+      const ok = await persistChatPost(
+        {
           id: messageId,
           message: text,
           from: user.username,
@@ -323,12 +366,63 @@ export function useChatConnection(user: ChatUser, recipient?: string) {
           to: recipient, // Optional recipient for DMs
           status: initialStatus,
           ...(currentReply ? { replyTo: currentReply } : {}),
-        }),
-      });
+        },
+        messageId
+      );
+      if (ok) {
+        playSound('send');
+      } else {
+        setInput(text);
+        if (currentReply) setReplyingTo(currentReply);
+      }
     } catch (e) {
       console.error('[Chat] Failed to send:', e);
+      rollbackMessage(messageId);
+      setInput(text);
+      if (currentReply) setReplyingTo(currentReply);
+      setSendError('Network error while sending message.');
     }
-  }, [input, user, recipient, recipientOnline, replyingTo, addMessage]);
+  }, [input, user, recipient, recipientOnline, replyingTo, addMessage, persistChatPost, rollbackMessage]);
+
+  const sendQuickReply = useCallback(
+    async (replyText: string, replyTo: ChatReplyTo) => {
+      const messageId = Math.random().toString(36).slice(2);
+      const initialStatus = recipientOnline ? 'opened' : 'sent';
+      const msg: ChatMessage = {
+        id: messageId,
+        from: user.username,
+        fromEmail: user.email,
+        text: replyText,
+        timestamp: Date.now(),
+        replyTo,
+        status: initialStatus,
+      };
+      addMessage(msg);
+      setSendError(null);
+      setRequiresTopUp(false);
+
+      try {
+        const ok = await persistChatPost(
+          {
+            id: messageId,
+            message: replyText,
+            from: user.username,
+            fromEmail: user.email,
+            to: recipient,
+            replyTo,
+            status: initialStatus,
+          },
+          messageId
+        );
+        if (ok) playSound('send');
+      } catch (e) {
+        console.error('[Chat] Quick reply failed:', e);
+        rollbackMessage(messageId);
+        setSendError('Network error while sending reply.');
+      }
+    },
+    [user, recipient, recipientOnline, addMessage, persistChatPost, rollbackMessage]
+  );
 
   const sendMediaMessage = useCallback(async (file: File) => {
     // 1. Upload file to /api/upload
@@ -368,13 +462,12 @@ export function useChatConnection(user: ChatUser, recipient?: string) {
       // Optimistic update
       addMessage(msg);
       setReplyingTo(null);
-      playSound('send');
+      setSendError(null);
+      setRequiresTopUp(false);
 
       // Persist via API
-      await fetch('/api/chat', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
+      const ok = await persistChatPost(
+        {
           id: messageId,
           message: msg.text,
           from: user.username,
@@ -384,12 +477,15 @@ export function useChatConnection(user: ChatUser, recipient?: string) {
           meta: msg.meta,
           status: initialStatus,
           ...(currentReply ? { replyTo: currentReply } : {}),
-        }),
-      });
+        },
+        messageId
+      );
+      if (ok) playSound('send');
     } catch (e) {
       console.error('[Chat] Failed to send media:', e);
+      setSendError('Failed to send attachment.');
     }
-  }, [user, recipient, recipientOnline, replyingTo, addMessage]);
+  }, [user, recipient, recipientOnline, replyingTo, addMessage, persistChatPost]);
 
   const formatTime = useCallback((ts: number) => {
     const d = new Date(ts);
@@ -465,7 +561,11 @@ export function useChatConnection(user: ChatUser, recipient?: string) {
     isDM,
     addMessage,
     sendMessage,
+    sendQuickReply,
     sendMediaMessage,
+    sendError,
+    requiresTopUp,
+    clearSendError,
     publishTyping,
     formatTime,
     formatDate,

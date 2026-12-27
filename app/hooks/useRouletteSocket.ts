@@ -5,6 +5,7 @@ import { io, Socket } from 'socket.io-client';
 
 export interface PartnerMeta {
   isCreator: boolean;
+  plan?: string;
   username: string;
   creatorEmail: string;
   videoRate: number;
@@ -29,6 +30,8 @@ export interface SignalEvent {
   fromSocketId: string;
 }
 
+export type RecordConsentAction = 'request' | 'cancel' | 'accept' | 'decline' | 'started' | 'stopped';
+
 interface UseRouletteSocketProps {
   serverUrl?: string;
   peerId: string;
@@ -42,6 +45,7 @@ interface UseRouletteSocketProps {
   onChatMessage?: (payload: { id: string; text: string; ts: number }) => void;
   onPartnerActivity?: (payload: { activity: string }) => void;
   onPartnerLocation?: (payload: { location: string }) => void;
+  onRecordConsent?: (payload: { action: RecordConsentAction }) => void;
   onQueued?: (payload: { queueLength: number }) => void;
   onWaitingForPeer?: (payload: { roomId: string }) => void;
   onRoomFull?: (payload: { roomId: string }) => void;
@@ -60,6 +64,7 @@ export function useRouletteSocket({
   onChatMessage,
   onPartnerActivity,
   onPartnerLocation,
+  onRecordConsent,
   onQueued,
   onWaitingForPeer,
   onRoomFull,
@@ -104,6 +109,7 @@ export function useRouletteSocket({
     onChatMessage,
     onPartnerActivity,
     onPartnerLocation,
+    onRecordConsent,
     onQueued,
     onWaitingForPeer,
     onRoomFull,
@@ -121,6 +127,7 @@ export function useRouletteSocket({
       onChatMessage,
       onPartnerActivity,
       onPartnerLocation,
+      onRecordConsent,
       onQueued,
       onWaitingForPeer,
       onRoomFull,
@@ -136,6 +143,7 @@ export function useRouletteSocket({
     onChatMessage,
     onPartnerActivity,
     onPartnerLocation,
+    onRecordConsent,
     onQueued,
     onWaitingForPeer,
     onRoomFull,
@@ -310,6 +318,10 @@ export function useRouletteSocket({
       callbacksRef.current.onPartnerLocation?.(data);
     });
 
+    socket.on('record_consent', (data: { action: RecordConsentAction }) => {
+      callbacksRef.current.onRecordConsent?.(data);
+    });
+
     socket.on('waiting_for_peer', (data: { roomId: string }) => {
       callbacksRef.current.onWaitingForPeer?.(data);
     });
@@ -437,6 +449,13 @@ export function useRouletteSocket({
     socketRef.current.emit('location_update', { roomId: targetRoom, location });
   }, [activeRoomId]);
 
+  const sendRecordConsent = useCallback((action: RecordConsentAction, roomId?: string) => {
+    if (!socketRef.current || !socketRef.current.connected) return;
+    const targetRoom = roomId || activeRoomId;
+    if (!targetRoom) return;
+    socketRef.current.emit('record_consent', { roomId: targetRoom, action });
+  }, [activeRoomId]);
+
   return {
     socket: socketRef.current,
     isConnected,
@@ -452,6 +471,7 @@ export function useRouletteSocket({
     sendChatMessage,
     updateActivity,
     updateLocation,
+    sendRecordConsent,
     onlineCount,
     status,
     connectionError,

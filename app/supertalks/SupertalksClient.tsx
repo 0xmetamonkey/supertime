@@ -23,6 +23,7 @@ function SupertalksContent() {
   // and the camera the user selected never comes on.
   const camParam = searchParams.get('cam') || '';
   const micParam = searchParams.get('mic') || '';
+  const roomParam = searchParams.get('room')?.trim() || '';
   const { user, isLoaded, isSignedIn } = useUser();
   const { openSignIn } = useClerk();
   const { signIn: _prewarmSignIn } = useSignIn();
@@ -371,6 +372,7 @@ function SupertalksContent() {
       initialUserMeta={userMeta}
       preferredCameraId={camParam}
       preferredMicId={micParam}
+      directRoomId={roomParam || undefined}
       onClose={() => router.push('/')}
     />
   );

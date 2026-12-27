@@ -1,6 +1,15 @@
 import { kv } from '@/app/lib/kv';
+import { ADMIN_EMAILS, TEAM_EMAILS } from '@/app/config';
 
 export type PlanTier = 'free' | 'pro' | 'pro_plus' | 'enterprise';
+
+const FOUNDER_TEAM_SET = new Set(
+  [...ADMIN_EMAILS, ...TEAM_EMAILS].map((e) => e.toLowerCase().trim())
+);
+
+export function isFounderOrTeamEmail(email: string): boolean {
+  return FOUNDER_TEAM_SET.has(email.toLowerCase().trim());
+}
 
 // The take rate is flat across every tier today (all five payment routes hardcode
 // 20%), so platformFee is the same number everywhere and is kept only so the day a
@@ -61,10 +70,29 @@ export async function getPlanStatus(email: string): Promise<PlanStatus> {
   const isPaidTier = Boolean(plan && (VALID_PAID_TIERS as readonly string[]).includes(plan));
   const expired = Boolean(expiresAt && expiresAt <= Date.now());
   const active = isPaidTier && !expired;
+
+  if (active) {
+    return {
+      plan: plan as PlanTier,
+      expiresAt,
+      isPro: true,
+    };
+  }
+
+  // Explicitly downgraded founders/team members stay on 'free' for testing;
+  // otherwise founders & core team default to Pro Plus automatically.
+  if (plan !== 'free' && isFounderOrTeamEmail(email)) {
+    return {
+      plan: 'pro_plus',
+      expiresAt: null,
+      isPro: true,
+    };
+  }
+
   return {
-    plan: active ? (plan as PlanTier) : 'free',
-    expiresAt: active ? expiresAt : null,
-    isPro: active,
+    plan: 'free',
+    expiresAt: null,
+    isPro: false,
   };
 }
 

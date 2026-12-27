@@ -40,15 +40,18 @@ import { attachPalmGestureDetector } from './utils/palmGestureDetector';
 export default function LandingPageClient({
   session,
   savedUsername,
-  featuredCreators = []
+  featuredCreators = [],
+  initialIsPro = false,
 }: {
   session: any,
   savedUsername: string | null,
-  featuredCreators?: any[]
+  featuredCreators?: any[],
+  initialIsPro?: boolean,
 }) {
   const router = useRouter();
   const { user: clerkUser, isLoaded } = useUser();
 
+  const [isPro, setIsPro] = useState(initialIsPro);
   const [username, setUsername] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
@@ -68,6 +71,26 @@ export default function LandingPageClient({
   const recorderRef = useRef<HeroRecorderHandle | null>(null);
   const heroHeadlineRef = useRef<HTMLHeadingElement | null>(null);
   const lastTapRef = useRef<number>(0);
+
+  // Keep Pro status synced when user upgrades in modal without full page reload
+  useEffect(() => {
+    setIsPro(initialIsPro);
+  }, [initialIsPro]);
+
+  useEffect(() => {
+    const refreshPlan = () => {
+      fetch('/api/wallet')
+        .then((res) => (res.ok ? res.json() : null))
+        .then((data) => {
+          if (data && typeof data.isPro === 'boolean') {
+            setIsPro(data.isPro);
+          }
+        })
+        .catch(() => {});
+    };
+    window.addEventListener('supertime:plan-upgraded', refreshPlan);
+    return () => window.removeEventListener('supertime:plan-upgraded', refreshPlan);
+  }, []);
 
   // Restore user-customized hero headline client-side to avoid SSR hydration mismatch
   useEffect(() => {
@@ -751,6 +774,7 @@ export default function LandingPageClient({
               activeFilterPreset={activeFilmPreset}
               faceMaskActive={effectToggles.faceGestures && faceMask !== 'none'}
               username={savedUsername}
+              isPro={isPro}
             />
             <div className="mobile-landscape:order-1">
               <CameraMicSettingsButton
@@ -1119,7 +1143,7 @@ export default function LandingPageClient({
                 </h1>
 
                 <p className="text-sm sm:text-base text-muted leading-relaxed max-w-md">
-                  Claim your custom link, set your rate per minute or session, and host 1:1 video calls with clients, fans, and peers. Direct browser HD calls, upfront payments, and instant payouts.
+                  Claim your custom link, set your rate per minute or session, and host 1:1 video calls with clients, fans, and peers. Direct browser HD calls, upfront payments, and 24h UPI payouts.
                 </p>
 
                 {/* Primary Action Buttons */}

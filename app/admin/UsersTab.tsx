@@ -41,11 +41,17 @@ export default function UsersTab({
     });
   }, [users, roleFilter, search]);
 
-  const handleAction = async (action: string, email: string, amount?: number) => {
+  const handleAction = async (
+    action: string,
+    email: string,
+    amount?: number,
+    plan?: string
+  ) => {
+    const label = action === 'set_plan' ? `set ${plan} plan for` : action;
     const ok = await confirm({
-      title: `${action.charAt(0).toUpperCase() + action.slice(1)} user?`,
-      message: `Are you sure you want to ${action} ${email}?`,
-      confirmLabel: action.charAt(0).toUpperCase() + action.slice(1),
+      title: `${label.charAt(0).toUpperCase() + label.slice(1)}?`,
+      message: `Are you sure you want to ${label} ${email}?`,
+      confirmLabel: 'Confirm',
       cancelLabel: 'Cancel',
       variant: action === 'delete' || action === 'disable' ? 'danger' : 'default',
     });
@@ -55,7 +61,7 @@ export default function UsersTab({
       const res = await fetch('/api/admin/action', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ action, email, amount }),
+        body: JSON.stringify({ action, email, amount, plan }),
       });
       if (res.ok) {
         customAlert({
@@ -171,15 +177,29 @@ export default function UsersTab({
                     </button>
                   </td>
                   <td className="p-4">
-                    <span
-                      className={`px-2.5 py-1 rounded-md text-[10px] uppercase tracking-widest font-bold ${
-                        u.role === 'Creator'
-                          ? 'bg-neo-pink/10 text-neo-pink border border-neo-pink/20'
-                          : 'bg-background border border-border text-muted'
-                      }`}
-                    >
-                      {u.role}
-                    </span>
+                    <div className="flex flex-col gap-1 items-start">
+                      <span
+                        className={`px-2.5 py-1 rounded-md text-[10px] uppercase tracking-widest font-bold ${
+                          u.role === 'Creator'
+                            ? 'bg-neo-pink/10 text-neo-pink border border-neo-pink/20'
+                            : 'bg-background border border-border text-muted'
+                        }`}
+                      >
+                        {u.role}
+                      </span>
+                      <select
+                        value={u.plan || 'free'}
+                        disabled={actionLoading}
+                        onChange={(e) => void handleAction('set_plan', u.email, undefined, e.target.value)}
+                        aria-label={`Plan tier for ${u.email}`}
+                        className="bg-surface border border-border rounded-md px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-foreground cursor-pointer"
+                      >
+                        <option value="free">Free</option>
+                        <option value="pro">Pro</option>
+                        <option value="pro_plus">Pro Plus</option>
+                        <option value="enterprise">Enterprise</option>
+                      </select>
+                    </div>
                   </td>
                   <td className="p-4 font-mono text-xs">
                     <div className="text-emerald-500 font-bold">{u.balance} TKN</div>

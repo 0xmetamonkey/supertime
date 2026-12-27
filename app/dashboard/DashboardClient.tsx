@@ -85,6 +85,9 @@ export default function DashboardClient({ session, username: initialUsername, ro
   const [copiedLink, setCopiedLink] = useState(false);
   const [showQRModal, setShowQRModal] = useState(false);
   const [activeChatUser, setActiveChatUser] = useState<string | null>(() => searchParams.get('to'));
+  const [chatSource, setChatSource] = useState<'profile' | 'inbox'>(() =>
+    searchParams.get('source') === 'profile' ? 'profile' : 'inbox'
+  );
   const [selectedInboxUser, setSelectedInboxUser] = useState<string | null>(null);
   const [unreadFrom, setUnreadFrom] = useState<Set<string>>(new Set());
   const [chatListRefreshKey, setChatListRefreshKey] = useState(0);
@@ -221,6 +224,7 @@ export default function DashboardClient({ session, username: initialUsername, ro
   useEffect(() => {
     const tabParam = searchParams.get('tab');
     const toParam = searchParams.get('to');
+    const sourceParam = searchParams.get('source');
     if (tabParam && ['overview', 'bookings', 'wallet', 'feast', 'settings', 'inbox'].includes(tabParam)) {
       setActiveTab(tabParam as Tab);
     } else if (toParam) {
@@ -229,8 +233,10 @@ export default function DashboardClient({ session, username: initialUsername, ro
 
     if (toParam) {
       setActiveChatUser(toParam);
+      setChatSource(sourceParam === 'profile' ? 'profile' : 'inbox');
     } else if (tabParam === 'inbox') {
       setActiveChatUser(null);
+      setChatSource('inbox');
     }
   }, [searchParams]);
 
@@ -560,7 +566,10 @@ export default function DashboardClient({ session, username: initialUsername, ro
               key={chatListRefreshKey}
               username={username || ''}
               activeChatUser={activeChatUser}
-              onSelectChat={(chatUser) => setActiveChatUser(chatUser)}
+              onSelectChat={(chatUser) => {
+                setChatSource('inbox');
+                setActiveChatUser(chatUser);
+              }}
               onBack={() => handleTabChange('overview')}
               unreadFrom={unreadFrom}
             />
@@ -577,6 +586,8 @@ export default function DashboardClient({ session, username: initialUsername, ro
                 }}
                 recipient={activeChatUser}
                 balance={balance}
+                source={chatSource}
+                onBalanceChange={(nextBal) => setBalance(nextBal)}
                 onBack={() => setActiveChatUser(null)}
                 onDeleteChat={() => setChatListRefreshKey(k => k + 1)}
               />
@@ -764,6 +775,7 @@ export default function DashboardClient({ session, username: initialUsername, ro
                   username={username || ''}
                   onSelectChat={(chatUser: string) => {
                     setSelectedInboxUser(null);
+                    setChatSource('inbox');
                     setActiveChatUser(chatUser);
                   }}
                   unreadFrom={unreadFrom}
@@ -829,6 +841,8 @@ export default function DashboardClient({ session, username: initialUsername, ro
                       isGoogleConnected: initialSettings?.isGoogleConnected ?? false,
                       isZoomConnected: initialSettings?.isZoomConnected ?? false,
                       accentColor: initialSettings?.accentColor ?? null,
+                      dmPolicy: initialSettings?.dmPolicy ?? 'paid',
+                      dmRate: initialSettings?.dmRate ?? 10,
                     }}
                   />
                 )

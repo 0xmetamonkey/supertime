@@ -546,7 +546,7 @@ export default function AdminClient() {
               <UsersTab
                 users={users}
                 loading={usersLoading}
-                onRefresh={fetchAdminData}
+                onRefresh={() => fetchAdminData(true)}
                 onInspectUser={(em) => setInspectEmail(em)}
               />
             )}

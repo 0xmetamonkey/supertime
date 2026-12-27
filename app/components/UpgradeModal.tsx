@@ -6,6 +6,8 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { X, Check } from 'lucide-react';
 import { useAuth, useClerk, useUser } from '@clerk/nextjs';
 import { startPlanUpgrade, planSuccessMessage } from '@/app/lib/planCheckout';
+import { PLAN_CATALOG, PLAN_HOLIDAY_BADGE, formatInr, getPlanDisplayLabel } from '@/app/lib/plans';
+import { useWallet } from './WalletContext';
 
 interface UpgradeModalProps {
   isOpen: boolean;
@@ -23,35 +25,46 @@ export default function UpgradeModal({ isOpen, onClose }: UpgradeModalProps) {
   const { isSignedIn } = useAuth();
   const { openSignIn } = useClerk();
   const { user } = useUser();
+  const { plan: currentPlan, loaded: walletLoaded } = useWallet();
+  const currentPlanLabel = getPlanDisplayLabel(currentPlan);
+  const isAlreadyOnSelected = walletLoaded && currentPlan === selectedPlan;
+  const isHigherPlanActive =
+    walletLoaded &&
+    (currentPlan === 'pro_plus' || currentPlan === 'enterprise') &&
+    selectedPlan === 'pro';
 
   if (!isOpen) return null;
+
+  const proEntry = PLAN_CATALOG.pro[billingCycle];
+  const proPlusEntry = PLAN_CATALOG.pro_plus[billingCycle];
 
   const pricing = {
     pro: {
       name: 'Pro',
-      price: billingCycle === 'weekly' ? '₹199' : '₹499',
+      price: formatInr(proEntry.amount),
+      regularPrice: proEntry.regularAmount ? formatInr(proEntry.regularAmount) : null,
       period: billingCycle === 'weekly' ? '/wk' : '/mo',
       subtext: billingCycle === 'weekly' ? 'Flexible weekly pass' : 'Billed monthly',
       features: [
         'Priority matching queue in Supertalks',
-        'Direct DMs with any creator',
-        '500 call minutes / month',
-        'Up to 5 digital products & studio highlights',
-        'Pro badge on profile',
+        'Watermark-free video recordings & local archive',
+        'Rewind to previous partner & hide location',
+        'Custom hex button accent colors on your profile',
+        'Up to 5 digital products & PRO call badge',
       ],
     },
     pro_plus: {
       name: 'Pro Plus',
-      price: billingCycle === 'weekly' ? '₹349' : '₹899',
+      price: formatInr(proPlusEntry.amount),
+      regularPrice: proPlusEntry.regularAmount ? formatInr(proPlusEntry.regularAmount) : null,
       period: billingCycle === 'weekly' ? '/wk' : '/mo',
       subtext: billingCycle === 'weekly' ? 'Full VIP features' : 'Best value for creators',
       features: [
-        'Top of Queue Priority (Instant line-jumper)',
-        'Direct DMs + Voice notes + Priority inbox',
-        '1,500 call minutes / month',
-        'Unlimited products & studio highlights',
-        'Studio HD recording exports (No watermark)',
-        'Verified VIP badge & live camera frame ring',
+        'Top of Queue Priority in Supertalks',
+        'Watermark-free video recordings & local archive',
+        'Rewind, hide & custom city location',
+        'Unlimited digital store products',
+        'Verified VIP badge & live avatar ring',
       ],
     },
   };
@@ -117,9 +130,21 @@ export default function UpgradeModal({ isOpen, onClose }: UpgradeModalProps) {
           {/* Header & Billing Cycle Switcher */}
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-6 pb-4 border-b border-border/50">
             <div>
-              <h2 className="text-xl font-bold tracking-tight text-foreground">
-                Upgrade Plan
-              </h2>
+              <div className="flex items-center gap-2 flex-wrap">
+                <h2 className="text-xl font-bold tracking-tight text-foreground">
+                  Upgrade Plan
+                </h2>
+                {walletLoaded && (
+                  <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-foreground text-background">
+                    Current: {currentPlanLabel}
+                  </span>
+                )}
+                {PLAN_HOLIDAY_BADGE && (
+                  <span className="text-[10px] font-medium px-2 py-0.5 rounded-full bg-background border border-border text-muted">
+                    {PLAN_HOLIDAY_BADGE}
+                  </span>
+                )}
+              </div>
               <p className="text-xs text-muted mt-0.5">
                 Priority queue line-jumping, direct DMs & longer calls.
               </p>
@@ -162,15 +187,29 @@ export default function UpgradeModal({ isOpen, onClose }: UpgradeModalProps) {
             >
               <div>
                 <div className="flex justify-between items-center mb-1">
-                  <span className="font-semibold text-xs">Pro</span>
+                  <div className="flex items-center gap-1.5">
+                    <span className="font-semibold text-xs">Pro</span>
+                    {walletLoaded && currentPlan === 'pro' && (
+                      <span className="text-[9px] font-semibold bg-foreground text-background px-1.5 py-0.2 rounded">
+                        Current
+                      </span>
+                    )}
+                  </div>
                   <div className={`w-3.5 h-3.5 rounded-full border flex items-center justify-center ${
                     selectedPlan === 'pro' ? 'border-foreground bg-foreground text-background' : 'border-muted'
                   }`}>
                     {selectedPlan === 'pro' && <Check className="w-2 h-2 stroke-[3]" />}
                   </div>
                 </div>
-                <div className="text-base font-bold text-foreground">
-                  {pricing.pro.price} <span className="text-[10px] text-muted font-normal">{pricing.pro.period}</span>
+                <div className="flex items-baseline gap-1.5 flex-wrap">
+                  {pricing.pro.regularPrice && (
+                    <span className="text-[11px] text-muted/70 line-through font-normal">
+                      {pricing.pro.regularPrice}
+                    </span>
+                  )}
+                  <div className="text-base font-bold text-foreground">
+                    {pricing.pro.price} <span className="text-[10px] text-muted font-normal">{pricing.pro.period}</span>
+                  </div>
                 </div>
                 <div className="text-[10px] text-muted mt-0.5">{pricing.pro.subtext}</div>
 
@@ -196,11 +235,16 @@ export default function UpgradeModal({ isOpen, onClose }: UpgradeModalProps) {
             >
               <div>
                 <div className="flex justify-between items-center mb-1">
-                  <div className="flex items-center gap-1">
+                  <div className="flex items-center gap-1 flex-wrap">
                     <span className="font-semibold text-xs">Pro Plus</span>
                     <span className="text-[9px] font-medium bg-foreground/10 text-foreground px-1 py-0.2 rounded">
                       VIP
                     </span>
+                    {walletLoaded && (currentPlan === 'pro_plus' || currentPlan === 'enterprise') && (
+                      <span className="text-[9px] font-semibold bg-foreground text-background px-1.5 py-0.2 rounded">
+                        Current
+                      </span>
+                    )}
                   </div>
                   <div className={`w-3.5 h-3.5 rounded-full border flex items-center justify-center ${
                     selectedPlan === 'pro_plus' ? 'border-foreground bg-foreground text-background' : 'border-muted'
@@ -208,8 +252,15 @@ export default function UpgradeModal({ isOpen, onClose }: UpgradeModalProps) {
                     {selectedPlan === 'pro_plus' && <Check className="w-2 h-2 stroke-[3]" />}
                   </div>
                 </div>
-                <div className="text-base font-bold text-foreground">
-                  {pricing.pro_plus.price} <span className="text-[10px] text-muted font-normal">{pricing.pro_plus.period}</span>
+                <div className="flex items-baseline gap-1.5 flex-wrap">
+                  {pricing.pro_plus.regularPrice && (
+                    <span className="text-[11px] text-muted/70 line-through font-normal">
+                      {pricing.pro_plus.regularPrice}
+                    </span>
+                  )}
+                  <div className="text-base font-bold text-foreground">
+                    {pricing.pro_plus.price} <span className="text-[10px] text-muted font-normal">{pricing.pro_plus.period}</span>
+                  </div>
                 </div>
                 <div className="text-[10px] text-muted mt-0.5">{pricing.pro_plus.subtext}</div>
 
@@ -228,14 +279,18 @@ export default function UpgradeModal({ isOpen, onClose }: UpgradeModalProps) {
           {/* Action CTA */}
           <button
             onClick={handleUpgrade}
-            disabled={isLoading || status?.variant === 'success'}
+            disabled={isLoading || status?.variant === 'success' || isAlreadyOnSelected || isHigherPlanActive}
             className="w-full py-2.5 px-4 rounded-xl bg-foreground text-background font-semibold text-xs hover:opacity-90 active:scale-[0.99] transition-all cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
           >
             {isLoading
               ? 'Opening secure payment…'
-              : status?.variant === 'success'
-                ? `${pricing[selectedPlan].name} is active`
-                : `Continue with ${pricing[selectedPlan].name} · ${pricing[selectedPlan].price}${pricing[selectedPlan].period}`}
+              : isAlreadyOnSelected
+                ? `Current Plan · ${pricing[selectedPlan].name}`
+                : isHigherPlanActive
+                  ? `You're already on ${currentPlanLabel}`
+                  : status?.variant === 'success'
+                    ? `${pricing[selectedPlan].name} is active`
+                    : `Continue with ${pricing[selectedPlan].name} · ${pricing[selectedPlan].price}${pricing[selectedPlan].period}`}
           </button>
 
           {status && (

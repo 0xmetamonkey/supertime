@@ -16,7 +16,7 @@ export async function POST(req: NextRequest) {
 
   const email = emailAddr.toLowerCase();
   const requestData = await req.json();
-  const { socials, videoRate, audioRate, hourlyRate, dailyRate, weeklyRate, monthlyRate, isLive, isAcceptingCalls, templates, availability, artifact, roomType, isRoomFree, mode, faqs, upiId, displayName, videoProvider, bio, subscriptionPrice, subscriptionBenefits, introVideo, moveMe, accentColor } = requestData;
+  const { socials, videoRate, audioRate, hourlyRate, dailyRate, weeklyRate, monthlyRate, isLive, isAcceptingCalls, templates, availability, artifact, roomType, isRoomFree, mode, faqs, upiId, displayName, videoProvider, bio, subscriptionPrice, subscriptionBenefits, introVideo, moveMe, accentColor, dmPolicy, dmRate } = requestData;
 
   let savedMoveMe: MoveMeConfig | null | undefined = undefined;
 
@@ -94,6 +94,16 @@ export async function POST(req: NextRequest) {
       if (bio !== undefined) await kv.set(`user:${email}:bio`, bio);
       if (subscriptionPrice !== undefined) await kv.set(`user:${email}:subscriptionPrice`, subscriptionPrice);
       if (subscriptionBenefits !== undefined) await kv.set(`user:${email}:subscriptionBenefits`, subscriptionBenefits);
+      if (dmPolicy !== undefined) {
+        await kv.set(`user:${email}:dmPolicy`, dmPolicy === 'free' ? 'free' : 'paid');
+      }
+      if (dmRate !== undefined) {
+        const parsedDm = Math.round(Number(dmRate));
+        if (!Number.isFinite(parsedDm) || parsedDm < 1 || parsedDm > 100000) {
+          return NextResponse.json({ error: 'DM rate must be between 1 and 100,000 tokens per message' }, { status: 400 });
+        }
+        await kv.set(`user:${email}:dmRate`, parsedDm);
+      }
 
       if (accentColor !== undefined) {
         if (accentColor === null || accentColor === '') {

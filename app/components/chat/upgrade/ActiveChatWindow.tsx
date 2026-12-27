@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useEffect, useState, useCallback, useRef } from 'react';
+import Link from 'next/link';
 import { Zap, MessageSquare, Trash2, Video, Mic } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import ChatHeader from './ChatHeader';
@@ -14,12 +15,22 @@ interface ActiveChatWindowProps {
   user: ChatUser;
   recipient: string;
   balance?: number;
+  source?: 'profile' | 'inbox';
+  onBalanceChange?: (newBalance: number) => void;
   onBack?: () => void;
   onDeleteChat?: () => void;
 }
 
-export default function ActiveChatWindow({ user, recipient, balance = 0, onBack, onDeleteChat }: ActiveChatWindowProps) {
-  const chat = useChatConnection(user, recipient);
+export default function ActiveChatWindow({
+  user,
+  recipient,
+  balance = 0,
+  source = 'inbox',
+  onBalanceChange,
+  onBack,
+  onDeleteChat,
+}: ActiveChatWindowProps) {
+  const chat = useChatConnection(user, recipient, { source, onBalanceChange });
 
   // ── Call State ──
   const [isCalling, setIsCalling] = useState(false);
@@ -32,7 +43,12 @@ export default function ActiveChatWindow({ user, recipient, balance = 0, onBack,
   const [requiredRate, setRequiredRate] = useState(0);
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
-  const [recipientRates, setRecipientRates] = useState<{ videoRate: number; audioRate: number } | null>(null);
+  const [recipientRates, setRecipientRates] = useState<{
+    videoRate: number;
+    audioRate: number;
+    dmPolicy: 'paid' | 'free';
+    dmRate: number;
+  } | null>(null);
   const [highlightedMsgId, setHighlightedMsgId] = useState<string | null>(null);
   const messagesScrollRef = useRef<HTMLDivElement>(null);
   const hasInitialScrollRef = useRef(false);
@@ -81,10 +97,12 @@ export default function ActiveChatWindow({ user, recipient, balance = 0, onBack,
     fetch(`/api/user/rates?username=${encodeURIComponent(recipient)}`)
       .then((res) => (res.ok ? res.json() : null))
       .then((rateData) => {
-        if (rateData && (typeof rateData.videoRate === 'number' || typeof rateData.audioRate === 'number')) {
+        if (rateData) {
           setRecipientRates({
-            videoRate: rateData.videoRate ?? 100,
-            audioRate: rateData.audioRate ?? 50,
+            videoRate: typeof rateData.videoRate === 'number' ? rateData.videoRate : 100,
+            audioRate: typeof rateData.audioRate === 'number' ? rateData.audioRate : 50,
+            dmPolicy: rateData.dmPolicy === 'free' ? 'free' : 'paid',
+            dmRate: typeof rateData.dmRate === 'number' && rateData.dmRate >= 1 ? rateData.dmRate : 10,
           });
         }
       })
@@ -313,7 +331,8 @@ export default function ActiveChatWindow({ user, recipient, balance = 0, onBack,
   useEffect(() => {
     hasInitialScrollRef.current = false;
     setHighlightedMsgId(null);
-  }, [recipient]);
+    chat.clearSendError();
+  }, [recipient]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     return () => {
@@ -370,6 +389,17 @@ export default function ActiveChatWindow({ user, recipient, balance = 0, onBack,
           }}
           isCallActive={isCalling}
         />
+
+        {recipientRates && recipient.toLowerCase() !== user.username.toLowerCase() && (
+          <div className="px-4 sm:px-5 py-1.5 border-b border-border/60 bg-surface/50 flex items-center justify-between text-[11px] text-muted shrink-0">
+            <span>
+              {source === 'profile' && recipientRates.dmPolicy === 'free'
+                ? 'Free chat from profile'
+                : `DM · ${recipientRates.dmRate} tokens/msg (free for Creator Pass)`}
+            </span>
+            <span className="font-mono text-foreground/80">{balance.toLocaleString()} tokens</span>
+          </div>
+        )}
 
         {/* Call Error Toast */}
         <AnimatePresence>
@@ -433,34 +463,8 @@ export default function ActiveChatWindow({ user, recipient, balance = 0, onBack,
                         onReply={chat.startReply}
                         onJumpToMessage={handleJumpToMessage}
                         onStartCall={handleStartCall}
-                        onQuickReply={async (replyText) => {
-                          const messageId = Math.random().toString(36).slice(2);
-                          const replyTo = buildReplyPreview(msg);
-                          const msgObj = {
-                            id: messageId,
-                            from: user.username,
-                            fromEmail: user.email,
-                            text: replyText,
-                            timestamp: Date.now(),
-                            replyTo,
-                            status: (chat.recipientOnline ? 'opened' : 'sent') as 'opened' | 'sent',
-                          };
-                          chat.addMessage(msgObj);
-                          try {
-                            await fetch('/api/chat', {
-                              method: 'POST',
-                              headers: { 'Content-Type': 'application/json' },
-                              body: JSON.stringify({
-                                id: messageId,
-                                message: replyText,
-                                from: user.username,
-                                fromEmail: user.email,
-                                to: recipient,
-                                replyTo,
-                                status: msgObj.status,
-                              }),
-                            });
-                          } catch {}
+                        onQuickReply={(replyText) => {
+                          void chat.sendQuickReply(replyText, buildReplyPreview(msg));
                         }}
                       />
                     ))}
@@ -479,6 +483,29 @@ export default function ActiveChatWindow({ user, recipient, balance = 0, onBack,
               {Array.from(chat.typingUsers.keys()).join(', ')}{' '}
               {chat.typingUsers.size === 1 ? 'is' : 'are'} typing...
             </p>
+          </div>
+        )}
+
+        {chat.sendError && (
+          <div className="px-4 sm:px-5 py-2 bg-red-500/10 border-t border-red-500/20 flex items-center justify-between gap-3 shrink-0">
+            <p className="text-xs text-red-500 font-medium">{chat.sendError}</p>
+            <div className="flex items-center gap-2 shrink-0">
+              {chat.requiresTopUp && (
+                <Link
+                  href="/dashboard?tab=wallet"
+                  className="px-2.5 py-1 rounded-full bg-foreground text-background text-[11px] font-semibold hover:opacity-90 transition-opacity"
+                >
+                  Add Tokens
+                </Link>
+              )}
+              <button
+                type="button"
+                onClick={chat.clearSendError}
+                className="text-[11px] text-muted hover:text-foreground cursor-pointer"
+              >
+                Dismiss
+              </button>
+            </div>
           </div>
         )}
 

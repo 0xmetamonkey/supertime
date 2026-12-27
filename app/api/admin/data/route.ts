@@ -3,6 +3,7 @@ import { currentUser } from '@clerk/nextjs/server';
 import { kv, hasKV } from '@/app/lib/kv';
 import { ADMIN_EMAILS } from '../../../config';
 import { WithdrawalRequest } from '@/app/lib/economics';
+import { isFounderOrTeamEmail, type PlanTier } from '@/app/lib/quotas';
 
 export const dynamic = 'force-dynamic';
 
@@ -38,7 +39,7 @@ export async function GET(req: NextRequest) {
     return NextResponse.json(adminDataCache.payload);
   }
 
-  const [ownerKeys, balanceKeys, withdrawableKeys, verifiedKeys, disabledKeys, liveKeys, withdrawals] =
+  const [ownerKeys, balanceKeys, withdrawableKeys, verifiedKeys, disabledKeys, liveKeys, planKeys, withdrawals] =
     await Promise.all([
       kv.keys('owner:*'),
       kv.keys('balance:*'),
@@ -46,6 +47,7 @@ export async function GET(req: NextRequest) {
       kv.keys('user:*:verified'),
       kv.keys('user:*:disabled'),
       kv.keys('user:*:isLive'),
+      kv.keys('user:*:plan'),
       kv.get<WithdrawalRequest[]>('withdrawals:list'),
     ]);
 
@@ -55,6 +57,7 @@ export async function GET(req: NextRequest) {
       email: string;
       username: string;
       role: string;
+      plan: PlanTier;
       balance: number;
       withdrawable: number;
       isVerified: boolean;
@@ -75,6 +78,7 @@ export async function GET(req: NextRequest) {
         email: normalized,
         username: 'N/A',
         role: 'Caller',
+        plan: isFounderOrTeamEmail(normalized) ? 'pro_plus' : 'free',
         balance: 0,
         withdrawable: 0,
         isVerified: false,
@@ -86,13 +90,14 @@ export async function GET(req: NextRequest) {
   };
 
   // Batch all mgets in parallel instead of sequential loops
-  const [ownerEmails, balances, withdrawables, verifiedVals, disabledVals, liveVals] = await Promise.all([
+  const [ownerEmails, balances, withdrawables, verifiedVals, disabledVals, liveVals, planVals] = await Promise.all([
     ownerKeys.length > 0 ? kv.mget<(string | null)[]>(...ownerKeys) : Promise.resolve([]),
     balanceKeys.length > 0 ? kv.mget<(number | null)[]>(...balanceKeys) : Promise.resolve([]),
     withdrawableKeys.length > 0 ? kv.mget<(number | null)[]>(...withdrawableKeys) : Promise.resolve([]),
     verifiedKeys.length > 0 ? kv.mget<unknown[]>(...verifiedKeys) : Promise.resolve([]),
     disabledKeys.length > 0 ? kv.mget<unknown[]>(...disabledKeys) : Promise.resolve([]),
     liveKeys.length > 0 ? kv.mget<unknown[]>(...liveKeys) : Promise.resolve([]),
+    planKeys.length > 0 ? kv.mget<unknown[]>(...planKeys) : Promise.resolve([]),
   ]);
 
   ownerKeys.forEach((key, idx) => {
@@ -135,6 +140,14 @@ export async function GET(req: NextRequest) {
     if (liveVals[idx]) {
       const liveEmail = key.replace('user:', '').replace(':isLive', '');
       getUser(liveEmail).isLive = true;
+    }
+  });
+
+  planKeys.forEach((key, idx) => {
+    const val = planVals[idx];
+    if (val === 'free' || val === 'pro' || val === 'pro_plus' || val === 'enterprise') {
+      const planEmail = key.replace('user:', '').replace(':plan', '');
+      getUser(planEmail).plan = val;
     }
   });
 

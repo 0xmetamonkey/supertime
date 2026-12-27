@@ -28,6 +28,7 @@ import {
   MonitorPlay,
   AudioLines,
   MapPin,
+  Link2,
 } from 'lucide-react';
 import {
   CameraEffectToggles,
@@ -47,6 +48,8 @@ import { useSwipeFilmGesture } from '@/app/hooks/useSwipeFilmGesture';
 import { useIdleVisibility } from '@/app/hooks/useIdleVisibility';
 import { useCallKeepAlive } from '@/app/hooks/useCallKeepAlive';
 import CameraMicSettingsButton from '@/app/components/CameraMicSettingsButton';
+import HeroRecorderBar, { type HeroRecorderHandle } from '@/app/components/landing/HeroRecorderBar';
+import RecordingConsentModal, { type RecordingConsentState } from '@/app/components/RecordingConsentModal';
 import Link from 'next/link';
 import { VoiceAvatar } from './AudioMeter';
 import {
@@ -59,7 +62,7 @@ import MediaCapabilityNotice from '@/app/components/MediaCapabilityNotice';
 import UpgradeModal from '@/app/components/UpgradeModal';
 import { SupertimeMark } from '@/app/components/SupertimeLogo';
 import { useWebRTC } from '@/app/hooks/useWebRTC';
-import { useRouletteSocket, MatchedEvent, SignalEvent, PartnerMeta } from '@/app/hooks/useRouletteSocket';
+import { useRouletteSocket, MatchedEvent, SignalEvent, PartnerMeta, RecordConsentAction } from '@/app/hooks/useRouletteSocket';
 import { playTimeRequestSound, playTimeExtendedSound, playRouteSwitchSound } from '@/app/utils/soundEffects';
 import {
   type AudioOutputRoute,
@@ -81,6 +84,8 @@ interface RouletteStageProps {
   preferredCameraId?: string;
   /** Microphone the user selected before entering (landing page / lobby). */
   preferredMicId?: string;
+  /** Optional private room id to bypass random matchmaking and connect directly via WebRTC P2P. */
+  directRoomId?: string;
   initialUserMeta?: {
     isCreator?: boolean;
     isPro?: boolean;
@@ -178,8 +183,10 @@ export default function RouletteStage({
   initialMode = 'video',
   preferredCameraId,
   preferredMicId,
+  directRoomId,
   initialUserMeta,
 }: RouletteStageProps) {
+  const [copiedDirectLink, setCopiedDirectLink] = useState(false);
   const [peerId] = useState(() => `peer_${Math.random().toString(36).substring(2, 9)}_${Date.now()}`);
   const [callMode, setCallMode] = useState<'video' | 'audio'>(initialMode);
 
@@ -277,6 +284,17 @@ export default function RouletteStage({
   const isChatOpenRef = useRef<boolean>(isChatOpen);
   isChatOpenRef.current = isChatOpen;
   const chatListEndRef = useRef<HTMLDivElement | null>(null);
+
+  // Persistent Recorder + Mutual Consent States
+  const recorderRef = useRef<HeroRecorderHandle | null>(null);
+  const localStreamMutableRef = useRef<MediaStream | null>(null);
+  const remoteStreamMutableRef = useRef<MediaStream | null>(null);
+  const [recordConsentState, setRecordConsentState] = useState<RecordingConsentState>('idle');
+  const [partnerIsRecording, setPartnerIsRecording] = useState<boolean>(false);
+  const [recordConsentStatus, setRecordConsentStatus] = useState<string | null>(null);
+  const [isLocalRecordingActive, setIsLocalRecordingActive] = useState<boolean>(false);
+  const recordConsentTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const recordStatusToastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   // Place & Country (Shown by default from edge geo; optional Settings overrides in localStorage)
   const [detectedLocation, setDetectedLocation] = useState<string>('');
@@ -503,6 +521,7 @@ export default function RouletteStage({
     connectionError: socketError,
     reconnectNow: socketReconnect,
     joinQueue: socketJoinQueue,
+    joinRoom: socketJoinRoom,
     sendSignal: socketSendSignal,
     skip: socketSkip,
     requestTimeExtension: socketRequestTimeExtension,
@@ -511,11 +530,21 @@ export default function RouletteStage({
     sendChatMessage: socketSendChatMessage,
     updateActivity: socketUpdateActivity,
     updateLocation: socketUpdateLocation,
+    sendRecordConsent: socketSendRecordConsent,
     onlineCount,
   } = useRouletteSocket({
     peerId,
     onMatched: async (match: MatchedEvent) => {
       console.log('[Roulette Stage] Matched with partner:', match.partnerId, 'role:', match.role, 'room:', match.roomId);
+      // Stop any unconsented solo lobby take before connecting with a matched peer
+      recorderRef.current?.stopRecording();
+      if (recordConsentTimeoutRef.current) {
+        clearTimeout(recordConsentTimeoutRef.current);
+        recordConsentTimeoutRef.current = null;
+      }
+      setRecordConsentState('idle');
+      setPartnerIsRecording(false);
+
       // Clean up any previous peer connection immediately so new match starts completely fresh.
       // The warm (pre-gathered) connection is kept so the handshake starts instantly.
       cleanupPeerConnection(true);
@@ -701,6 +730,41 @@ export default function RouletteStage({
     },
     onPartnerLocation: (payload) => {
       setPartnerLocation(payload.location || null);
+    },
+    onRecordConsent: (payload: { action: RecordConsentAction }) => {
+      const clearPendingTimer = () => {
+        if (recordConsentTimeoutRef.current) {
+          clearTimeout(recordConsentTimeoutRef.current);
+          recordConsentTimeoutRef.current = null;
+        }
+      };
+      const showTempStatus = (msg: string) => {
+        setRecordConsentStatus(msg);
+        if (recordStatusToastTimerRef.current) clearTimeout(recordStatusToastTimerRef.current);
+        recordStatusToastTimerRef.current = setTimeout(() => setRecordConsentStatus(null), 2800);
+      };
+
+      if (payload.action === 'request') {
+        setRecordConsentState('pending_approval');
+      } else if (payload.action === 'cancel') {
+        setRecordConsentState((prev) => (prev === 'pending_approval' ? 'idle' : prev));
+      } else if (payload.action === 'accept') {
+        clearPendingTimer();
+        setRecordConsentState('granted');
+        recorderRef.current?.startRecording(true);
+      } else if (payload.action === 'decline') {
+        clearPendingTimer();
+        setRecordConsentState('denied');
+        const name = partnerMetaRef.current?.isCreator
+          ? partnerMetaRef.current.displayName || partnerMetaRef.current.username
+          : 'Stranger';
+        showTempStatus(`${name} declined recording — nothing captured`);
+        setTimeout(() => setRecordConsentState((prev) => (prev === 'denied' ? 'idle' : prev)), 2500);
+      } else if (payload.action === 'started') {
+        setPartnerIsRecording(true);
+      } else if (payload.action === 'stopped') {
+        setPartnerIsRecording(false);
+      }
     },
     onQueued: () => {
       setSessionState('searching');
@@ -984,6 +1048,80 @@ export default function RouletteStage({
     ? activeMicId
     : micDevices[0]?.deviceId || '';
 
+  useEffect(() => {
+    localStreamMutableRef.current = localStream;
+    remoteStreamMutableRef.current = remoteStream;
+  }, [localStream, remoteStream]);
+
+  useEffect(() => {
+    return () => {
+      if (recordConsentTimeoutRef.current) clearTimeout(recordConsentTimeoutRef.current);
+      if (recordStatusToastTimerRef.current) clearTimeout(recordStatusToastTimerRef.current);
+    };
+  }, []);
+
+  const requestMatchRecording = useCallback(() => {
+    const activeRoom = roomIdRef.current;
+    if (!activeRoom) {
+      recorderRef.current?.startRecording(true);
+      return;
+    }
+    if (recordConsentState === 'requesting') return;
+    setRecordConsentStatus(null);
+    setRecordConsentState('requesting');
+    socketSendRecordConsent('request', activeRoom);
+
+    if (recordConsentTimeoutRef.current) clearTimeout(recordConsentTimeoutRef.current);
+    recordConsentTimeoutRef.current = setTimeout(() => {
+      setRecordConsentState((prev) => {
+        if (prev !== 'requesting') return prev;
+        socketSendRecordConsent('cancel', roomIdRef.current || undefined);
+        const name = partnerMetaRef.current?.isCreator
+          ? partnerMetaRef.current.displayName || partnerMetaRef.current.username
+          : 'Stranger';
+        setRecordConsentStatus(`${name} didn’t respond to recording request`);
+        if (recordStatusToastTimerRef.current) clearTimeout(recordStatusToastTimerRef.current);
+        recordStatusToastTimerRef.current = setTimeout(() => setRecordConsentStatus(null), 2800);
+        return 'idle';
+      });
+    }, 25000);
+  }, [recordConsentState, socketSendRecordConsent]);
+
+  const respondToRecordConsent = useCallback(
+    (allow: boolean) => {
+      const activeRoom = roomIdRef.current;
+      if (activeRoom) {
+        socketSendRecordConsent(allow ? 'accept' : 'decline', activeRoom);
+      }
+      setRecordConsentState('idle');
+    },
+    [socketSendRecordConsent]
+  );
+
+  const cancelRecordConsentRequest = useCallback(() => {
+    if (recordConsentTimeoutRef.current) {
+      clearTimeout(recordConsentTimeoutRef.current);
+      recordConsentTimeoutRef.current = null;
+    }
+    if (roomIdRef.current) {
+      socketSendRecordConsent('cancel', roomIdRef.current);
+    }
+    setRecordConsentState('idle');
+  }, [socketSendRecordConsent]);
+
+  const handleRecordingStateChange = useCallback(
+    (recording: boolean) => {
+      setIsLocalRecordingActive(recording);
+      if (roomIdRef.current) {
+        socketSendRecordConsent(recording ? 'started' : 'stopped', roomIdRef.current);
+      }
+      if (!recording) {
+        setRecordConsentState((prev) => (prev === 'granted' ? 'idle' : prev));
+      }
+    },
+    [socketSendRecordConsent]
+  );
+
   // Attach local media stream to local video element
   useEffect(() => {
     const video = localVideoRef.current;
@@ -1199,22 +1337,25 @@ export default function RouletteStage({
   const showPriceRef = useRef<boolean>(showPrice);
   showPriceRef.current = showPrice;
 
-  // Step 2: Trigger search once media is ready and Socket is connected
+  // Step 2: Trigger search (or direct room join) once media is ready and Socket is connected
   useEffect(() => {
     if (sessionState === 'searching' && isSocketConnected && !roomId && localStream) {
+      const meta = {
+        ...initialUserMeta,
+        showPrice: showPriceRef.current,
+        activity: activityRef.current,
+        location: effectiveLocationRef.current,
+      };
+      if (directRoomId) {
+        console.log(`[Roulette Stage] Joining direct P2P room ${directRoomId} (mode: ${callMode})...`);
+        setStatusMessage('Waiting for your guest to join...');
+        socketJoinRoom(directRoomId, meta, callMode);
+        return;
+      }
       console.log(`[Roulette Stage] ${callMode === 'audio' ? 'Mic' : 'Camera'} & Socket ready. Joining matchmaking queue (mode: ${callMode})...`);
-      socketJoinQueue(
-        recentPeersRef.current,
-        {
-          ...initialUserMeta,
-          showPrice: showPriceRef.current,
-          activity: activityRef.current,
-          location: effectiveLocationRef.current,
-        },
-        callMode
-      );
+      socketJoinQueue(recentPeersRef.current, meta, callMode);
     }
-  }, [sessionState, isSocketConnected, roomId, localStream, socketJoinQueue, initialUserMeta, callMode]);
+  }, [sessionState, isSocketConnected, roomId, localStream, directRoomId, socketJoinRoom, socketJoinQueue, initialUserMeta, callMode]);
 
   // Rotate quotes every 3.5s while searching
   useEffect(() => {
@@ -1239,6 +1380,15 @@ export default function RouletteStage({
     if (!isRemoteSkip && currentRoom) {
       socketSkip(currentRoom);
     }
+
+    recorderRef.current?.stopRecording();
+    if (recordConsentTimeoutRef.current) {
+      clearTimeout(recordConsentTimeoutRef.current);
+      recordConsentTimeoutRef.current = null;
+    }
+    setRecordConsentState('idle');
+    setPartnerIsRecording(false);
+    setRecordConsentStatus(null);
 
     cleanupPeerConnection();
     // Re-warm a fresh peer connection so the next match connects just as fast.
@@ -1693,7 +1843,10 @@ export default function RouletteStage({
       showBackUpgradeModal ||
       isUpgradeCheckoutOpen ||
       isAudioLocked ||
-      isSwitchingDevice,
+      isSwitchingDevice ||
+      isLocalRecordingActive ||
+      recordConsentState === 'requesting' ||
+      recordConsentState === 'pending_approval',
   });
 
   const idleHudClass = isHudHidden
@@ -1927,12 +2080,33 @@ export default function RouletteStage({
         </AnimatePresence>
       </div>
 
-      {/* Top-Right Compact Round Device & Gesture Settings Button */}
+      {/* Top-Right Persistent Record + Archive + Device & Gesture Settings */}
       <div
-        className={`absolute top-3 right-3 sm:top-4 sm:right-4 2xl:top-6 2xl:right-6 z-50 ${
-          showDeviceSettings ? 'opacity-100 pointer-events-auto transition-opacity duration-300' : idleHudClass
+        className={`absolute top-3 right-3 sm:top-4 sm:right-4 2xl:top-6 2xl:right-6 z-50 flex items-center gap-1.5 ${
+          showDeviceSettings || isLocalRecordingActive || recordConsentState === 'requesting'
+            ? 'opacity-100 pointer-events-auto transition-opacity duration-300'
+            : idleHudClass
         }`}
       >
+        <HeroRecorderBar
+          ref={recorderRef}
+          talkMode={callMode}
+          cameraActive={callMode === 'video' && !isVideoMuted && Boolean(localStream?.getVideoTracks().length)}
+          cameraStreamRef={localStreamMutableRef}
+          videoElementRef={localVideoRef}
+          remoteStreamRef={remoteStreamMutableRef}
+          remoteVideoElementRef={remoteVideoRef}
+          selectedAudioId={micValue}
+          activeFilterLabel={getCameraFilterPreset(cameraFilter).label}
+          activeFilterPreset={getCameraFilterPreset(cameraFilter)}
+          faceMaskActive={effectToggles.faceGestures && faceMask !== 'none'}
+          username={initialUserMeta?.username}
+          isPro={Boolean(initialUserMeta?.isPro)}
+          isInActiveCall={Boolean(roomId)}
+          consentWaiting={recordConsentState === 'requesting'}
+          onRequestConsentRecording={requestMatchRecording}
+          onRecordingStateChange={handleRecordingStateChange}
+        />
         <CameraMicSettingsButton
           mode={callMode}
           videoDevices={cameraDevices}
@@ -1991,7 +2165,11 @@ export default function RouletteStage({
                 stream={remoteStream}
                 size="lg"
                 status={sessionState}
-                className="mb-6"
+                className={`mb-6 ${
+                  partnerMeta?.plan && partnerMeta.plan !== 'free'
+                    ? 'ring-2 ring-white/50 rounded-full'
+                    : ''
+                }`}
               />
 
               <div className="space-y-2 z-10">
@@ -1999,6 +2177,16 @@ export default function RouletteStage({
                   <h3 className="text-xl font-bold text-white tracking-tight">
                     {partnerMeta?.displayName || partnerMeta?.username || 'Stranger'}
                   </h3>
+                  {(partnerMeta?.plan === 'pro_plus' || partnerMeta?.plan === 'enterprise') && (
+                    <span className="text-[10px] bg-white text-black px-2 py-0.5 rounded-full font-bold tracking-wider uppercase">
+                      VIP
+                    </span>
+                  )}
+                  {partnerMeta?.plan === 'pro' && (
+                    <span className="text-[10px] bg-white/15 text-white border border-white/25 px-2 py-0.5 rounded-full font-bold tracking-wider uppercase">
+                      PRO
+                    </span>
+                  )}
                   {partnerMeta?.isCreator && (
                     <span className="text-[10px] bg-white/10 text-neutral-200 border border-white/15 px-2 py-0.5 rounded-full font-medium">
                       Creator
@@ -2125,6 +2313,11 @@ export default function RouletteStage({
               stream={remoteStream}
               size="sm"
               status={sessionState}
+              className={
+                partnerMeta?.plan && partnerMeta.plan !== 'free'
+                  ? 'ring-1 ring-white/60 rounded-full'
+                  : undefined
+              }
             />
 
             <div className="min-w-0 flex flex-col">
@@ -2132,6 +2325,16 @@ export default function RouletteStage({
                 <span className="font-medium text-neutral-100 truncate leading-tight">
                   {partnerMeta?.isCreator ? `${partnerMeta.displayName || partnerMeta.username}` : 'Stranger'}
                 </span>
+                {(partnerMeta?.plan === 'pro_plus' || partnerMeta?.plan === 'enterprise') && (
+                  <span className="text-[9px] bg-white text-black px-1.5 py-0.5 rounded-full font-bold tracking-wider uppercase shrink-0 leading-none">
+                    VIP
+                  </span>
+                )}
+                {partnerMeta?.plan === 'pro' && (
+                  <span className="text-[9px] bg-white/15 text-white border border-white/25 px-1.5 py-0.5 rounded-full font-bold tracking-wider uppercase shrink-0 leading-none">
+                    PRO
+                  </span>
+                )}
                 {partnerActivity && (
                   <span className="text-[11px] 2xl:text-xs text-neutral-300 border-l border-white/15 pl-1.5 truncate leading-tight">
                     {partnerActivity}
@@ -3046,6 +3249,43 @@ export default function RouletteStage({
       <ScreenShareErrorToast
         error={screenShareError}
         onDismiss={clearScreenShareError}
+      />
+
+      {directRoomId && sessionState === 'searching' && (
+        <div className="fixed top-4 left-1/2 -translate-x-1/2 z-[120] flex items-center gap-2 px-3 py-1.5 rounded-full bg-black/80 backdrop-blur-xl border border-white/15 shadow-2xl">
+          <span className="text-[11px] font-medium text-neutral-200 whitespace-nowrap">
+            Private room · waiting for guest
+          </span>
+          <button
+            type="button"
+            onClick={async () => {
+              const url = `${window.location.origin}/supertalks?room=${encodeURIComponent(directRoomId)}&mode=${callMode}`;
+              try {
+                await navigator.clipboard.writeText(url);
+                setCopiedDirectLink(true);
+                setTimeout(() => setCopiedDirectLink(false), 2000);
+              } catch {
+                window.prompt('Copy this private call link:', url);
+              }
+            }}
+            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-white text-black text-[11px] font-semibold hover:bg-neutral-200 transition-colors cursor-pointer"
+          >
+            {copiedDirectLink ? <Check className="w-3 h-3" /> : <Link2 className="w-3 h-3" />}
+            <span>{copiedDirectLink ? 'Copied' : 'Copy link'}</span>
+          </button>
+        </div>
+      )}
+
+      <RecordingConsentModal
+        consentState={recordConsentState}
+        partnerName={partnerMeta?.isCreator ? partnerMeta.displayName || partnerMeta.username : 'Stranger'}
+        partnerAvatar={partnerMeta?.profileImage}
+        callMode={callMode}
+        partnerIsRecording={partnerIsRecording}
+        statusMessage={recordConsentStatus}
+        onAccept={() => respondToRecordConsent(true)}
+        onDecline={() => respondToRecordConsent(false)}
+        onCancelRequest={cancelRecordConsentRequest}
       />
     </div>
   );

@@ -259,6 +259,7 @@ function executeMatch(newUser, candidate, candidateIndex) {
     mode: callMode,
     partnerMeta: {
       isCreator: candidate.isCreator || false,
+      plan: candidate.plan || 'free',
       username: candidate.username || '',
       creatorEmail: candidate.creatorEmail || '',
       videoRate: candidate.videoRate || 0,
@@ -278,6 +279,7 @@ function executeMatch(newUser, candidate, candidateIndex) {
     mode: callMode,
     partnerMeta: {
       isCreator: newUser.isCreator || false,
+      plan: newUser.plan || 'free',
       username: newUser.username || '',
       creatorEmail: newUser.creatorEmail || '',
       videoRate: newUser.videoRate || 0,
@@ -292,8 +294,14 @@ function executeMatch(newUser, candidate, candidateIndex) {
   return true;
 }
 
+function getTierRank(plan) {
+  if (plan === 'pro_plus' || plan === 'enterprise') return 2;
+  if (plan === 'pro') return 1;
+  return 0;
+}
+
 /**
- * Attempt to match a user with the first eligible stranger in FIFO queue
+ * Attempt to match a user with the highest-priority eligible stranger in queue
  * Pass 1: Prioritize new strangers (anti-rematch filter)
  * Pass 2 (Fallback): If no new peer available (e.g. 2 users testing or low traffic pool), allow rematch after 2s cooldown
  */
@@ -453,6 +461,7 @@ io.on('connection', (socket) => {
       peerId,
       recentPeers = [],
       isCreator = false,
+      plan = 'free',
       username = '',
       creatorEmail = '',
       videoRate = 0,
@@ -474,11 +483,15 @@ io.on('connection', (socket) => {
     lastQueueJoinTime.set(socket.id, Date.now());
 
     const userMode = mode === 'audio' ? 'audio' : 'video';
+    const userPlan = typeof plan === 'string' && ['free', 'pro', 'pro_plus', 'enterprise'].includes(plan)
+      ? plan
+      : 'free';
 
     socketMeta.set(socket.id, {
       peerId,
       recentPeers,
       isCreator,
+      plan: userPlan,
       username,
       creatorEmail,
       videoRate,
@@ -504,6 +517,8 @@ io.on('connection', (socket) => {
       peerId,
       recentPeers,
       isCreator,
+      plan: userPlan,
+      tierRank: getTierRank(userPlan),
       username,
       creatorEmail,
       videoRate,
@@ -521,6 +536,7 @@ io.on('connection', (socket) => {
     const matched = attemptMatch(userObj);
     if (!matched) {
       queue.push(userObj);
+      queue.sort((a, b) => (b.tierRank || 0) - (a.tierRank || 0) || a.joinedAt - b.joinedAt);
       socket.emit('queued', { queueLength: queue.length });
       console.log(`[Roulette Server] User ${peerId} (${displayName}) queued. Pool size: ${queue.length}`);
     }
@@ -541,11 +557,16 @@ io.on('connection', (socket) => {
       displayName = 'Tester',
       mode = 'video',
       isCreator = false,
+      plan = 'free',
       username = '',
       creatorEmail = '',
       videoRate = 0,
     } = data;
     if (!roomId || !peerId) return;
+
+    const userPlan = typeof plan === 'string' && ['free', 'pro', 'pro_plus', 'enterprise'].includes(plan)
+      ? plan
+      : 'free';
 
     // Remove from queue if previously queued
     removeFromQueue(socket.id, peerId);
@@ -557,7 +578,7 @@ io.on('connection', (socket) => {
 
     socket.join(roomId);
     socketToRoom.set(socket.id, roomId);
-    socketMeta.set(socket.id, { peerId, displayName, mode, isCreator, username, creatorEmail, videoRate });
+    socketMeta.set(socket.id, { peerId, displayName, mode, isCreator, plan: userPlan, username, creatorEmail, videoRate });
 
     const room = io.sockets.adapter.rooms.get(roomId);
     const clients = Array.from(room || []);
@@ -566,7 +587,7 @@ io.on('connection', (socket) => {
     if (clients.length === 2) {
       const otherSocketId = clients.find((id) => id !== socket.id);
       const otherMeta = socketMeta.get(otherSocketId) || {};
-      const currentMeta = { peerId, displayName, mode, isCreator, username, creatorEmail, videoRate };
+      const currentMeta = { peerId, displayName, mode, isCreator, plan: userPlan, username, creatorEmail, videoRate };
 
       // Record match info
       activeMatches.set(roomId, {
@@ -586,6 +607,7 @@ io.on('connection', (socket) => {
         mode,
         partnerMeta: {
           isCreator: otherMeta.isCreator || false,
+          plan: otherMeta.plan || 'free',
           username: otherMeta.username || '',
           creatorEmail: otherMeta.creatorEmail || '',
           videoRate: otherMeta.videoRate || 0,
@@ -600,6 +622,7 @@ io.on('connection', (socket) => {
         mode: otherMeta.mode || mode,
         partnerMeta: {
           isCreator,
+          plan: userPlan,
           username,
           creatorEmail,
           videoRate,
@@ -773,6 +796,17 @@ io.on('connection', (socket) => {
     }
     if (!roomId) return;
     socket.to(roomId).emit('partner_location', { location });
+  });
+
+  // 5e. Mutual recording consent & live recording indicator during match
+  socket.on('record_consent', (data = {}) => {
+    if (!allowSocketEvent(socket.id, 'activity', 12, 10000)) return;
+    const roomId = data.roomId || socketToRoom.get(socket.id);
+    const action = typeof data.action === 'string' ? data.action : '';
+    if (!roomId || !['request', 'cancel', 'accept', 'decline', 'started', 'stopped'].includes(action)) {
+      return;
+    }
+    socket.to(roomId).emit('record_consent', { action });
   });
 
   // 6. Handle Disconnect

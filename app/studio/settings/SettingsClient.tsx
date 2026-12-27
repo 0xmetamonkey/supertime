@@ -19,6 +19,7 @@ import {
   ShieldCheck,
   Copy,
   Zap,
+  MessageSquare,
 } from 'lucide-react';
 import { useTheme } from '../../components/ThemeProvider';
 import {
@@ -56,6 +57,8 @@ interface SettingsClientProps {
     roomType?: 'audio' | 'video';
     isRoomFree?: boolean;
     accentColor?: string | null;
+    dmPolicy?: 'paid' | 'free';
+    dmRate?: number;
   };
 }
 
@@ -73,7 +76,7 @@ const THEME_OPTIONS: { id: Theme; label: string }[] = [
   { id: 'dark', label: 'Dark' },
 ];
 
-type ExpandableSection = 'accent' | 'pricing' | 'pass' | 'payout' | null;
+type ExpandableSection = 'accent' | 'pricing' | 'dm' | 'pass' | 'payout' | null;
 
 export default function SettingsClient({
   username,
@@ -133,6 +136,12 @@ export default function SettingsClient({
   );
   const [pendingSubPrice, setPendingSubPrice] = useState(initialSettings.subscriptionPrice ?? 199);
   const [pendingUpiId, setPendingUpiId] = useState(initialSettings.upiId ?? '');
+  const [pendingDmPolicy, setPendingDmPolicy] = useState<'paid' | 'free'>(
+    initialSettings.dmPolicy === 'free' ? 'free' : 'paid'
+  );
+  const [pendingDmRate, setPendingDmRate] = useState<number>(
+    Number(initialSettings.dmRate) >= 1 ? Math.round(Number(initialSettings.dmRate)) : 10
+  );
 
   const [isSaving, setIsSaving] = useState(false);
   const [saveSuccess, setSaveSuccess] = useState(false);
@@ -151,6 +160,7 @@ export default function SettingsClient({
 
     const videoTokens = Math.round(Number(pendingVideoRate));
     const audioTokens = Math.round(Number(pendingAudioRate));
+    const dmRateTokens = Math.round(Number(pendingDmRate));
     if (
       !Number.isFinite(videoTokens) ||
       videoTokens < 10 ||
@@ -162,6 +172,14 @@ export default function SettingsClient({
       customAlert({
         title: 'Invalid Per-Minute Rate',
         message: 'Video and Audio rates must be between 10 and 1,000,000 tokens per minute.',
+        variant: 'warning',
+      });
+      return;
+    }
+    if (!Number.isFinite(dmRateTokens) || dmRateTokens < 1 || dmRateTokens > 100000) {
+      customAlert({
+        title: 'Invalid DM Rate',
+        message: 'Pay-per-message rate must be between 1 and 100,000 tokens.',
         variant: 'warning',
       });
       return;
@@ -183,6 +201,8 @@ export default function SettingsClient({
           subscriptionPrice: pendingSubPrice,
           upiId: pendingUpiId.trim(),
           accentColor,
+          dmPolicy: pendingDmPolicy,
+          dmRate: dmRateTokens,
         }),
       });
       if (!res.ok) {
@@ -192,6 +212,7 @@ export default function SettingsClient({
       setSavedAccent(accentColor);
       setPendingVideoRate(videoTokens);
       setPendingAudioRate(audioTokens);
+      setPendingDmRate(dmRateTokens);
       setSaveSuccess(true);
       setTimeout(() => setSaveSuccess(false), 2500);
     } catch (e) {
@@ -717,6 +738,90 @@ export default function SettingsClient({
                 </div>
                 <p className="text-xs text-muted">
                   Withdrawals from your Wallet settle directly to this UPI address.
+                </p>
+              </div>
+            )}
+          </div>
+
+          {/* Direct Messages Policy */}
+          <div>
+            <button
+              type="button"
+              onClick={() => toggleSection('dm')}
+              className="w-full px-4 sm:px-5 py-3.5 flex items-center justify-between gap-3 text-left hover:bg-foreground/[0.025] transition-colors cursor-pointer"
+            >
+              <div className="flex items-center gap-3 min-w-0">
+                <MessageSquare className="w-4 h-4 text-muted shrink-0" />
+                <span className="text-sm font-medium text-foreground">Direct Messages</span>
+              </div>
+              <div className="flex items-center gap-2 shrink-0 max-w-[52%]">
+                <span className="text-xs sm:text-sm text-muted truncate">
+                  {pendingDmPolicy === 'free'
+                    ? 'Free from Profile'
+                    : `${pendingDmRate} tokens/msg`}
+                </span>
+                <ChevronRight
+                  className={`w-4 h-4 text-muted shrink-0 transition-transform duration-150 ${
+                    openRow === 'dm' ? 'rotate-90' : ''
+                  }`}
+                />
+              </div>
+            </button>
+
+            {openRow === 'dm' && (
+              <div className="px-4 sm:pl-12 sm:pr-5 pb-4 pt-1 space-y-3 bg-foreground/[0.015]">
+                <div className="flex flex-wrap gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setPendingDmPolicy('paid')}
+                    className={`px-3 py-1.5 rounded-full text-xs font-semibold border transition-colors cursor-pointer ${
+                      pendingDmPolicy === 'paid'
+                        ? 'bg-foreground text-background border-foreground'
+                        : 'bg-background text-muted border-border hover:text-foreground'
+                    }`}
+                  >
+                    Paid per Message (Default)
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setPendingDmPolicy('free')}
+                    className={`px-3 py-1.5 rounded-full text-xs font-semibold border transition-colors cursor-pointer ${
+                      pendingDmPolicy === 'free'
+                        ? 'bg-foreground text-background border-foreground'
+                        : 'bg-background text-muted border-border hover:text-foreground'
+                    }`}
+                  >
+                    Free from Profile
+                  </button>
+                </div>
+
+                <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
+                  <div className="flex-1 max-w-xs">
+                    <label className="text-[11px] font-semibold text-muted block mb-1">
+                      Inbox / Paid DM Rate (Tokens per message)
+                    </label>
+                    <input
+                      type="number"
+                      min={1}
+                      max={100000}
+                      value={pendingDmRate}
+                      onChange={(e) => setPendingDmRate(Math.max(1, Number(e.target.value) || 1))}
+                      className="w-full bg-background border border-border rounded-xl px-3 py-2 text-sm font-medium text-foreground outline-none focus:border-foreground"
+                    />
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => saveSettings()}
+                    disabled={isSaving}
+                    className="btn btn-primary rounded-full px-4 py-1.5 text-xs font-semibold self-start sm:self-auto"
+                  >
+                    {isSaving ? 'Saving...' : 'Save DM Policy'}
+                  </button>
+                </div>
+
+                <p className="text-xs text-muted">
+                  DMs are strictly paid everywhere unless you choose Free from Profile for visitors messaging from{' '}
+                  <span className="font-mono text-foreground">/{username || 'you'}</span>. Active Creator Pass holders always message free.
                 </p>
               </div>
             )}

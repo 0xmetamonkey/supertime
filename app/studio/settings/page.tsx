@@ -33,6 +33,8 @@ export default async function SettingsPage() {
     isGoogleConnected: boolean;
     isZoomConnected: boolean;
     accentColor?: string | null;
+    dmPolicy?: 'paid' | 'free';
+    dmRate?: number;
   }
 
   // Fetch all settings from KV
@@ -48,6 +50,8 @@ export default async function SettingsPage() {
     videoProvider: 'supercalls',
     isGoogleConnected: false,
     isZoomConnected: false,
+    dmPolicy: 'paid',
+    dmRate: 10,
   };
 
   if (process.env.KV_URL) {
@@ -67,7 +71,9 @@ export default async function SettingsPage() {
       dRate,
       wRate,
       mRate,
-      accentColor
+      accentColor,
+      dmPolicy,
+      dmRate
     ] = await kv.mget<[
       number | null,
       number | null,
@@ -84,7 +90,9 @@ export default async function SettingsPage() {
       number | null,
       number | null,
       number | null,
-      string | null
+      string | null,
+      string | null,
+      number | null
     ]>(
       `user:${email}:rate:video`,
       `user:${email}:rate:audio`,
@@ -101,7 +109,9 @@ export default async function SettingsPage() {
       `user:${email}:rate:daily`,
       `user:${email}:rate:weekly`,
       `user:${email}:rate:monthly`,
-      `user:${email}:accentColor`
+      `user:${email}:accentColor`,
+      `user:${email}:dmPolicy`,
+      `user:${email}:dmRate`
     );
 
     if (vRate !== null && vRate !== undefined) settings.videoRate = Number(vRate);
@@ -126,6 +136,8 @@ export default async function SettingsPage() {
     if (templates) settings.templates = templates;
     if (faqs) settings.faqs = faqs;
     if (typeof accentColor === 'string') settings.accentColor = accentColor;
+    if (dmPolicy === 'free' || dmPolicy === 'paid') settings.dmPolicy = dmPolicy;
+    if (typeof dmRate === 'number' && dmRate >= 1) settings.dmRate = Math.round(dmRate);
   }
 
   const planStatus = await getPlanStatus(email);

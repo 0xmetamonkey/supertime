@@ -66,6 +66,8 @@ export default async function DashboardPage() {
     upiId?: string;
     moveMe?: unknown;
     accentColor?: string | null;
+    dmPolicy?: 'paid' | 'free';
+    dmRate?: number;
   }
 
   // 3. Fetch Settings for embedded Settings tab
@@ -90,6 +92,8 @@ export default async function DashboardPage() {
     subscriptionPrice: 199,
     subscriptionBenefits: ['Member-only posts', 'Behind the scenes', 'Early access to new drops', 'Discounts on sessions', 'Members-only group calls'],
     moveMe: null,
+    dmPolicy: 'paid',
+    dmRate: 10,
   };
 
   if (process.env.KV_URL) {
@@ -115,7 +119,9 @@ export default async function DashboardPage() {
       upiId,
       introVideo,
       moveMe,
-      accentColor
+      accentColor,
+      dmPolicy,
+      dmRate
     ] = await kv.mget<[
       number | null,
       number | null,
@@ -138,7 +144,9 @@ export default async function DashboardPage() {
       string | null,
       string | null,
       unknown,
-      string | null
+      string | null,
+      string | null,
+      number | string | null
     ]>(
       `user:${email}:rate:video`,
       `user:${email}:rate:audio`,
@@ -161,7 +169,9 @@ export default async function DashboardPage() {
       `user:${email}:upiId`,
       `user:${email}:introVideo`,
       `user:${email}:moveMe`,
-      `user:${email}:accentColor`
+      `user:${email}:accentColor`,
+      `user:${email}:dmPolicy`,
+      `user:${email}:dmRate`
     );
 
     if (vRate !== null && vRate !== undefined) initialSettings.videoRate = Number(vRate);
@@ -192,6 +202,11 @@ export default async function DashboardPage() {
     if (subscriptionBenefits) initialSettings.subscriptionBenefits = subscriptionBenefits;
     if (moveMe) initialSettings.moveMe = moveMe;
     if (typeof accentColor === 'string') initialSettings.accentColor = accentColor;
+    if (dmPolicy === 'free' || dmPolicy === 'paid') initialSettings.dmPolicy = dmPolicy;
+    const parsedDmRate = Number(dmRate);
+    if (Number.isFinite(parsedDmRate) && parsedDmRate >= 1) {
+      initialSettings.dmRate = Math.round(parsedDmRate);
+    }
   }
 
   const planStatus = await getPlanStatus(email);
