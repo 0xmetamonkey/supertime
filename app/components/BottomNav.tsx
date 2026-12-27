@@ -58,7 +58,7 @@ function BottomNavContent() {
   const firstSegment = pathname?.split('/').filter(Boolean)[0]?.toLowerCase() ?? '';
   const isProfileRoute = Boolean(firstSegment) && !NON_PROFILE_SEGMENTS.has(firstSegment);
 
-  // Hide bottom nav on immersive screens, chats/inbox, and public profile pages
+  // Hide bottom nav on immersive screens, active chat threads, and public profile pages
   const isImmersiveMode =
     pathname?.startsWith('/admin') ||
     pathname?.startsWith('/roulette') ||
@@ -68,7 +68,7 @@ function BottomNavContent() {
     pathname?.startsWith('/studio/room') ||
     pathname?.startsWith('/chat') ||
     isProfileRoute ||
-    (pathname === '/dashboard' && (currentTab === 'inbox' || Boolean(chatTo)));
+    (pathname === '/dashboard' && currentTab === 'inbox' && Boolean(chatTo));
 
   if (isImmersiveMode) {
     return null;
