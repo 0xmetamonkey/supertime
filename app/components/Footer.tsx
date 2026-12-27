@@ -80,6 +80,7 @@ export default function Footer({
         </div>
         <div className="flex flex-wrap items-center justify-center gap-4 sm:gap-6">
           <Link href="/supertalk" className="hover:text-foreground transition-colors">Free Supertalk</Link>
+          <Link href="/download" className="hover:text-foreground transition-colors">Download App</Link>
           <Link href="/feed" className="hover:text-foreground transition-colors">Feed</Link>
           <Link href="/explore" className="hover:text-foreground transition-colors">Explore</Link>
           <Link href="/#how-it-works" className="hover:text-foreground transition-colors">How It Works</Link>
