@@ -31,7 +31,6 @@ interface MediaBlock {
   url: string;
 }
 import { useAlertDialog } from '../components/AlertDialog';
-import ImagineButtonVisual from '../components/ImagineButtonIcon';
 
 type ImagineMood = 'obsidian' | 'parchment' | 'nocturne';
 
@@ -1176,24 +1175,6 @@ function GlobalStudioRecorderInner({ username }: { username: string }) {
         )}
       </AnimatePresence>
 
-      {/* Persistent Desktop Black Rotated-× (+) Create Button (mobile lives beside BottomNav) */}
-      <AnimatePresence>
-        {!isExpanded && !isImmersiveRoute && (
-          <motion.button
-            type="button"
-            initial={{ scale: 0, opacity: 0 }}
-            animate={{ scale: 1, opacity: 1 }}
-            exit={{ scale: 0, opacity: 0 }}
-            whileHover={{ scale: 1.06 }}
-            whileTap={{ scale: 0.94 }}
-            onClick={() => setIsExpanded(true)}
-            aria-label="Create post or record"
-            className="hidden md:flex fixed bottom-6 right-6 z-[90] w-[60px] h-[60px] rounded-full bg-[#0A0A0C] border border-white/[0.18] shadow-[0_12px_30px_rgba(0,0,0,0.34),inset_0_1px_1px_rgba(255,255,255,0.14)] items-center justify-center cursor-pointer transition-colors hover:border-white/35 group"
-          >
-            <ImagineButtonVisual markSize={28} hasActiveDraft={hasActiveDraft} />
-          </motion.button>
-        )}
-      </AnimatePresence>
       {AlertDialog}
     </>
   );

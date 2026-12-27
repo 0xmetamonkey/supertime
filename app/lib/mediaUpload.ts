@@ -1,9 +1,13 @@
 /**
  * Client-side media compression and upload helper.
- * Keeps images under Vercel's 4.5 MB serverless body limit and surfaces server error messages cleanly.
+ * Small files (<= 4.4 MB) upload through /api/upload.
+ * Larger files (up to 50 MB, e.g. video/audio recordings) upload directly to Vercel Blob
+ * via /api/upload/client to bypass Vercel's 4.5 MB serverless body limit.
  */
+import { upload as blobClientUpload } from '@vercel/blob/client';
 
-const MAX_UPLOAD_BYTES = 4.4 * 1024 * 1024; // Margin below Vercel's 4.5 MB payload cap
+const MAX_SERVER_UPLOAD_BYTES = 4.4 * 1024 * 1024; // Margin below Vercel's 4.5 MB payload cap
+const MAX_DIRECT_UPLOAD_BYTES = 50 * 1024 * 1024; // 50 MB direct client upload cap
 const COMPRESS_TRIGGER_BYTES = 3.2 * 1024 * 1024;
 const MAX_IMAGE_DIMENSION = 1920;
 
@@ -76,7 +80,7 @@ async function compressImageToJpeg(blob: Blob): Promise<Blob> {
       const encoded = await new Promise<Blob | null>((resolve) =>
         canvas.toBlob((result) => resolve(result), 'image/jpeg', quality)
       );
-      if (encoded && encoded.size <= MAX_UPLOAD_BYTES) {
+      if (encoded && encoded.size <= MAX_SERVER_UPLOAD_BYTES) {
         return encoded;
       }
       if (quality === qualities[qualities.length - 1] && encoded) {
@@ -113,8 +117,8 @@ export async function prepareMediaFileForUpload(
     filename = `${base}.jpg`;
   }
 
-  if (body.size > MAX_UPLOAD_BYTES) {
-    throw new Error('File exceeds the 4.4 MB upload limit. Please choose a smaller file.');
+  if (body.size > MAX_DIRECT_UPLOAD_BYTES) {
+    throw new Error('File exceeds the 50 MB upload limit. Please trim or compress the file.');
   }
 
   return { body, filename };
@@ -126,6 +130,26 @@ export async function uploadMediaFile(
 ): Promise<{ url: string; pathname?: string; size?: number }> {
   const { body, filename } = await prepareMediaFileForUpload(fileOrBlob, defaultName);
 
+  // Large files (> 4.4 MB) upload directly from the browser to Vercel Blob
+  // so recordings aren't blocked by Vercel's 4.5 MB serverless body limit.
+  if (body.size > MAX_SERVER_UPLOAD_BYTES) {
+    try {
+      const cleanName = filename.replace(/[^a-zA-Z0-9.-]/g, '_');
+      const result = await blobClientUpload(`uploads/${Date.now()}-${cleanName}`, body, {
+        access: 'public',
+        handleUploadUrl: '/api/upload/client',
+      });
+      return {
+        url: result.url,
+        pathname: result.pathname,
+        size: body.size,
+      };
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : 'Large file upload failed.';
+      throw new Error(msg);
+    }
+  }
+
   const response = await fetch(`/api/upload?filename=${encodeURIComponent(filename)}`, {
     method: 'POST',
     body,
@@ -134,7 +158,7 @@ export async function uploadMediaFile(
   if (!response.ok) {
     let errorMessage = `Upload failed (${response.status})`;
     if (response.status === 413) {
-      errorMessage = 'File is too large for upload (max 4.4 MB). Please use a smaller file.';
+      errorMessage = 'File is too large for upload (max 50 MB). Please use a smaller file.';
     } else {
       try {
         const data = await response.json();

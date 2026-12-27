@@ -3,7 +3,7 @@
 import React, { Suspense, useEffect } from 'react';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { motion } from 'framer-motion';
-import { Home, MessageSquare, LayoutDashboard, Plus } from 'lucide-react';
+import { Home, Rss, MessageSquare, LayoutDashboard, Plus } from 'lucide-react';
 import { useAuth } from '@clerk/nextjs';
 
 const NON_PROFILE_SEGMENTS = new Set([
@@ -48,6 +48,7 @@ function BottomNavContent() {
 
   useEffect(() => {
     router.prefetch('/');
+    router.prefetch('/feed');
     router.prefetch('/dashboard');
     router.prefetch('/dashboard?tab=inbox');
   }, [router]);
@@ -73,6 +74,7 @@ function BottomNavContent() {
     return null;
   }
   const isHome = pathname === '/';
+  const isFeed = pathname?.startsWith('/feed');
   const isInbox = (pathname === '/dashboard' && currentTab === 'inbox') || pathname === '/chat';
   const isStudio = pathname?.startsWith('/dashboard') && currentTab !== 'inbox';
 
@@ -122,7 +124,37 @@ function BottomNavContent() {
           )}
         </button>
 
-        {/* Tab 2: Inbox / Direct Messages */}
+        {/* Tab 2: Feed */}
+        <button
+          onClick={() => router.push('/feed')}
+          className="flex flex-col items-center justify-center flex-1 h-full py-1 text-xs font-semibold transition-all relative group cursor-pointer active:scale-95 duration-150"
+        >
+          <div
+            className={`p-1.5 rounded-full transition-colors ${
+              isFeed
+                ? 'text-foreground bg-surface shadow-sm'
+                : 'text-muted hover:text-foreground'
+            }`}
+          >
+            <Rss className="w-5 h-5" />
+          </div>
+          <span
+            className={`text-[10px] mt-0.5 tracking-tight transition-colors ${
+              isFeed ? 'text-foreground font-bold' : 'text-muted'
+            }`}
+          >
+            Feed
+          </span>
+          {isFeed && (
+            <motion.div
+              layoutId="bottom-nav-active-pill"
+              className="absolute top-1 w-1 h-1 rounded-full bg-foreground"
+              transition={{ type: 'spring', stiffness: 380, damping: 30 }}
+            />
+          )}
+        </button>
+
+        {/* Tab 3: Inbox / Direct Messages */}
         <button
           onClick={() => {
             if (!isSignedIn) {
