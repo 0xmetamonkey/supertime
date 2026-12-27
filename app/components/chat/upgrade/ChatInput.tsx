@@ -164,7 +164,7 @@ export default function ChatInput({
               <div className="w-6 h-6 bg-foreground/5 rounded-full flex items-center justify-center shrink-0">
                 <Zap className="w-3 h-3 text-foreground fill-current" />
               </div>
-              <span className="text-foreground">@{member.username}</span>
+              <span className="text-foreground">{member.username}</span>
             </button>
           ))}
         </div>
@@ -212,7 +212,7 @@ export default function ChatInput({
             <Reply className="w-3.5 h-3.5 text-muted shrink-0 mt-0.5" />
             <div className="min-w-0 flex-1">
               <p className="text-[11px] font-semibold text-foreground leading-tight">
-                Replying to @{replyingTo.from}
+                Replying to {replyingTo.from}
               </p>
               <p className="text-xs text-muted truncate mt-0.5">
                 {replyingTo.text}

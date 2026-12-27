@@ -6,7 +6,7 @@ For comprehensive technical and product documentation, read [llms-full.txt](http
 
 ## Two Core Modes
 
-- **Free Supertalk (`/supertalk`, `/supertalks`, `/omegle-alternative`):** Free, zero-download browser-based 1:1 random video and audio chat running on WebRTC. Live matches start with a clear 30-second container where either side can tap `+time` mutually to extend the conversation, paired with account verification, 18+ safety rules, instant skip/report controls, and monochrome cinema camera looks.
+- **Free Supertalk (`/supertalk`, `/supertalks`, `/omegle-alternative`):** Free, zero-download browser-based 1:1 random video and audio chat. Live matches start with a clear 30-second container where either side can tap `+time` mutually to extend the conversation, paired with account verification, 18+ safety rules, instant skip/report controls, and monochrome cinema camera looks.
 - **Monetized 1:1 Live Creator Calls (`supertime.wtf/[username]`):** Instant personal booking links and storefronts for creators, engineers, mentors, and indie artists. Claiming a link is free; supporters can book paid 1:1 sessions, become Believers, and purchase digital drops inside the browser.
 
 ## Payments & Pricing
@@ -18,7 +18,7 @@ For comprehensive technical and product documentation, read [llms-full.txt](http
 
 ## Key Differentiators
 
-- **Zero-download browser WebRTC:** Runs directly inside desktop and mobile web browsers (Safari, Chrome, Edge) without requiring APK or app-store installs.
+- **Zero-download browser video:** Runs directly inside desktop and mobile web browsers (Safari, Chrome, Edge) without requiring APK or app-store installs.
 - **Anti-bot moderation & verified accounts:** Clerk-backed authentication, explicit 18+ community agreement, and instant 1-tap skip/report controls reduce automated spam.
 - **Time-structured presence:** 30-second default live containers and mutual `+time` extensions solve time entanglement in both spontaneous discovery and booked calls.
 - **Creator continuity:** Anyone discovered in spontaneous Supertalk sessions can also share a verified `supertime.wtf/[username]` profile for ongoing 1:1 sessions.

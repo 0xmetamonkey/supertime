@@ -61,7 +61,7 @@ export default function HowItWorks({ onClaimClick }: HowItWorksProps) {
     {
       feature: 'Call Experience',
       oldWay: 'Downloading desktop Zoom apps, expired passwords & link chaos',
-      supertimeWay: 'Instant in-browser WebRTC call with 1 click'
+      supertimeWay: 'Instant live call in your browser with 1 click'
     },
     {
       feature: 'Platform Take Rate',

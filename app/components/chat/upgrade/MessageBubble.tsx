@@ -400,7 +400,7 @@ export default function MessageBubble({
             title="Jump to original message"
           >
             <p className="text-[11px] font-semibold opacity-80 leading-tight truncate">
-              @{message.replyTo.from}
+              {message.replyTo.from}
             </p>
             <p className="text-xs opacity-65 line-clamp-2 break-words mt-0.5 leading-snug">
               {message.replyTo.text}

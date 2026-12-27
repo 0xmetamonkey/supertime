@@ -126,7 +126,7 @@ export async function createBooking({
             calendarId: 'primary',
             conferenceDataVersion: 1,
             requestBody: {
-              summary: `1:1 Supertime Session with @${creatorUsername}`,
+              summary: `1:1 Supertime Session with ${creatorUsername}`,
               description: `Scheduled 1:1 consultation via Supertime.`,
               start: { dateTime: new Date(`${date}T${time}`).toISOString() },
               end: { dateTime: new Date(new Date(`${date}T${time}`).getTime() + (duration || 30) * 60 * 1000).toISOString() },
@@ -192,7 +192,7 @@ export async function createBooking({
               'Content-Type': 'application/json'
             },
             body: JSON.stringify({
-              topic: `1:1 Supertime Session with @${creatorUsername}`,
+              topic: `1:1 Supertime Session with ${creatorUsername}`,
               type: 2, // Scheduled
               start_time: new Date(`${date}T${time}`).toISOString(),
               duration: duration || 30,
@@ -317,14 +317,14 @@ export async function createBooking({
             
             <h2 style="font-size: 18px; font-weight: 500; letter-spacing: -0.02em; margin-bottom: 12px; color: #111827;">Your session is confirmed.</h2>
             <p style="font-size: 13px; color: #4b5563; line-height: 1.5; margin-bottom: 24px;">
-              Your Supertime ${type} call with <strong>@${creatorUsername}</strong> has been scheduled.
+              Your Supertime ${type} call with <strong>${creatorUsername}</strong> has been scheduled.
             </p>
             
             <div style="background: #f9fafb; border: 1px solid #f3f4f6; border-radius: 8px; padding: 16px; margin-bottom: 24px;">
               <table style="width: 100%; font-size: 13px; border-collapse: collapse;">
                 <tr>
                   <td style="color: #6b7280; padding: 6px 0;">With</td>
-                  <td style="color: #111827; font-weight: 500; text-align: right; padding: 6px 0;">@${creatorUsername}</td>
+                  <td style="color: #111827; font-weight: 500; text-align: right; padding: 6px 0;">${creatorUsername}</td>
                 </tr>
                 <tr>
                   <td style="color: #6b7280; padding: 6px 0;">Date</td>

@@ -177,7 +177,7 @@ export default function ExploreClient({ initialCreators = [] }: { initialCreator
                         <span className="text-muted text-sm font-medium">{creator.role}</span>
                       </div>
                       <div className="text-xs text-muted font-medium">
-                        @{handle}
+                        /{handle}
                       </div>
                     </div>
                     <p className="text-sm text-muted leading-relaxed line-clamp-2">{creator.desc}</p>
@@ -209,7 +209,7 @@ export default function ExploreClient({ initialCreators = [] }: { initialCreator
                   }}
                   className="inline-flex items-center gap-1.5 bg-foreground text-background font-semibold px-5 py-3 rounded-xl hover:opacity-95 transition-all text-sm"
                 >
-                  Claim name @{searchQuery.toLowerCase().replace(/[^a-z0-9_]/g, '')} <ArrowRight className="w-4 h-4" />
+                  Claim name {searchQuery.toLowerCase().replace(/[^a-z0-9_]/g, '')} <ArrowRight className="w-4 h-4" />
                 </button>
               </div>
             )}

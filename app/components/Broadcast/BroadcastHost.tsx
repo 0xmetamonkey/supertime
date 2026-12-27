@@ -231,7 +231,7 @@ export default function BroadcastHost({ channelName, uid, username, onEnd, onCal
 
   useCallKeepAlive({
     active: isConnected,
-    title: `@${username} Live`,
+    title: `${username} Live`,
     subtitle: 'Live Broadcast · Supertime',
     isMuted,
     onToggleMute: toggleMute,

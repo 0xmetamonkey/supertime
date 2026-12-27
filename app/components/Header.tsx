@@ -447,7 +447,7 @@ export default function Header() {
                               <div className="flex-1 min-w-0">
                                 <div className="flex items-center justify-between gap-1">
                                   <p className="text-xs font-semibold text-foreground truncate">
-                                    @{conv.with}
+                                    {conv.with}
                                   </p>
                                   <span className="text-[10px] text-muted shrink-0">
                                     {formatTimestamp(conv.timestamp)}

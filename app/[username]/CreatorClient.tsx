@@ -322,7 +322,7 @@ export default function CreatorClient({
         amount: order.amount,
         currency: order.currency,
         order_id: order.orderId,
-        name: `Believer Circle: @${username}`,
+        name: `Believer Circle: ${username}`,
         description: `30-Day Access Pass`,
         prefill: {
           email: clerkUser?.emailAddresses?.[0]?.emailAddress || '',
@@ -413,7 +413,7 @@ export default function CreatorClient({
         currency: order.currency,
         order_id: order.orderId,
         name: `Buy: ${product.name}`,
-        description: `From @${username}`,
+        description: `From ${username}`,
         prefill: {
           email: bookingDetails?.guestEmail || clerkUser?.emailAddresses?.[0]?.emailAddress || '',
           name: bookingDetails?.guestName || clerkUser?.firstName || '',
@@ -628,8 +628,8 @@ export default function CreatorClient({
             if (sig && sig.pushSent === 0) {
               showError(
                 sig.emailSent
-                  ? `@${username} has push alerts off — emailed them a 1-tap Answer link.`
-                  : `@${username} hasn't enabled call notifications on their phone yet.`
+                  ? `${username} has push alerts off — emailed them a 1-tap Answer link.`
+                  : `${username} hasn't enabled call notifications on their phone yet.`
               );
             }
           })
@@ -1258,7 +1258,7 @@ export default function CreatorClient({
               title={
                 moveMe?.destination
                   ? `${moveMe.direction === 'inward' ? 'Moving inwards' : 'Moving outwards'}: ${moveMe.destination}`
-                  : `Move @${username}`
+                  : `Move ${username}`
               }
             >
               {moveMe?.direction === 'inward' ? (
@@ -1460,7 +1460,7 @@ export default function CreatorClient({
 
               <BookingSlider
                 username={username}
-                artistName={displayName || `@${username}`}
+                artistName={displayName || username}
                 rates={{
                   videoRate,
                   audioRate,
@@ -1861,7 +1861,7 @@ export default function CreatorClient({
                     <Sparkles className="w-5 h-5 text-amber-500 fill-amber-500/20" />
                     Believers
                   </h2>
-                  <p className="text-xs text-muted">People backing @{username}'s craft</p>
+                  <p className="text-xs text-muted">People backing {username}&apos;s craft</p>
                 </div>
                 <button onClick={() => setShowAdmirersModal(false)} className="w-8 h-8 rounded-full hover:bg-background flex items-center justify-center text-muted hover:text-foreground transition-colors">✕</button>
               </div>
@@ -1888,7 +1888,7 @@ export default function CreatorClient({
                 ) : (
                   <div className="text-center py-12">
                     <p className="text-sm text-muted">No believers yet.</p>
-                    <p className="text-xs text-muted/70 mt-1">Be the first to back @{username}!</p>
+                    <p className="text-xs text-muted/70 mt-1">Be the first to back {username}!</p>
                   </div>
                 )}
               </div>

@@ -6,7 +6,7 @@ import EnterpriseClient from './EnterpriseClient';
 export const metadata: Metadata = {
   title: 'Supertime Enterprise — Manage & Capture Live Team Conversations',
   description:
-    'Browser-native WebRTC rooms, two-party consent video & audio capture, collaborative TalkTime pads, and managed team seats for organizations on Supertime.',
+    'Browser-native 1:1 call rooms, two-party consent video & audio capture, collaborative TalkTime pads, and managed team seats for organizations on Supertime.',
   alternates: {
     canonical: 'https://supertime.wtf/enterprise',
   },
@@ -29,7 +29,7 @@ export default function EnterprisePage() {
     operatingSystem: 'Web Browser (Desktop & Mobile)',
     url: 'https://supertime.wtf/enterprise',
     description:
-      'Enterprise conversation management and consent-gated WebRTC video/audio capture platform on Supertime.',
+      'Enterprise conversation management and consent-gated browser video/audio capture platform on Supertime.',
     publisher: {
       '@type': 'Organization',
       name: 'Supertime',

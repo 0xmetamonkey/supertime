@@ -128,11 +128,11 @@ export default function EventsTab({ events, onInspectUser }: EventsTabProps) {
                           onClick={() => onInspectUser(ev.actorEmail!)}
                           className="font-medium text-foreground hover:text-neo-pink underline decoration-dotted text-left cursor-pointer"
                         >
-                          {ev.actorUsername ? `@${ev.actorUsername}` : ev.actorEmail}
+                          {ev.actorUsername ? ev.actorUsername : ev.actorEmail}
                         </button>
                       ) : (
                         <span className="text-muted">
-                          {ev.actorUsername ? `@${ev.actorUsername}` : 'Anonymous'}
+                          {ev.actorUsername ? ev.actorUsername : 'Anonymous'}
                         </span>
                       )}
                     </td>
@@ -141,7 +141,7 @@ export default function EventsTab({ events, onInspectUser }: EventsTabProps) {
                         <span className="font-bold text-emerald-500 mr-2">₹{ev.amount}</span>
                       )}
                       {ev.targetUsername && (
-                        <span className="text-foreground font-medium mr-2">→ @{ev.targetUsername}</span>
+                        <span className="text-foreground font-medium mr-2">→ {ev.targetUsername}</span>
                       )}
                       {ev.label && <span>{ev.label}</span>}
                     </td>

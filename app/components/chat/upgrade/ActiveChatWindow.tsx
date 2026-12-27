@@ -435,7 +435,7 @@ export default function ActiveChatWindow({
                 </div>
                 <h3 className="font-semibold text-foreground text-lg mb-1">Start a conversation</h3>
                 <p className="text-muted text-sm">
-                  Say hi to @{recipient}! Messages are private between you two.
+                  Say hi to {recipient}! Messages are private between you two.
                 </p>
               </div>
             </div>
@@ -535,7 +535,7 @@ export default function ActiveChatWindow({
                 ) : (
                   <Mic className="w-3.5 h-3.5 text-zinc-300" />
                 )}
-                <span className="text-zinc-200 text-xs font-medium">@{recipient}</span>
+                <span className="text-zinc-200 text-xs font-medium">{recipient}</span>
               </div>
               <div className="bg-black/45 backdrop-blur-xl border border-white/[0.10] px-3.5 py-1.5 rounded-full">
                 <span className="text-white font-mono text-xs tabular-nums">
@@ -583,7 +583,7 @@ export default function ActiveChatWindow({
               </div>
               <h3 className="text-xl font-bold mb-2 text-foreground">Delete Chat</h3>
               <p className="text-sm text-muted mb-6">
-                Are you sure you want to delete your conversation with <strong className="text-foreground">@{recipient}</strong>? This chat will be removed from your inbox.
+                Are you sure you want to delete your conversation with <strong className="text-foreground">{recipient}</strong>? This chat will be removed from your inbox.
               </p>
               <div className="flex gap-3">
                 <button

@@ -240,7 +240,7 @@ export default function IntroVideoModal({
                   onClick={onClose}
                   className="w-full py-2.5 rounded-full bg-white/15 hover:bg-white/25 backdrop-blur-md border border-white/20 text-white text-xs font-semibold tracking-wide transition-all active:scale-[0.98] cursor-pointer flex items-center justify-center gap-1.5 shadow-sm"
                 >
-                  <span>Explore @{username}&apos;s Profile</span>
+                  <span>Explore {username}&apos;s Profile</span>
                 </button>
               </div>
             </div>

@@ -191,8 +191,8 @@ export default function GlobalChatListener({ username }: { username: string }) {
       // Native OS notification
       if (typeof window !== 'undefined' && 'Notification' in window && Notification.permission === 'granted') {
         const typeLabel = pingType === 'paid' ? 'Paid' : 'Free';
-        const systemNotif = new Notification(`⚡ BUZZ from @${from}!`, {
-          body: `${typeLabel} sesh: "${msgText}"`,
+        const systemNotif = new Notification(`Buzz from ${from}`, {
+          body: `${typeLabel} sesh · ${msgText}`,
           icon: '/icon-192.png',
           tag: `ping:${from}`,
         });
@@ -235,10 +235,10 @@ export default function GlobalChatListener({ username }: { username: string }) {
       ]);
 
       if (typeof window !== 'undefined' && 'Notification' in window && Notification.permission === 'granted') {
-        const systemNotif = new Notification(`✨ ${from} believed in you!`, {
+        const systemNotif = new Notification(`${from} believed in you`, {
           body: believersCount
             ? `You now have ${believersCount} ${believersCount === 1 ? 'believer' : 'believers'} on Supertime.`
-            : `${from} just became a believer.`,
+            : `${from} just backed your profile.`,
           icon: '/icon-192.png',
           tag: `believer:${from}`,
         });
@@ -303,7 +303,7 @@ export default function GlobalChatListener({ username }: { username: string }) {
         // Trigger native desktop system notification
         if (typeof window !== 'undefined' && 'Notification' in window) {
           if (Notification.permission === 'granted') {
-            const systemNotif = new Notification(`New message from @${data.from}`, {
+            const systemNotif = new Notification(`${data.from}`, {
               body: data.text,
               icon: '/icon-192.png',
               tag: `chat-dm:${data.from}`,
@@ -519,14 +519,14 @@ export default function GlobalChatListener({ username }: { username: string }) {
       </AnimatePresence>
 
       {/* Responsive Inside-Viewport Notification Stack */}
-      <div className="fixed top-3 inset-x-3 sm:inset-x-auto sm:top-4 sm:right-4 sm:w-[370px] z-[9999] flex flex-col gap-2 pointer-events-none">
+      <div className="fixed top-3 inset-x-3 sm:inset-x-auto sm:top-4 sm:right-4 sm:w-[360px] z-[9999] flex flex-col gap-2 pointer-events-none">
         <AnimatePresence>
           {popups.map((popup) => (
             <motion.div
               key={popup.id}
-              initial={{ opacity: 0, y: -20, scale: 0.94 }}
+              initial={{ opacity: 0, y: -16, scale: 0.96 }}
               animate={{ opacity: 1, y: 0, scale: 1 }}
-              exit={{ opacity: 0, scale: 0.94, transition: { duration: 0.15 } }}
+              exit={{ opacity: 0, scale: 0.96, transition: { duration: 0.15 } }}
               onClick={() => {
                 setPopups((prev) => prev.filter((p) => p.id !== popup.id));
                 if (popup.isBeliever) {
@@ -535,27 +535,23 @@ export default function GlobalChatListener({ username }: { username: string }) {
                   router.push(`/dashboard?tab=inbox&to=${encodeURIComponent(popup.from)}`);
                 }
               }}
-              className={`border rounded-2xl p-4 flex items-start gap-3 w-full cursor-pointer transition-all pointer-events-auto backdrop-blur-xl ${
+              className={`border rounded-2xl p-3.5 flex items-start gap-3 w-full cursor-pointer transition-all pointer-events-auto backdrop-blur-xl shadow-xl ${
                 popup.isPing
-                  ? 'bg-surface/95 border-[#FACC15]/60 shadow-[0_12px_36px_rgba(250,204,21,0.25)]'
-                  : popup.isBeliever
-                    ? 'bg-surface/95 border-rose-500/35 shadow-2xl hover:bg-background'
-                    : 'bg-surface/95 border-border shadow-2xl hover:bg-background'
+                  ? 'bg-surface/95 border-amber-500/45'
+                  : 'bg-surface/95 border-border hover:border-foreground/30'
               }`}
             >
               <div
-                className={`w-10 h-10 rounded-full flex items-center justify-center shrink-0 ${
+                className={`w-9 h-9 rounded-full flex items-center justify-center shrink-0 border ${
                   popup.isPing
-                    ? 'bg-[#FACC15] text-zinc-950 shadow-sm'
-                    : popup.isBeliever
-                      ? 'bg-rose-500/10 text-rose-500 border border-rose-500/20'
-                      : 'bg-blue-500/10 text-blue-500'
+                    ? 'bg-amber-400/15 text-amber-500 border-amber-500/30'
+                    : 'bg-foreground/5 text-foreground border-border/70'
                 }`}
               >
                 {popup.isPing ? (
-                  <Zap className="w-5 h-5 fill-zinc-950" />
+                  <Zap className="w-4 h-4 fill-current" />
                 ) : popup.isBeliever ? (
-                  <Heart className="w-4.5 h-4.5 fill-rose-500 text-rose-500" />
+                  <Heart className="w-4 h-4 fill-current" />
                 ) : (
                   <MessageSquare className="w-4 h-4" />
                 )}
@@ -563,14 +559,14 @@ export default function GlobalChatListener({ username }: { username: string }) {
               <div className="flex-1 min-w-0">
                 <div className="flex items-center justify-between gap-2">
                   <p className="font-semibold text-sm text-foreground flex items-center gap-1.5 min-w-0 truncate">
-                    <span className="truncate">@{popup.from}</span>
+                    <span className="truncate">{popup.from}</span>
                     {popup.isPing && (
-                      <span className="text-[10px] font-semibold uppercase tracking-wide px-2 py-0.5 rounded-full bg-[#FACC15]/20 text-amber-600 dark:text-[#FACC15] shrink-0">
-                        {popup.pingType === 'paid' ? 'Buzz · Paid' : 'Buzz · Free'}
+                      <span className="text-[10px] font-semibold uppercase tracking-wide px-2 py-0.5 rounded-full bg-amber-400/15 text-amber-600 dark:text-amber-300 border border-amber-500/25 shrink-0">
+                        {popup.pingType === 'paid' ? 'Buzz · Paid' : 'Buzz'}
                       </span>
                     )}
                     {popup.isBeliever && (
-                      <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-rose-500/10 text-rose-500 border border-rose-500/20 shrink-0">
+                      <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-foreground/5 text-muted border border-border shrink-0">
                         Believer
                       </span>
                     )}
@@ -587,16 +583,16 @@ export default function GlobalChatListener({ username }: { username: string }) {
                     <X className="w-3.5 h-3.5" />
                   </button>
                 </div>
-                <p className="text-xs text-muted mt-1 leading-snug line-clamp-2">
+                <p className="text-xs text-muted mt-0.5 leading-snug line-clamp-2">
                   {popup.isPing
-                    ? popup.message || 'Buzzed to grab your attention!'
+                    ? popup.message || 'Buzzed to grab your attention.'
                     : popup.isBeliever
-                      ? `${popup.from} believed in you!${popup.believersCount ? ` · ${popup.believersCount} ${popup.believersCount === 1 ? 'believer' : 'believers'}` : ''}`
+                      ? `Believed in you${popup.believersCount ? ` · ${popup.believersCount} ${popup.believersCount === 1 ? 'believer' : 'believers'}` : ''}`
                       : popup.text}
                 </p>
                 {popup.isPing && (
                   <div className="mt-2.5 flex items-center gap-2 flex-wrap">
-                    <span className="inline-flex items-center text-[11px] font-semibold bg-[#FACC15] text-zinc-950 px-3 py-1 rounded-lg">
+                    <span className="inline-flex items-center text-[11px] font-semibold bg-foreground text-background px-3 py-1 rounded-full">
                       Reply in Chat
                     </span>
                     {popup.soundBlocked && (

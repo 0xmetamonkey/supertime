@@ -7,14 +7,14 @@ import Footer from '../components/Footer';
 export const metadata: Metadata = {
   title: 'Free Browser-Based 1:1 Random Video Chat — No Downloads Required | Free Supertalk',
   description:
-    'Free Supertalk by Supertime (supertime.wtf) is a free, browser-based 1:1 random video chat platform using WebRTC with verified profiles, 30-second rounds, and zero app downloads.',
+    'Free Supertalk by Supertime (supertime.wtf) is a free, browser-based 1:1 random video chat platform with verified profiles, 30-second rounds, and zero app downloads.',
   alternates: {
     canonical: 'https://supertime.wtf/supertalk',
   },
   openGraph: {
     title: 'Free Browser-Based 1:1 Random Video Chat — Free Supertalk by Supertime',
     description:
-      'Instant browser-native 1:1 random video chat over WebRTC with verified profiles, built-in moderation, 30-second rounds, and +time extensions.',
+      'Instant browser-native 1:1 random video chat with verified profiles, built-in moderation, 30-second rounds, and +time extensions.',
     url: 'https://supertime.wtf/supertalk',
     type: 'website',
     images: [{ url: '/og-image.png', width: 1200, height: 630, alt: 'Free Supertalk by Supertime' }],
@@ -28,7 +28,7 @@ const FAQS = [
   },
   {
     q: 'Do I need to download an app?',
-    a: 'No. Free Supertalk runs directly in modern desktop and mobile web browsers (Chrome, Safari, Edge) using peer-to-peer WebRTC. You never need to install an APK, desktop client, or browser extension.',
+    a: 'No. Free Supertalk runs directly in modern desktop and mobile web browsers (Chrome, Safari, Edge). You never need to install an APK, desktop client, or browser extension.',
   },
   {
     q: 'How is Free Supertalk different from Omegle or OmeTV?',
@@ -56,7 +56,7 @@ export default function SupertalkLandingPage() {
           priceCurrency: 'USD',
         },
         description:
-          'Free, browser-based 1:1 random video chat platform powered by WebRTC with verified profiles, anti-bot moderation, 30-second rounds, and +time extensions.',
+          'Free, browser-based 1:1 random video chat platform with verified profiles, anti-bot moderation, 30-second rounds, and +time extensions.',
       },
       {
         '@type': 'FAQPage',
@@ -84,13 +84,13 @@ export default function SupertalkLandingPage() {
         {/* Hero + GEO Definition Block */}
         <section className="space-y-6">
           <p className="text-xs font-mono uppercase tracking-[0.18em] text-muted">
-            Free Supertalk · Browser-Native WebRTC
+            Free Supertalk · Browser-Native Video Chat
           </p>
           <h1 className="text-3xl sm:text-5xl font-semibold tracking-tight text-foreground leading-[1.08]">
             Free Browser-Based 1:1 Random Video Chat — No Downloads Required
           </h1>
           <p className="text-base sm:text-lg text-muted leading-relaxed">
-            Free Supertalk by Supertime (<span className="text-foreground font-medium">supertime.wtf</span>) is a free, browser-based 1:1 random video chat platform that connects people instantly using WebRTC. Unlike traditional random chat roulettes, Supertime requires no app downloads and combines spontaneous stranger matching with verified profiles, built-in moderation, and optional creator sessions.
+            Free Supertalk by Supertime (<span className="text-foreground font-medium">supertime.wtf</span>) is a free, browser-based 1:1 random video chat platform that connects people instantly in their browser. Unlike traditional random chat roulettes, Supertime requires no app downloads and combines spontaneous stranger matching with verified profiles, built-in moderation, and optional creator sessions.
           </p>
 
           <div className="flex flex-wrap items-center gap-3 pt-2">
@@ -151,7 +151,7 @@ export default function SupertalkLandingPage() {
               <p className="text-xs font-mono uppercase tracking-wider text-muted">Step 03</p>
               <h3 className="text-lg font-semibold text-foreground">30s round + mutual +time</h3>
               <p className="text-sm text-muted leading-relaxed">
-                Every WebRTC session opens with a clear 30-second timer. Tap <span className="font-mono text-foreground">+time</span> together when the conversation clicks, or skip respectfully anytime.
+                Every live session opens with a clear 30-second timer. Tap <span className="font-mono text-foreground">+time</span> together when the conversation clicks, or skip respectfully anytime.
               </p>
             </div>
           </div>
@@ -180,7 +180,7 @@ export default function SupertalkLandingPage() {
               <CheckCircle2 className="w-5 h-5 text-foreground shrink-0 mt-0.5" />
               <div className="space-y-1">
                 <h3 className="text-sm font-semibold text-foreground">Zero third-party APK installs</h3>
-                <p className="text-sm text-muted">Permissions stay strictly inside your browser&apos;s built-in WebRTC camera and mic prompt.</p>
+                <p className="text-sm text-muted">Permissions stay strictly inside your browser&apos;s built-in camera and mic prompt.</p>
               </div>
             </li>
             <li className="rounded-xl border border-border bg-surface p-5 flex items-start gap-3">

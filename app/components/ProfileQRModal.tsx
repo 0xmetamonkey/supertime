@@ -314,7 +314,7 @@ export default function ProfileQRModal({
 
       exCtx.fillStyle = accentColor || 'rgba(255, 255, 255, 0.72)';
       exCtx.font = '600 24px Inter, system-ui, sans-serif';
-      exCtx.fillText(`@${username}`, exWidth / 2, 990);
+      exCtx.fillText(`supertime.wtf/${username}`, exWidth / 2, 990);
 
       const urlText = `supertime.wtf/${username}`;
       exCtx.font = '500 20px monospace';

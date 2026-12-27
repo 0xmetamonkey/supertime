@@ -29,7 +29,7 @@ const CAPABILITIES = [
   {
     icon: FileCheck2,
     title: 'Live Collaborative Capture (TalkTime)',
-    desc: 'Pair 1:1 WebRTC video/voice with our real-time Shared OmniPad so interviews, onboarding reviews, and board check-ins end with structured takeaways.',
+    desc: 'Pair 1:1 browser video/voice with our real-time Shared OmniPad so interviews, onboarding reviews, and board check-ins end with structured takeaways.',
   },
   {
     icon: Layers,
@@ -49,7 +49,7 @@ const USE_CASES = [
     tag: 'Customer & Sales Capture',
     title: 'Discovery Calls, Onboarding & Success',
     detail:
-      'Replace fragmented Zoom links + third-party recording bots. Native browser WebRTC handles the call, mixes both audio tracks, and keeps compliance clean.',
+      'Replace fragmented Zoom links + third-party recording bots. Native browser calls handle video cleanly, mix both audio tracks, and keep compliance simple.',
   },
   {
     tag: 'Media & Research',
@@ -177,7 +177,7 @@ export default function EnterpriseClient() {
               Built for organizations that live in 1:1 conversations
             </h2>
             <p className="mt-2 text-sm text-muted">
-              No heavy calendar middleware or awkward third-party recorder bots joining your meetings. Just fast WebRTC rooms, consent-verified capture, and clean governance.
+              No heavy calendar middleware or awkward third-party recorder bots joining your meetings. Just fast browser rooms, consent-verified capture, and clean governance.
             </p>
           </div>
 
@@ -258,7 +258,7 @@ export default function EnterpriseClient() {
               </span>
               <span className="inline-flex items-center gap-1.5">
                 <Radio className="w-3.5 h-3.5" />
-                Live WebRTC + TalkTime
+                Live Video + TalkTime
               </span>
             </div>
           </div>

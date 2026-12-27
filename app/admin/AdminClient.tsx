@@ -122,8 +122,8 @@ export default function AdminClient() {
       id: ev.id,
       amount: ev.amount || 0,
       type: ev.type,
-      actor: ev.actorUsername ? `@${ev.actorUsername}` : ev.actorEmail,
-      target: ev.targetUsername ? `@${ev.targetUsername}` : undefined,
+      actor: ev.actorUsername ? ev.actorUsername : ev.actorEmail,
+      target: ev.targetUsername ? ev.targetUsername : undefined,
       label: ev.label,
     };
     setMoneyAlerts((prev) => [alert, ...prev].slice(0, 4));

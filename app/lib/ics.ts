@@ -62,7 +62,7 @@ export function generateBookingIcs(input: BookingIcsInput): string {
   const kind = input.callType === 'audio' ? 'Audio' : 'Video';
   const platform = input.meetingPlatform || 'Supercalls';
 
-  const summary = `Supertime ${kind} Session with @${input.creatorUsername} (${label})`;
+  const summary = `Supertime ${kind} Session with ${input.creatorUsername} (${label})`;
   const descriptionLines = [
     `Scheduled 1:1 session booked on Supertime.`,
     `Duration: ${label}`,
@@ -90,7 +90,7 @@ export function generateBookingIcs(input: BookingIcsInput): string {
   ];
 
   if (input.creatorEmail) {
-    lines.push(`ORGANIZER;CN=@${escapeIcsText(input.creatorUsername)}:mailto:${input.creatorEmail}`);
+    lines.push(`ORGANIZER;CN=${escapeIcsText(input.creatorUsername)}:mailto:${input.creatorEmail}`);
   }
   if (input.visitorEmail) {
     lines.push(`ATTENDEE;RSVP=TRUE;ROLE=REQ-PARTICIPANT:mailto:${input.visitorEmail}`);
@@ -116,7 +116,7 @@ export function buildGoogleCalendarUrl(input: BookingIcsInput): string {
   const { start, end } = resolveStartEnd(input.date, input.time, input.durationMinutes);
   const label = input.durationLabel || `${input.durationMinutes} min`;
   const kind = input.callType === 'audio' ? 'Audio' : 'Video';
-  const title = `Supertime ${kind} Session with @${input.creatorUsername} (${label})`;
+  const title = `Supertime ${kind} Session with ${input.creatorUsername} (${label})`;
   const details = `Duration: ${label}\nJoin link: ${input.meetingUrl}`;
 
   const params = new URLSearchParams({

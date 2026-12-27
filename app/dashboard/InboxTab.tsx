@@ -179,7 +179,7 @@ export default function InboxTab({
                   </div>
                   <div className="min-w-0 flex-1">
                     <h4 className={`text-foreground truncate text-sm sm:text-base ${isUnread ? 'font-semibold' : 'font-medium'}`}>
-                      @{conv.with}
+                      {conv.with}
                     </h4>
                     <p className={`text-xs sm:text-sm truncate mt-0.5 ${isUnread ? 'text-foreground/75 font-medium' : 'text-muted'}`}>
                       <span className="font-medium text-foreground/80">{conv.from === conv.with ? '' : 'You: '}</span>

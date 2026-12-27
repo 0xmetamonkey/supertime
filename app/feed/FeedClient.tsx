@@ -697,7 +697,7 @@ export default function FeedClient({
             href="/setup"
             className="block bg-surface border border-dashed border-border hover:border-foreground/40 rounded-2xl p-4 text-sm text-muted hover:text-foreground transition-colors"
           >
-            Claim your @username to publish your own posts to the feed →
+            Claim your username to publish your own posts to the feed →
           </Link>
         )}
 
@@ -709,7 +709,7 @@ export default function FeedClient({
               type="text"
               value={searchInput}
               onChange={(e) => setSearchInput(e.target.value)}
-              placeholder="Search posts or @creators…"
+              placeholder="Search posts or creators…"
               className="w-full pl-10 pr-9 py-2.5 rounded-xl bg-surface border border-border text-sm text-foreground placeholder:text-muted outline-none focus:border-foreground transition-colors"
             />
             {searchInput && (
@@ -752,7 +752,7 @@ export default function FeedClient({
                   onClick={() => setUsernameFilter('')}
                   className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full text-xs font-semibold bg-foreground/10 text-foreground border border-border cursor-pointer hover:bg-foreground/15"
                 >
-                  <span>@{usernameFilter}</span>
+                  <span>{usernameFilter}</span>
                   <X className="w-3 h-3" />
                 </button>
               )}
@@ -872,7 +872,7 @@ export default function FeedClient({
                           )}
                         </div>
                         <div className="flex items-center gap-1.5 text-xs text-muted truncate">
-                          <span>@{post.author.username}</span>
+                          <span>/{post.author.username}</span>
                           {post.createdAt > 0 && (
                             <>
                               <span>·</span>
@@ -958,7 +958,7 @@ export default function FeedClient({
                           <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
                             <div className="flex items-center gap-2 text-xs font-medium text-foreground">
                               <Lock className="w-3.5 h-3.5 text-amber-500" />
-                              <span>Inner Circle exclusive from @{post.author.username}</span>
+                              <span>Inner Circle exclusive from {post.author.username}</span>
                             </div>
                             <Link
                               href={`/${post.author.username}`}
@@ -1021,7 +1021,7 @@ export default function FeedClient({
                         href={`/${post.author.username}`}
                         className="text-xs font-medium text-muted hover:text-foreground transition-colors inline-flex items-center gap-1"
                       >
-                        <span>Visit @{post.author.username}</span>
+                        <span>Visit {post.author.username}</span>
                         <ExternalLink className="w-3 h-3" />
                       </Link>
                       <button

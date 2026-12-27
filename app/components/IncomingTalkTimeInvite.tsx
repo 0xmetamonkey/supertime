@@ -2,7 +2,7 @@
 
 import { useEffect, useRef } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Radio, X, ArrowRight, Sparkles } from 'lucide-react';
+import { Radio, X, ArrowRight } from 'lucide-react';
 
 interface TalkTimeInvite {
   from: string;
@@ -53,62 +53,53 @@ export function IncomingTalkTimeInvite({ invite, onDismiss }: IncomingTalkTimeIn
           transition={{ type: 'spring', damping: 22, stiffness: 260 }}
           className="fixed bottom-24 left-1/2 -translate-x-1/2 z-[9999] w-full max-w-sm px-4"
         >
-          <div className="relative bg-background/95 backdrop-blur-3xl border border-violet-500/30 rounded-3xl shadow-2xl overflow-hidden">
-
-            {/* Ambient glow */}
-            <div className="absolute inset-0 overflow-hidden pointer-events-none">
-              <div className="absolute -top-1/2 -right-1/4 w-3/4 h-3/4 bg-violet-500/10 blur-[80px] rounded-full" />
-              <div className="absolute -bottom-1/2 -left-1/4 w-3/4 h-3/4 bg-rose-500/8 blur-[80px] rounded-full" />
-            </div>
+          <div className="relative bg-surface/95 backdrop-blur-2xl border border-border rounded-2xl shadow-2xl overflow-hidden">
 
             {/* Dismiss */}
             <button
               onClick={onDismiss}
-              className="absolute top-4 right-4 z-10 w-7 h-7 rounded-full bg-surface border border-border flex items-center justify-center text-muted hover:text-foreground transition-all"
+              className="absolute top-3.5 right-3.5 z-10 w-7 h-7 rounded-full bg-background border border-border flex items-center justify-center text-muted hover:text-foreground transition-all cursor-pointer"
             >
               <X className="w-3.5 h-3.5" />
             </button>
 
-            <div className="relative z-10 p-6 flex items-start gap-4">
+            <div className="relative z-10 p-5 flex items-start gap-3.5">
               {/* Icon */}
               <div className="relative flex-shrink-0">
-                <div className="w-14 h-14 bg-gradient-to-br from-violet-500/20 to-rose-500/20 border border-violet-500/30 rounded-2xl flex items-center justify-center shadow-lg">
-                  <Radio className="w-7 h-7 text-violet-400" />
+                <div className="w-11 h-11 bg-foreground/5 border border-border rounded-full flex items-center justify-center">
+                  <Radio className="w-5 h-5 text-foreground" />
                 </div>
-                <div className="absolute -top-1 -right-1 w-4 h-4 bg-red-500 rounded-full flex items-center justify-center shadow-md">
-                  <div className="w-2 h-2 bg-white rounded-full animate-pulse" />
-                </div>
+                <div className="absolute -top-0.5 -right-0.5 w-3 h-3 bg-emerald-500 rounded-full border-2 border-surface animate-pulse" />
               </div>
 
               {/* Content */}
               <div className="flex-1 min-w-0">
                 <div className="flex items-center gap-2 mb-1">
-                  <span className="text-[10px] font-bold uppercase tracking-widest text-violet-400 px-2 py-0.5 bg-violet-500/10 border border-violet-500/20 rounded-full">
+                  <span className="text-[10px] font-semibold uppercase tracking-wider text-muted px-2 py-0.5 bg-background border border-border rounded-full">
                     TalkTime Invite
                   </span>
                 </div>
-                <p className="text-sm font-bold text-foreground leading-tight">
-                  @{invite.from} wants to talk
+                <p className="text-sm font-semibold text-foreground leading-tight">
+                  {invite.from} wants to talk
                 </p>
                 <p className="text-xs text-muted mt-0.5 truncate">
-                  "{invite.roomTitle}"
+                  &quot;{invite.roomTitle}&quot;
                 </p>
 
                 {/* Actions */}
-                <div className="flex items-center gap-2 mt-4">
+                <div className="flex items-center gap-2 mt-3.5">
                   <button
                     onClick={() => {
                       window.location.href = invite.joinUrl;
                     }}
-                    className="flex-1 flex items-center justify-center gap-1.5 py-2.5 bg-gradient-to-r from-violet-600 to-rose-500 text-white font-bold text-xs rounded-xl shadow-md hover:opacity-90 active:scale-[0.97] transition-all"
+                    className="flex-1 flex items-center justify-center gap-1.5 py-2 px-3 bg-foreground text-background font-semibold text-xs rounded-full hover:opacity-90 active:scale-[0.98] transition-all cursor-pointer"
                   >
-                    <Sparkles className="w-3.5 h-3.5" />
-                    Join Now
+                    <span>Join Now</span>
                     <ArrowRight className="w-3.5 h-3.5" />
                   </button>
                   <button
                     onClick={onDismiss}
-                    className="px-4 py-2.5 bg-surface border border-border text-muted text-xs font-medium rounded-xl hover:bg-background hover:text-foreground transition-all"
+                    className="px-4 py-2 bg-background border border-border text-muted text-xs font-medium rounded-full hover:text-foreground transition-all cursor-pointer"
                   >
                     Later
                   </button>

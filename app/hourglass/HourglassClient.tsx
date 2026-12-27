@@ -27,7 +27,7 @@ export default function HourglassClient() {
   return (
     <MatchingLobby
       title="Supertalks"
-      subtitle="Spontaneous 1-on-1 video conversations. Real people, 30-second rounds, peer-to-peer WebRTC."
+      subtitle="Spontaneous 1-on-1 video conversations. Real people, 30-second rounds, directly in your browser."
       onStartMatching={(stream) => {
         setActiveStream(stream);
         setActiveMode('peer_match');

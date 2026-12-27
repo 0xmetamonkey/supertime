@@ -34,7 +34,7 @@ interface MatchingLobbyProps {
 
 export default function MatchingLobby({
   title = 'Supertalks',
-  subtitle = 'Spontaneous 1-on-1 video conversations. Real people, 30-second rounds, peer-to-peer WebRTC.',
+  subtitle = 'Spontaneous 1-on-1 video conversations. Real people, 30-second rounds, directly in your browser.',
   onStartMatching,
 }: MatchingLobbyProps) {
   const [stream, setStream] = useState<MediaStream | null>(null);

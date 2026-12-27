@@ -166,7 +166,7 @@ export default function UsersTab({
                       className="text-left group cursor-pointer"
                     >
                       <div className="font-bold text-foreground group-hover:text-neo-pink flex items-center gap-1.5">
-                        {u.username !== 'N/A' ? `@${u.username}` : 'No username'}
+                        {u.username !== 'N/A' ? u.username : 'No username'}
                         {u.isLive && (
                           <span className="inline-flex items-center gap-1 text-[10px] bg-neo-pink/10 text-neo-pink px-1.5 py-0.5 rounded font-bold">
                             <Radio className="w-2.5 h-2.5 animate-pulse" /> LIVE

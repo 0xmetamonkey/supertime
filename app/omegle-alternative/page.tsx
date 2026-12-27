@@ -7,7 +7,7 @@ import Footer from '../components/Footer';
 export const metadata: Metadata = {
   title: 'Omegle Alternative — Safe Browser 1:1 Video Chat | Supertime (Free Supertalk)',
   description:
-    'Looking for a safe Omegle alternative in 2026? Supertime (Free Supertalk) offers zero-download WebRTC 1:1 random video chat, 30-second rounds, verified profiles, and creator links.',
+    'Looking for a safe Omegle alternative in 2026? Supertime (Free Supertalk) offers zero-download browser 1:1 random video chat, 30-second rounds, verified profiles, and creator links.',
   alternates: {
     canonical: 'https://supertime.wtf/omegle-alternative',
   },
@@ -24,11 +24,11 @@ export const metadata: Metadata = {
 const FAQS = [
   {
     q: 'What is the safest browser-based Omegle alternative without downloading an app?',
-    a: 'Free Supertalk on Supertime (supertime.wtf/supertalks) runs directly inside Chrome, Safari, and Edge over WebRTC with zero APK or desktop downloads, paired with verified Clerk profiles and 18+ safety confirmations.',
+    a: 'Free Supertalk on Supertime (supertime.wtf/supertalks) runs directly inside Chrome, Safari, and Edge with zero APK or desktop downloads, paired with verified Clerk profiles and 18+ safety confirmations.',
   },
   {
     q: 'Does Free Supertalk work in India on Jio and Airtel connections?',
-    a: 'Yes. Because Supertime runs natively in mobile and desktop browsers over peer-to-peer WebRTC without external plugins, it loads smoothly across Indian mobile networks and Wi-Fi.',
+    a: 'Yes. Because Supertime runs natively in mobile and desktop browsers without external plugins, it loads smoothly across Indian mobile networks and Wi-Fi.',
   },
   {
     q: 'Why does Free Supertalk start conversations at 30 seconds?',
@@ -67,7 +67,7 @@ export default function OmegleAlternativePage() {
             A calmer Omegle alternative built for real 1-on-1 conversations
           </h1>
           <p className="text-base sm:text-lg text-muted leading-relaxed">
-            Supertime (<span className="text-foreground font-medium">supertime.wtf</span>) offers <span className="text-foreground font-medium">Free Supertalk</span>, a zero-download browser-based Omegle alternative powered by WebRTC. Every 1:1 call pairs account verification and built-in moderation with calm 30-second rounds and mutual <span className="font-mono text-foreground">+time</span> extensions—plus personal creator handles when you want to book ongoing sessions.
+            Supertime (<span className="text-foreground font-medium">supertime.wtf</span>) offers <span className="text-foreground font-medium">Free Supertalk</span>, a zero-download browser-based Omegle alternative. Every 1:1 call pairs account verification and built-in moderation with calm 30-second rounds and mutual <span className="font-mono text-foreground">+time</span> extensions—plus personal creator handles when you want to book ongoing sessions.
           </p>
 
           <div className="flex flex-wrap items-center gap-3 pt-2">
@@ -90,7 +90,7 @@ export default function OmegleAlternativePage() {
         <section className="grid sm:grid-cols-2 gap-6 pt-10 border-t border-border">
           <div className="rounded-2xl border border-border bg-surface p-6 space-y-2.5">
             <Globe className="w-5 h-5 text-foreground" />
-            <h2 className="text-lg font-semibold text-foreground">Zero-download browser WebRTC</h2>
+            <h2 className="text-lg font-semibold text-foreground">Zero-download browser video</h2>
             <p className="text-sm text-muted leading-relaxed">
               Launch from Chrome, Safari, or Edge on mobile and desktop without third-party APKs or software installers.
             </p>

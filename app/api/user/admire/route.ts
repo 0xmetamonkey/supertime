@@ -107,7 +107,7 @@ export async function POST(req: NextRequest) {
               {
                 type: 'believer',
                 messageId: notifId,
-                title: `✨ ${believerName} believed in you!`,
+                title: `${believerName} believed in you`,
                 body: `You now have ${count} ${count === 1 ? 'believer' : 'believers'} on Supertime.`,
                 caller: String(believerName),
                 to: targetNormalized,

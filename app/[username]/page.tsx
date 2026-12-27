@@ -82,7 +82,7 @@ export default async function CreatorPage({ params }: Props) {
           </div>
           <h1 className="text-5xl font-black uppercase tracking-tighter mb-4">User not found</h1>
           <p className="text-xl font-bold text-zinc-600 mb-12 uppercase">
-            The username <span className="text-neo-pink italic">@{username}</span> is available for you to claim!
+            The username <span className="text-neo-pink italic">{username}</span> is available for you to claim!
           </p>
           <a href="/" className="neo-btn bg-black text-white hover:bg-zinc-800 inline-block px-12 py-6 text-xl">
             Claim it now

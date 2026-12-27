@@ -130,7 +130,7 @@ export async function POST(req: NextRequest) {
                 }
                 return NextResponse.json(
                   {
-                    error: `Direct messages to @${recipientUsername} cost ${dmRate} tokens. Top up your wallet to continue.`,
+                    error: `Direct messages to ${recipientUsername} cost ${dmRate} tokens. Top up your wallet to continue.`,
                     code: 'DM_PAYMENT_REQUIRED',
                     cost: dmRate,
                   },
@@ -184,7 +184,7 @@ export async function POST(req: NextRequest) {
           to,
           {
             type: 'chat-message',
-            title: `New message from @${from}`,
+            title: `${from}`,
             body: messagePreview,
             caller: String(from),
             to: to.toLowerCase(),
@@ -236,7 +236,7 @@ export async function POST(req: NextRequest) {
       actorEmail: fromEmail,
       actorUsername: from,
       targetUsername: to ? String(to) : undefined,
-      label: to ? `DM → @${to}` : 'Team Chat',
+      label: to ? `DM → ${to}` : 'Team Chat',
     });
 
     return NextResponse.json({

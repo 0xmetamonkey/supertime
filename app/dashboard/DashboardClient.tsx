@@ -623,7 +623,7 @@ export default function DashboardClient({ session, username: initialUsername, ro
                     <X className="w-4 h-4" />
                   </button>
                   <span className="text-base font-bold text-foreground truncate">
-                    @{selectedInboxUser}
+                    {selectedInboxUser}
                   </span>
                 </div>
                 <button

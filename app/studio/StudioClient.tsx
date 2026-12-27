@@ -884,7 +884,7 @@ export default function StudioClient({ username, session, initialSettings }: { u
                               }}
                               className="w-full px-4 py-2 hover:bg-background text-sm text-foreground flex items-center justify-between transition-colors"
                             >
-                              <span className="font-semibold">@{creator.username}</span>
+                              <span className="font-semibold">{creator.username}</span>
                               <span className="text-xs text-muted">{creator.name}</span>
                             </button>
                           ))}

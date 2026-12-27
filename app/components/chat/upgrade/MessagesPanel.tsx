@@ -139,7 +139,7 @@ export default function MessagesPanel({ username, activeChatUser, onSelectChat, 
                   <div className="flex-1 min-w-0">
                     <div className="flex items-center justify-between">
                       <h4 className={`font-medium text-sm truncate ${isActive ? 'text-foreground' : 'text-foreground'}`}>
-                        @{conv.with}
+                        {conv.with}
                       </h4>
                       <span className="text-[11px] text-muted shrink-0 ml-2 tabular-nums">
                         {formatMessageDate(conv.timestamp)}

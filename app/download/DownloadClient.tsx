@@ -302,7 +302,7 @@ export default function DownloadClient({
                 <li className="p-4 rounded-2xl bg-background border border-border space-y-1.5">
                   <span className="text-[11px] font-mono text-muted">STEP 01</span>
                   <p className="font-semibold text-foreground">Open supertime.wtf in Safari</p>
-                  <p className="text-muted">Stay in Apple Safari so iOS gives full WebRTC audio &amp; Home Screen support.</p>
+                  <p className="text-muted">Stay in Apple Safari so iOS gives full call audio &amp; Home Screen support.</p>
                 </li>
                 <li className="p-4 rounded-2xl bg-background border border-border space-y-1.5">
                   <span className="text-[11px] font-mono text-muted">STEP 02</span>
@@ -396,7 +396,7 @@ export default function DownloadClient({
                     </span>
                     <h3 className="text-sm font-bold text-foreground">Download Supertime.apk</h3>
                     <p className="text-xs text-muted leading-relaxed">
-                      Native Android wrapper with Bluetooth call routing, background audio &amp; deep links (`supertime://`).
+                      Signed Android v1.0.1 (~101 MB) with Bluetooth call routing, background audio &amp; deep links (<span className="font-mono">supertime://</span>).
                     </p>
                   </div>
 

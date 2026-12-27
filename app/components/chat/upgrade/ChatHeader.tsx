@@ -71,7 +71,7 @@ export default function ChatHeader({ recipientName, recipientImage, isOnline, on
             href={`/${recipientName}`}
             className="font-semibold text-foreground text-sm hover:underline transition-colors leading-tight block truncate"
           >
-            @{recipientName}
+            {recipientName}
           </Link>
           <span className="text-xs text-muted leading-tight block truncate">
             {isCallActive ? 'In call...' : isOnline ? 'Online' : 'Direct Message'}

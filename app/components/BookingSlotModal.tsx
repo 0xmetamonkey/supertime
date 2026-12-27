@@ -168,7 +168,7 @@ export default function BookingSlotModal({
               <p className="text-xs text-muted mt-1">{bookingTemplate.name}</p>
               {isMultiDay && (
                 <p className="text-[11px] text-amber-600 dark:text-amber-400 mt-1">
-                  This reserves your 60-min kickoff call with @{username}. Ongoing time is coordinated after kickoff.
+                  This reserves your 60-min kickoff call with {username}. Ongoing time is coordinated after kickoff.
                 </p>
               )}
             </div>
@@ -233,11 +233,11 @@ export default function BookingSlotModal({
             {loadingSlots ? (
               <div className="py-8 flex items-center justify-center gap-2 text-xs text-muted bg-background border border-border rounded-2xl">
                 <Loader2 className="w-4 h-4 animate-spin" />
-                Checking @{username}&apos;s availability…
+                Checking {username}&apos;s availability…
               </div>
             ) : !dayEnabled || slots.length === 0 ? (
               <div className="py-7 px-4 text-center text-xs text-muted bg-background border border-dashed border-border rounded-2xl">
-                @{username} isn&apos;t accepting bookings on this date. Pick another day above.
+                {username} isn&apos;t accepting bookings on this date. Pick another day above.
               </div>
             ) : (
               <div className="grid grid-cols-3 sm:grid-cols-4 gap-2 max-h-48 overflow-y-auto pr-1">

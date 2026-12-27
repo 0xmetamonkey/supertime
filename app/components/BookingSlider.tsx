@@ -96,7 +96,7 @@ export default function BookingSlider({
             </span>
           </div>
           <h3 className="text-lg sm:text-xl font-bold tracking-tight text-foreground">
-            Book Time with {artistName || `@${username}`}
+            Book Time with {artistName || username}
           </h3>
           <p className="text-xs text-muted mt-0.5">
             Slide to pick your exact duration — from a 15-minute call to a monthly retainer.

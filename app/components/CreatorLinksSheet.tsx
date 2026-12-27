@@ -268,7 +268,7 @@ export default function CreatorLinksSheet({
                 <div>
                   <div className="flex items-center gap-1.5">
                     <h2 className="text-base font-semibold text-foreground tracking-tight">
-                      @{username}
+                      {username}
                     </h2>
                     {isVerified && (
                       <span className="inline-flex items-center justify-center w-3.5 h-3.5 bg-foreground text-background rounded-full text-[9px] font-bold">
@@ -347,7 +347,7 @@ export default function CreatorLinksSheet({
                     <Link2 className="w-6 h-6 text-muted/60 mx-auto mb-2" />
                     <p className="text-xs font-medium text-foreground">No extra social links listed yet</p>
                     <p className="text-[11px] text-muted mt-1">
-                      You can connect with @{username} directly through Supertime.
+                      You can connect with {username} directly through Supertime.
                     </p>
                   </div>
                 ) : (
@@ -419,7 +419,7 @@ export default function CreatorLinksSheet({
                         <Sparkles className="w-3.5 h-3.5 text-amber-500" />
                         Want direct 1:1 access?
                       </h4>
-                      <p className="text-[11px] text-muted">Connect live with @{username} on Supertime</p>
+                      <p className="text-[11px] text-muted">Connect live with {username} on Supertime</p>
                     </div>
                     <button
                       onClick={() => {

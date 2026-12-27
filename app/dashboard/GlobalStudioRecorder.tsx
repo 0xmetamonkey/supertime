@@ -667,7 +667,7 @@ function GlobalStudioRecorderInner({ username }: { username: string }) {
               <div className="flex items-center gap-2.5">
                 <span className="w-2 h-2 rounded-full bg-emerald-500" />
                 <span className="text-xs font-semibold uppercase tracking-[0.14em] opacity-80">
-                  Imagine · @{username}
+                  Imagine · {username}
                 </span>
                 {isMusicMode && (
                   <span className="px-2 py-0.5 rounded-full bg-indigo-500/20 text-indigo-300 text-xs font-medium">

@@ -59,7 +59,7 @@ export default function UserInspectorDrawer({
           <div className="min-w-0">
             <div className="flex items-center gap-2">
               <h3 className="text-lg font-bold text-foreground truncate">
-                {user?.username && user.username !== 'N/A' ? `@${user.username}` : email}
+                {user?.username && user.username !== 'N/A' ? user.username : email}
               </h3>
               {user?.isVerified && (
                 <span className="bg-blue-500/10 text-blue-500 border border-blue-500/20 px-2 py-0.5 rounded text-[10px] font-bold uppercase">
@@ -149,7 +149,7 @@ export default function UserInspectorDrawer({
                       {ev.amount && ev.amount > 0 && (
                         <span className="font-bold text-emerald-500">₹{ev.amount}</span>
                       )}
-                      {ev.targetUsername && <span>→ @{ev.targetUsername}</span>}
+                      {ev.targetUsername && <span>→ {ev.targetUsername}</span>}
                       {ev.label && <span>{ev.label}</span>}
                     </div>
                   )}

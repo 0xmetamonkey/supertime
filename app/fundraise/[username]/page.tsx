@@ -63,7 +63,7 @@ export default async function FundraisePage({ params }: Props) {
           </div>
           <h1 className="text-5xl font-black uppercase tracking-tighter mb-4">No Active Fundraiser</h1>
           <p className="text-lg font-bold text-zinc-500 uppercase mb-8">
-            <span className="text-neo-pink italic">@{username}</span> hasn&apos;t started a fundraiser yet.
+            <span className="text-neo-pink italic">{username}</span> hasn&apos;t started a fundraiser yet.
           </p>
           <a href={`/${username}`} className="neo-btn bg-black text-white px-10 py-5 text-lg inline-block">
             Visit Profile →

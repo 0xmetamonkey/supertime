@@ -153,10 +153,10 @@ export async function POST(req: NextRequest) {
         {
           type: 'ping',
           messageId: pingId,
-          title: `⚡ BUZZ from @${from}!`,
+          title: `Buzz from ${from}`,
           body: rawMessage
-            ? `${typeLabel} ${duration}m ${modeLabel} · "${rawMessage.slice(0, 80)}"`
-            : `@${from} buzzed for a ${typeLabel.toLowerCase()} ${duration}m ${modeLabel.toLowerCase()} sesh`,
+            ? `${typeLabel} ${duration}m ${modeLabel} · ${rawMessage.slice(0, 80)}`
+            : `${from} buzzed for a ${typeLabel.toLowerCase()} ${duration}m ${modeLabel.toLowerCase()} sesh`,
           caller: String(from),
           to: toNormalized,
           pingType,

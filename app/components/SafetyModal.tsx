@@ -41,7 +41,7 @@ export default function SafetyModal({ isOpen, onClose }: SafetyModalProps) {
             <div>
               <h4 className="text-xs font-bold text-white">Peer-to-Peer Encryption</h4>
               <p className="text-[11px] text-neutral-400 mt-0.5 leading-relaxed">
-                Video and audio calls connect directly between devices via WebRTC. Streams are never recorded or stored on our servers.
+                Video and audio calls connect directly between devices in your browser. Streams are never recorded or stored on our servers.
               </p>
             </div>
           </div>

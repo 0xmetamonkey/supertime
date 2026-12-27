@@ -192,7 +192,7 @@ export default function PingModal({
                 </div>
                 <div className="min-w-0">
                   <h3 className="font-semibold text-base text-foreground tracking-tight truncate">
-                    Buzz @{targetUsername}
+                    Buzz {targetUsername}
                   </h3>
                   <p className="text-xs text-muted">
                     Shakes their screen & drops into chat
@@ -221,7 +221,7 @@ export default function PingModal({
                 <h4 className="font-semibold text-lg text-foreground">Buzzed!</h4>
                 <p className="text-xs text-muted mt-1">
                   Sent {sessionType === 'paid' ? `Paid (₹${activeRate}/m)` : 'Free'} {duration}m{' '}
-                  {callMode} sesh buzz to @{targetUsername}.
+                  {callMode} sesh buzz to {targetUsername}.
                 </p>
 
                 {onOpenChat && (
@@ -399,7 +399,7 @@ export default function PingModal({
                       <span>
                         {sending
                           ? 'Buzzing...'
-                          : `Buzz @${targetUsername}`}
+                          : `Buzz ${targetUsername}`}
                       </span>
                     </>
                   )}

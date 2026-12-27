@@ -129,7 +129,7 @@ export default function FundraiserClient({
   const shareUrl = typeof window !== 'undefined' ? window.location.href : `https://supertime.wtf/fundraise/${username}`;
 
   const handleShare = (platform: 'copy' | 'whatsapp' | 'x') => {
-    const text = `${fundraiser.title} — Please support @${username} 🙏`;
+    const text = `${fundraiser.title} — Support ${username} on Supertime`;
     if (platform === 'copy') {
       navigator.clipboard.writeText(shareUrl);
       setCopiedLink(true);
@@ -212,7 +212,7 @@ export default function FundraiserClient({
               </div>
               <div>
                 <a href={`/${username}`} className="font-bold text-lg tracking-tight hover:text-neo-pink transition-colors">
-                  @{username}
+                  {username}
                 </a>
                 <p className="text-[10px] font-medium text-muted uppercase tracking-widest mt-1">Organizer · {daysActive} day{daysActive > 1 ? 's' : ''} active</p>
               </div>

@@ -152,7 +152,7 @@ export default function AnalyticsTab({
                   className="inline-flex items-center gap-1.5 text-xs font-bold bg-neo-pink/10 text-neo-pink border border-neo-pink/30 px-3 py-1.5 rounded-full hover:bg-neo-pink/20 transition-colors"
                 >
                   <Radio className="w-3.5 h-3.5 animate-pulse" />
-                  LIVE: @{b.username || b.email}
+                  LIVE: {b.username || b.email}
                 </a>
               ))
             ) : (
@@ -390,7 +390,7 @@ export default function AnalyticsTab({
                             onClick={() => onInspectUser(sess.email!)}
                             className="font-semibold text-sm text-foreground hover:text-neo-pink truncate text-left cursor-pointer"
                           >
-                            {sess.username ? `@${sess.username}` : sess.email}
+                            {sess.username ? sess.username : sess.email}
                           </button>
                         ) : (
                           <span className="font-medium text-sm text-muted truncate">
@@ -465,12 +465,12 @@ export default function AnalyticsTab({
                           onClick={() => onInspectUser(ev.actorEmail!)}
                           className="hover:text-foreground underline decoration-dotted cursor-pointer"
                         >
-                          {ev.actorUsername ? `@${ev.actorUsername}` : ev.actorEmail}
+                          {ev.actorUsername ? ev.actorUsername : ev.actorEmail}
                         </button>
                       ) : (
-                        <span>{ev.actorUsername ? `@${ev.actorUsername}` : 'Guest'}</span>
+                        <span>{ev.actorUsername ? ev.actorUsername : 'Guest'}</span>
                       )}
-                      {ev.targetUsername && <span>→ @{ev.targetUsername}</span>}
+                      {ev.targetUsername && <span>→ {ev.targetUsername}</span>}
                       {ev.label && <span className="text-foreground/70 truncate">· {ev.label}</span>}
                     </div>
                   </div>
@@ -490,7 +490,7 @@ export default function AnalyticsTab({
         <BreakdownCard title="Top Clicked Elements" items={breakdowns.topClicks} emptyText="No clicks recorded yet" />
         <BreakdownCard
           title="Most Active Creators"
-          items={breakdowns.topCreators.map((c) => ({ name: `@${c.name}`, count: c.count }))}
+          items={breakdowns.topCreators.map((c) => ({ name: c.name, count: c.count }))}
           emptyText="No creator activity yet"
         />
         <BreakdownCard title="Event Breakdown" items={breakdowns.topEvents} emptyText="No events yet" />

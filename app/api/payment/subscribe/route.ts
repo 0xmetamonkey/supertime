@@ -118,11 +118,11 @@ export async function POST(req: NextRequest) {
           if (buyerEmail) {
             await sendEmail({
               to: buyerEmail,
-              subject: `Believer Circle: You're backing @${creatorUsername} 🎉`,
+              subject: `Believer Circle: You're backing ${creatorUsername}`,
               html: `
                 <div style="font-family: -apple-system, sans-serif; max-width: 500px; margin: 40px auto; padding: 32px; border: 1px solid #e5e7eb; border-radius: 12px;">
                   <h2 style="font-size: 18px;">Welcome to the Believer Circle!</h2>
-                  <p>You now have 30 days of exclusive access to <strong>@${creatorUsername}</strong>'s locked Feast posts.</p>
+                  <p>You now have 30 days of exclusive access to <strong>${creatorUsername}</strong>'s locked Feast posts.</p>
                   <a href="${baseUrl}/${creatorUsername}" style="display: block; text-align: center; background: #111827; color: #ffffff; text-decoration: none; padding: 12px; border-radius: 8px;">
                     Read the Feast
                   </a>

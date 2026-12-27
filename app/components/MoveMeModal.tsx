@@ -224,15 +224,15 @@ export default function MoveMeModal({
       }
 
       const moveDesc = activeDestination
-        ? `Move @${username} → ${activeDestination}`
-        : `Move @${username}`;
+        ? `Move ${username} → ${activeDestination}`
+        : `Move ${username}`;
 
       const options = {
         key: order.keyId,
         amount: order.amount,
         currency: order.currency,
         order_id: order.orderId,
-        name: `Move @${username}`,
+        name: `Move ${username}`,
         description: `₹${parsedAmount} · ${moveDesc}`,
         handler: async (response: RazorpaySuccessResponse) => {
           try {
@@ -330,7 +330,7 @@ export default function MoveMeModal({
                 </div>
                 <div>
                   <h3 className="text-base font-semibold text-foreground flex items-center gap-1.5">
-                    <span>Move @{username}</span>
+                    <span>Move {username}</span>
                     {activeDirection === 'inward' ? (
                       <Compass className="w-4 h-4 text-amber-500" />
                     ) : (
@@ -599,7 +599,7 @@ export default function MoveMeModal({
                   </div>
                 ) : (
                   <div className="mb-5 p-3.5 rounded-2xl bg-background border border-border/70 text-xs text-muted leading-relaxed">
-                    Back <strong className="text-foreground">@{username}</strong>{' '}
+                    Back <strong className="text-foreground">{username}</strong>{' '}
                     on their next creative or physical move — whether it&apos;s
                     studio gear inwards or a ticket somewhere far outwards.
                   </div>
@@ -696,8 +696,8 @@ export default function MoveMeModal({
                         {amount && parseInt(amount, 10) > 0
                           ? activeDestination
                             ? `Send ₹${amount} toward ${activeDestination}`
-                            : `Send ₹${amount} to Move @${username}`
-                          : `Move @${username}`}
+                            : `Send ₹${amount} to Move ${username}`
+                          : `Move ${username}`}
                       </span>
                     </>
                   )}

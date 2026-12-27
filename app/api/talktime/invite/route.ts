@@ -75,7 +75,7 @@ export async function POST(req: NextRequest) {
     // Resolve username → email
     const targetEmail = await kv.get(`owner:${cleanUsername}`) as string | null;
     if (!targetEmail) {
-      return NextResponse.json({ error: `@${cleanUsername} not found on Supertime` }, { status: 404 });
+      return NextResponse.json({ error: `${cleanUsername} not found on Supertime` }, { status: 404 });
     }
 
     // Get sender's username for display
@@ -92,7 +92,7 @@ export async function POST(req: NextRequest) {
     // 1. Send email
     await sendEmail({
       to: targetEmail,
-      subject: `@${senderUsername} is inviting you to a TalkTime ⚡`,
+      subject: `${senderUsername} invited you to TalkTime`,
       html: `
         <!DOCTYPE html>
         <html>
@@ -117,7 +117,7 @@ export async function POST(req: NextRequest) {
               </div>
 
               <h1 style="color:#fff;font-size:24px;font-weight:800;margin:0 0 8px;letter-spacing:-0.5px;">
-                @${senderUsername} wants to talk
+                ${senderUsername} wants to talk
               </h1>
               <p style="color:#888;font-size:15px;margin:0 0 32px;line-height:1.6;">
                 You've been invited to a live TalkTime session — shared audio/video with a collaborative writing pad.
@@ -158,8 +158,8 @@ export async function POST(req: NextRequest) {
     // 3. Send push notification (if they have FCM token)
     await sendPushToUsername(
       cleanUsername,
-      `@${senderUsername} invited you to TalkTime ⚡`,
-      `"${title}" — tap to join now`,
+      `${senderUsername} invited you to TalkTime`,
+      `"${title}" — tap to join`,
       joinUrl,
     );
 

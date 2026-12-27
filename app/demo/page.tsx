@@ -66,8 +66,8 @@ const SCREENS: ScreenItem[] = [
     name: '⚡ Supertalks',
     route: '/supertalks',
     category: 'webrtc',
-    categoryLabel: 'LIVE WEBRTC',
-    description: '30-second spontaneous 1-on-1 video conversations with WebRTC P2P matching queue.',
+    categoryLabel: 'LIVE VIDEO',
+    description: '30-second spontaneous 1-on-1 video conversations with instant live matching queue.',
     components: ['SupertalksClient', 'Agora RTC', 'P2P Matcher'],
     file: 'app/supertalks/page.tsx',
     testable: true,
@@ -328,8 +328,8 @@ export default function DemoPage() {
     let title = '';
     let desc = '';
     if (type === 'tip') {
-      title = '⚡ ₹250 Tip Received!';
-      desc = 'From @0xmetamonkey for your TalkTime podcast.';
+      title = '₹250 Tip Received!';
+      desc = 'From 0xmetamonkey for your TalkTime podcast.';
     } else if (type === 'call') {
       title = '📞 Incoming Supercall Ring';
       desc = 'Fan requesting 30m paid session (₹100/30m).';
@@ -625,7 +625,7 @@ export default function DemoPage() {
 
                   <p className="text-xs text-neutral-400 mt-2 max-w-[220px] leading-relaxed">
                     {simulatedTab === 'home' && 'Webcam selfie preview, claim bar, and creator roster.'}
-                    {simulatedTab === 'supertalks' && '30s spontaneous 1-on-1 video conversations via WebRTC.'}
+                    {simulatedTab === 'supertalks' && '30s spontaneous 1-on-1 video conversations in your browser.'}
                     {simulatedTab === 'inbox' && 'Chat channels and unread message indicators powered by Ably.'}
                     {simulatedTab === 'backstage' && 'Creator earnings (₹), calendar bookings, and settings.'}
                     {simulatedTab === 'studio' && 'Overview stats, wallet ledger, and bookings.'}
@@ -1376,7 +1376,7 @@ export default function DemoPage() {
             </div>
 
             <p className="text-xs text-neutral-300 leading-relaxed">
-              Invite anyone to join your private live split-screen room. You&apos;ll get instant WebRTC audio/video and a synced collaborative pad.
+              Invite anyone to join your private live split-screen room. You&apos;ll get instant browser audio/video and a synced collaborative pad.
             </p>
 
             <div className="bg-neutral-950 border border-white/10 p-3 rounded-xl flex items-center justify-between">

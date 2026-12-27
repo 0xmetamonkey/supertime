@@ -92,7 +92,7 @@ export default function BroadcastViewer({
 
   useCallKeepAlive({
     active: isConnected,
-    title: `@${creatorUsername} Live`,
+    title: `${creatorUsername} Live`,
     subtitle: 'Watching Live · Supertime',
     isMuted: isSpeakerOff,
     onHangUp: onLeave,

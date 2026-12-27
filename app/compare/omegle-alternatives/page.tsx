@@ -24,7 +24,7 @@ export const metadata: Metadata = {
 const COMPARISON_ROWS = [
   {
     feature: 'Access & Downloads',
-    supertime: '100% browser-based WebRTC (desktop & mobile; no APK/app download required)',
+    supertime: '100% browser-based video & voice (desktop & mobile; no APK/app download required)',
     ometv: 'Web browser plus dedicated Android & iOS mobile applications',
     emerald: 'Web browser and mobile web interface',
   },
@@ -69,7 +69,7 @@ const COMPARISON_ROWS = [
 const FAQS = [
   {
     q: 'Which Omegle alternative works best without downloading an app?',
-    a: 'Supertime (Free Supertalk) and Emerald Chat both work directly in a desktop or mobile browser without requiring a native app download. Supertime runs purely on browser-native WebRTC and adds 30-second deliberate round timers.',
+    a: 'Supertime (Free Supertalk) and Emerald Chat both work directly in a desktop or mobile browser without requiring a native app download. Supertime runs purely inside the browser and adds 30-second deliberate round timers.',
   },
   {
     q: 'When should someone choose OmeTV or Emerald Chat vs Supertime?',
@@ -160,7 +160,7 @@ export default function CompareOmegleAlternativesPage() {
           <div className="rounded-2xl border border-border bg-surface p-6 space-y-2.5">
             <h3 className="text-base font-semibold text-foreground">Best if you choose Supertime</h3>
             <p className="text-sm text-muted leading-relaxed">
-              Ideal when you want zero-download browser WebRTC, structured 30-second rounds with <span className="font-mono text-foreground">+time</span> extensions, verified accounts, monochrome cinema looks, or optional paid 1:1 creator handles.
+              Ideal when you want zero-download browser video, structured 30-second rounds with <span className="font-mono text-foreground">+time</span> extensions, verified accounts, monochrome cinema looks, or optional paid 1:1 creator handles.
             </p>
           </div>
           <div className="rounded-2xl border border-border bg-surface p-6 space-y-2.5">
