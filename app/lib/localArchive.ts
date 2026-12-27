@@ -50,7 +50,18 @@ export async function saveLocalRecording(item: LocalArchiveItem): Promise<void> 
       const tx = db.transaction(STORE_NAME, 'readwrite');
       tx.objectStore(STORE_NAME).put(item);
       tx.oncomplete = () => resolve();
-      tx.onerror = () => reject(tx.error || new Error('Failed to save recording locally.'));
+      tx.onerror = () => {
+        const err = tx.error;
+        if (err && (err.name === 'QuotaExceededError' || err.name === 'NS_ERROR_DOM_QUOTA_REACHED')) {
+          reject(
+            new Error(
+              'Browser archive storage is full. Tap "Save file" to export directly to your device or clear older takes.'
+            )
+          );
+          return;
+        }
+        reject(err || new Error('Failed to save recording locally.'));
+      };
     });
   } finally {
     db.close();
@@ -143,20 +154,8 @@ export async function downloadLocalBlob(blob: Blob, title: string, mimeType: str
     .trim();
   const normalizedBlob = blob.type === cleanMime ? blob : new Blob([blob], { type: cleanMime });
 
-  // Prefer native Share Sheet on mobile (Android/iOS) so "Save to Device / Photos / Files" works reliably
-  if (typeof navigator !== 'undefined' && typeof navigator.share === 'function' && typeof File !== 'undefined') {
-    try {
-      const file = new File([normalizedBlob], filename, { type: cleanMime });
-      if (typeof navigator.canShare === 'function' && navigator.canShare({ files: [file] })) {
-        await navigator.share({ files: [file], title: filename });
-        return;
-      }
-    } catch (err) {
-      // User dismissed share sheet -> don't force fallback download
-      if (err instanceof Error && err.name === 'AbortError') return;
-    }
-  }
-
+  // Always trigger a direct browser file save (<a download>) so Android/desktop saves to Downloads
+  // instead of only opening the OS Share sheet.
   const url = URL.createObjectURL(normalizedBlob);
   const anchor = document.createElement('a');
   anchor.href = url;
@@ -170,6 +169,33 @@ export async function downloadLocalBlob(blob: Blob, title: string, mimeType: str
     // Android DownloadManager reads blob URLs asynchronously; keep alive long enough to finish
     URL.revokeObjectURL(url);
   }, 60_000);
+}
+
+export async function shareLocalBlob(blob: Blob, title: string, mimeType: string, mode: 'video' | 'audio'): Promise<boolean> {
+  if (typeof navigator === 'undefined' || typeof navigator.share !== 'function' || typeof File === 'undefined') {
+    return false;
+  }
+  const ext = resolveRecordingExtension(mimeType, mode);
+  const safeBase =
+    (title || `supertime-${mode}`)
+      .toLowerCase()
+      .replace(/[^a-z0-9-_]+/g, '-')
+      .replace(/^-+|-+$/g, '')
+      .slice(0, 60) || `supertime-${mode}`;
+  const filename = `${safeBase}.${ext}`;
+  const cleanMime = (mimeType || blob.type || (mode === 'video' ? 'video/mp4' : 'audio/mp4'))
+    .split(';')[0]
+    .trim();
+  const file = new File([blob], filename, { type: cleanMime });
+  if (typeof navigator.canShare === 'function' && navigator.canShare({ files: [file] })) {
+    try {
+      await navigator.share({ files: [file], title: filename });
+      return true;
+    } catch (err) {
+      if (err instanceof Error && err.name === 'AbortError') return true;
+    }
+  }
+  return false;
 }
 
 export function formatBytes(bytes: number): string {
