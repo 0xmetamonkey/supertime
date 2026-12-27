@@ -1307,7 +1307,7 @@ export default function CreatorClient({
             </button>
           </div>
 
-          {/* Action Row: Move Me & Net Worth Buttons */}
+          {/* Action Row: Move Me */}
           <div className="flex items-center justify-center flex-wrap gap-2 mb-6">
             <button
               onClick={() => setIsMoveMeModalOpen(true)}
@@ -1327,15 +1327,6 @@ export default function CreatorClient({
               {moveMe?.destination && (
                 <span className="text-muted max-w-[140px] truncate">· {moveMe.destination}</span>
               )}
-            </button>
-
-            <button
-              onClick={() => setShowNetWorthModal(true)}
-              className="flex items-center gap-1.5 px-4 py-2 rounded-full text-xs font-semibold bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/20 hover:bg-amber-500/20 hover:border-amber-500/30 transition-all duration-150 active:scale-95 shadow-2xs cursor-pointer group"
-              title={`View ${username}'s Net Worth & Artwork Market Valuations`}
-            >
-              <Coins className="w-3.5 h-3.5 text-amber-500 transition-transform group-hover:scale-110" />
-              <span>Net Worth</span>
             </button>
           </div>
         </div>
