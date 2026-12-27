@@ -44,6 +44,11 @@ const CLERK_SECRET_KEY = process.env.CLERK_SECRET_KEY;
 
 async function fetchClerkEmails() {
   if (!CLERK_SECRET_KEY || !CLERK_SECRET_KEY.startsWith('sk_live_')) {
+    const cachedPath = 'scripts/clerk-prod-emails.secret.json';
+    if (fs.existsSync(cachedPath)) {
+      const list = JSON.parse(fs.readFileSync(cachedPath, 'utf-8'));
+      return Array.isArray(list) ? list.map((e) => String(e).trim().toLowerCase()).filter(Boolean) : [];
+    }
     console.warn('WARN: Production CLERK_SECRET_KEY (sk_live_*) not found in local env.');
     return [];
   }

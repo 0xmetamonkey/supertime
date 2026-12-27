@@ -16,7 +16,9 @@ export const metadata: Metadata = {
 };
 
 export default function DownloadPage() {
-  const configuredApkUrl = process.env.NEXT_PUBLIC_ANDROID_APK_URL?.trim() || '';
+  const configuredApkUrl =
+    process.env.NEXT_PUBLIC_ANDROID_APK_URL?.trim() ||
+    'https://c5mwiz0qva0eicaw.public.blob.vercel-storage.com/releases/Supertime-v1.0.1.apk';
   const playStoreUrl = process.env.NEXT_PUBLIC_PLAY_STORE_URL?.trim() || '';
 
   return (

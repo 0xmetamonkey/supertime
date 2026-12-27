@@ -78,6 +78,9 @@ mobile/modules/*/android/.kotlin/
 mobile/modules/*/ios/build/
 
 *.secret*
+*.keystore
+*.jks
+keystore.properties
 *monkey-keys*
 *.apk
 
