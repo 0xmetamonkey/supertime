@@ -67,6 +67,9 @@ function BottomNavContent() {
     pathname?.startsWith('/supertalks') ||
     pathname?.startsWith('/talktime') ||
     pathname?.startsWith('/live') ||
+    pathname?.startsWith('/call') ||
+    pathname?.startsWith('/supercall') ||
+    pathname?.startsWith('/room') ||
     pathname?.startsWith('/studio/room') ||
     pathname?.startsWith('/chat') ||
     isProfileRoute ||
