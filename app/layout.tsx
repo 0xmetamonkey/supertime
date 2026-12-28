@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import { Inter } from "next/font/google";
+import { GlobalCallProvider } from "./components/SuperCall/GlobalCallContext";
 import "./globals.css";
 
 const inter = Inter({
@@ -239,7 +240,7 @@ export default function RootLayout({
             <ThemeProvider>
               <LanguageProvider>
                 <WalletProvider>
-                  {children}
+                  <GlobalCallProvider>{children}</GlobalCallProvider>
                   <BottomNav />
                   <Suspense fallback={null}>
                     <GlobalChatListenerWrapper />

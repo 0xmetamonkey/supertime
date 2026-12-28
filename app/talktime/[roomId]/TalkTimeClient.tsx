@@ -83,66 +83,10 @@ function TalkTimeRoom({
   }
 
   return (
-    <div className="min-h-screen bg-background text-foreground font-sans flex flex-col overflow-hidden">
-
-      {/* Ambient background */}
-      <div className="fixed inset-0 overflow-hidden pointer-events-none z-0">
-        <div className="absolute top-[-15%] right-[-10%] w-[50%] h-[60%] bg-violet-600/8 blur-[140px] rounded-full" />
-        <div className="absolute bottom-[-15%] left-[-10%] w-[50%] h-[60%] bg-rose-500/6 blur-[140px] rounded-full" />
-      </div>
-
-      {/* TOP BAR */}
-      <header className="relative z-50 flex items-center justify-between px-5 py-3 bg-background/70 backdrop-blur-xl border-b border-border/50">
-
-        <div className="flex items-center gap-3">
-          <div className="flex items-center gap-2">
-            <div className="w-8 h-8 bg-surface border border-border rounded-lg flex items-center justify-center shadow-sm">
-              <Zap className="w-4 h-4 text-yellow-500 fill-current" />
-            </div>
-            <div>
-              <div className="flex items-center gap-2">
-                <span className="text-sm font-bold tracking-tight">{sessionTitle}</span>
-                <div className="flex items-center gap-1 px-2 py-0.5 bg-red-500/10 border border-red-500/20 rounded-full">
-                  <div className="w-1.5 h-1.5 bg-red-500 rounded-full animate-pulse shadow-[0_0_6px_rgba(239,68,68,0.8)]" />
-                  <span className="text-[9px] font-bold text-red-500 uppercase tracking-widest">Live</span>
-                </div>
-              </div>
-              <p className="text-[10px] text-muted font-medium">{formatTime(elapsed)} · with {creatorUsername}</p>
-            </div>
-          </div>
-        </div>
-
-        <div className="flex items-center gap-2">
-          {/* Share invite button */}
-          <button
-            onClick={copyInvite}
-            className="flex items-center gap-2 px-3 py-1.5 bg-violet-500/10 border border-violet-500/30 rounded-xl text-violet-400 text-xs font-semibold hover:bg-violet-500/20 transition-all"
-          >
-            {copied ? <Check className="w-3.5 h-3.5" /> : <Link2 className="w-3.5 h-3.5" />}
-            {copied ? 'Copied!' : 'Invite Link'}
-          </button>
-
-          {/* Leave */}
-          <button
-            onClick={handleLeave}
-            className="flex items-center gap-2 px-3 py-1.5 bg-red-500/10 border border-red-500/20 rounded-xl text-red-400 text-xs font-semibold hover:bg-red-500/20 transition-all"
-          >
-            <LogOut className="w-3.5 h-3.5" />
-            Leave
-          </button>
-        </div>
-      </header>
-
-      {/* MAIN CONTENT */}
-      <main className="relative z-10 flex-1 flex flex-col lg:flex-row gap-0 overflow-hidden">
-
-        {/* LEFT — Video/Audio Call */}
-        <div className="lg:w-[42%] flex-shrink-0 flex flex-col bg-black relative min-h-[280px] lg:min-h-0">
-          {/* Podcast-style overlay badge */}
-          <div className="absolute top-4 left-4 z-20 flex items-center gap-2 px-3 py-1.5 bg-black/60 backdrop-blur-xl border border-white/10 rounded-xl">
-            <Radio className="w-3.5 h-3.5 text-rose-400 animate-pulse" />
-            <span className="text-[11px] font-bold text-white/90 tracking-wide">ON AIR</span>
-          </div>
+    <div className="h-[100dvh] w-screen bg-black text-foreground font-sans flex flex-col overflow-hidden overscroll-none">
+      {/* MAIN CONTENT — Full-screen Call */}
+      <main className="relative z-10 flex-1 flex flex-col overflow-hidden">
+        <div className="w-full flex-1 flex flex-col bg-black relative min-h-0">
           <CallStage
             channelName={roomId}
             uid={uid}
@@ -150,23 +94,6 @@ function TalkTimeRoom({
             isCreator={isHost}
             onDisconnect={handleLeave}
           />
-        </div>
-
-        {/* DIVIDER — only on desktop */}
-        <div className="hidden lg:block w-px bg-border/50 flex-shrink-0" />
-
-        {/* RIGHT — Shared Pad */}
-        <div className="flex-1 flex flex-col min-h-0 p-4 lg:p-6">
-          <div className="flex-1 min-h-0">
-            <SharedOmniPad
-              roomId={roomId}
-              participantName={participantName}
-              isHost={isHost}
-              publish={publish}
-              subscribe={subscribe}
-              initialText={initialText}
-            />
-          </div>
         </div>
       </main>
     </div>
