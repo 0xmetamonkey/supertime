@@ -66,10 +66,11 @@ function BottomNavContent() {
     pathname?.startsWith('/hourglass') ||
     pathname?.startsWith('/supertalks') ||
     pathname?.startsWith('/talktime') ||
+    pathname?.startsWith('/live') ||
     pathname?.startsWith('/studio/room') ||
     pathname?.startsWith('/chat') ||
     isProfileRoute ||
-    (pathname === '/dashboard' && currentTab === 'inbox' && Boolean(chatTo));
+    (pathname === '/dashboard' && currentTab === 'inbox');
 
   if (isImmersiveMode) {
     return null;
