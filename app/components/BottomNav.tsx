@@ -5,6 +5,7 @@ import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { motion } from 'framer-motion';
 import { Home, Rss, MessageSquare, LayoutDashboard, Plus } from 'lucide-react';
 import { useAuth } from '@clerk/nextjs';
+import { useGlobalCall } from './SuperCall/GlobalCallContext';
 
 const NON_PROFILE_SEGMENTS = new Set([
   'about',
@@ -46,6 +47,7 @@ function BottomNavContent() {
   const pathname = usePathname();
   const searchParams = useSearchParams();
   const { isSignedIn } = useAuth();
+  const { activeCall } = useGlobalCall();
 
   useEffect(() => {
     router.prefetch('/');
@@ -61,6 +63,7 @@ function BottomNavContent() {
 
   // Hide bottom nav on immersive screens, active chat threads, and public profile pages
   const isImmersiveMode =
+    Boolean(activeCall) ||
     pathname?.startsWith('/admin') ||
     pathname?.startsWith('/roulette') ||
     pathname?.startsWith('/hourglass') ||
