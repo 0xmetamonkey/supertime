@@ -559,9 +559,23 @@ export default function WebRTCCallStage({
 
       {/* Error banner */}
       {errorMessage && (
-        <div className="absolute top-16 z-30 flex items-center gap-2 px-4 py-2 rounded-xl bg-red-500/90 text-white text-xs font-medium shadow-lg">
-          <WifiOff className="w-4 h-4" />
-          <span>{errorMessage}</span>
+        <div className="absolute top-16 left-4 right-4 z-30 flex flex-col sm:flex-row items-center justify-center gap-2 px-4 py-3 rounded-2xl bg-red-500/90 text-white text-xs font-medium shadow-lg text-center">
+          <div className="flex items-center gap-2">
+            <WifiOff className="w-4 h-4 flex-shrink-0" />
+            <span>{errorMessage}</span>
+          </div>
+          <button
+            type="button"
+            onClick={() => {
+              setErrorMessage(null);
+              initLocalStream().catch((err: any) =>
+                setErrorMessage(err?.message || 'Camera/microphone permission denied.')
+              );
+            }}
+            className="px-3 py-1 rounded-full bg-white text-black font-semibold text-xs hover:bg-white/90 transition"
+          >
+            Allow Camera &amp; Mic
+          </button>
         </div>
       )}
 
@@ -588,12 +602,12 @@ export default function WebRTCCallStage({
 
       {/* Minimal Controls */}
       <div
-        className={`absolute bottom-6 z-20 flex flex-col items-center gap-2 transition-opacity duration-300 ${
+        className={`absolute bottom-4 pb-[env(safe-area-inset-bottom)] z-20 flex flex-col items-center gap-2 max-w-[calc(100vw-1.5rem)] transition-opacity duration-300 ${
           !isIdle || showMoreMenu ? 'opacity-100' : 'opacity-0 pointer-events-none'
         }`}
       >
         {showMoreMenu && (
-          <div className="flex items-center gap-2 px-3 py-2 rounded-full bg-black/80 backdrop-blur-xl border border-white/15 shadow-2xl">
+          <div className="flex flex-wrap items-center justify-center gap-2 px-3 py-2 rounded-2xl sm:rounded-full bg-black/85 backdrop-blur-xl border border-white/15 shadow-2xl max-w-[calc(100vw-1.5rem)]">
             <CameraMicSettingsButton
               menuPlacement="top"
               mode={isVideo ? 'video' : 'audio'}

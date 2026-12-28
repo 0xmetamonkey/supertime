@@ -83,7 +83,7 @@ function TalkTimeRoom({
   }
 
   return (
-    <div className="h-[100dvh] w-screen bg-black text-foreground font-sans flex flex-col overflow-hidden overscroll-none">
+    <div className="fixed inset-0 h-[100dvh] w-full bg-black text-foreground font-sans flex flex-col overflow-hidden overscroll-none">
       {/* MAIN CONTENT — Full-screen Call */}
       <main className="relative z-10 flex-1 flex flex-col overflow-hidden">
         <div className="w-full flex-1 flex flex-col bg-black relative min-h-0">
