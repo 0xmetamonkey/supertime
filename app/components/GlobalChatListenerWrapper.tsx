@@ -1,8 +1,6 @@
 import { auth, currentUser } from "@clerk/nextjs/server";
 import { resolveUsername } from "../actions";
-import GlobalChatListener from "./GlobalChatListener";
-import { PushNotificationManager } from "./PushNotificationManager";
-import GlobalStudioRecorder from "../dashboard/GlobalStudioRecorder";
+import DeferredGlobalShell from "./DeferredGlobalShell";
 
 export default async function GlobalChatListenerWrapper() {
   let authResult;
@@ -32,11 +30,5 @@ export default async function GlobalChatListenerWrapper() {
   }
   const username = resolvedUsername || (email ? email.split('@')[0] : '');
 
-  return (
-    <>
-      <PushNotificationManager userId={username} />
-      <GlobalChatListener username={username} />
-      <GlobalStudioRecorder username={username} />
-    </>
-  );
+  return <DeferredGlobalShell username={username} />;
 }

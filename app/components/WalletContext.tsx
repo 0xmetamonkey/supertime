@@ -10,6 +10,7 @@ import {
 } from '@/app/lib/networth';
 
 const CURRENCY_STORAGE_KEY = 'supertime_currency';
+const WALLET_CACHE_KEY = 'supertime_wallet_cache_v1';
 
 export interface WalletContextValue {
   balance: number;
@@ -100,6 +101,18 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
       setPlan(data.plan ?? null);
       setIsPro(Boolean(data.isPro));
       setLoaded(true);
+      try {
+        localStorage.setItem(
+          WALLET_CACHE_KEY,
+          JSON.stringify({
+            balance: typeof data.balance === 'number' ? data.balance : 0,
+            withdrawable: typeof data.withdrawable === 'number' ? data.withdrawable : 0,
+            isCreator: Boolean(data.isCreator),
+            plan: data.plan ?? null,
+            isPro: Boolean(data.isPro),
+          })
+        );
+      } catch {}
     } catch (e) {
       console.error('[WalletProvider] Failed to fetch wallet:', e);
     } finally {
@@ -116,8 +129,31 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
       setPlan(null);
       setIsPro(false);
       setLoaded(false);
+      try {
+        localStorage.removeItem(WALLET_CACHE_KEY);
+      } catch {}
       return;
     }
+
+    // Hydrate cached wallet snapshot immediately so the header/UI feels instant
+    try {
+      const raw = localStorage.getItem(WALLET_CACHE_KEY);
+      if (raw) {
+        const cached = JSON.parse(raw) as {
+          balance?: number;
+          withdrawable?: number;
+          isCreator?: boolean;
+          plan?: string | null;
+          isPro?: boolean;
+        };
+        if (typeof cached.balance === 'number') setBalance(cached.balance);
+        if (typeof cached.withdrawable === 'number') setWithdrawable(cached.withdrawable);
+        if (typeof cached.isCreator === 'boolean') setIsCreator(cached.isCreator);
+        if (cached.plan !== undefined) setPlan(cached.plan);
+        if (typeof cached.isPro === 'boolean') setIsPro(cached.isPro);
+        setLoaded(true);
+      }
+    } catch {}
 
     refreshWallet();
 
