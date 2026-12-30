@@ -4,7 +4,7 @@ import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { Video, Camera, Mic, Sparkles, Globe, Lock } from 'lucide-react';
-import { useUser, useClerk, useSignIn } from "@clerk/nextjs";
+import { useUser, useClerk } from "@clerk/nextjs";
 import { checkAvailability, completeOnboarding } from './actions';
 import Header from './components/Header';
 import Footer from './components/Footer';
@@ -51,23 +51,6 @@ export default function LandingPageClient({
   const router = useRouter();
   const { user: clerkUser, isLoaded } = useUser();
   const { openSignIn } = useClerk();
-  const { signIn, isLoaded: isSignInLoaded } = useSignIn();
-
-  const handleGoogleAuth = async () => {
-    if (isSignInLoaded && signIn) {
-      try {
-        await signIn.authenticateWithRedirect({
-          strategy: 'oauth_google',
-          redirectUrl: '/sign-in/sso-callback',
-          redirectUrlComplete: '/dashboard',
-        });
-        return;
-      } catch (err) {
-        console.error('Google OAuth redirect error:', err);
-      }
-    }
-    openSignIn({ forceRedirectUrl: '/dashboard' });
-  };
 
   const [isPro, setIsPro] = useState(initialIsPro);
   const [username, setUsername] = useState('');
@@ -1138,75 +1121,144 @@ export default function LandingPageClient({
   return (
     <div className="min-h-screen bg-background text-foreground font-sans selection:bg-foreground selection:text-background antialiased transition-colors duration-300 flex flex-col justify-between">
       {/* Navigation */}
-      <div className="hidden md:block">
-        <Header />
-      </div>
+      <Header />
 
-      {/* Hero Section — Full Screen */}
-      <section className="min-h-dvh md:min-h-[calc(100dvh-57px)] py-6 sm:py-8 md:py-10 flex flex-col justify-center overflow-x-hidden">
+      {/* Hero Section — Balanced, Modern & Fit Within Viewport */}
+      <section className="py-6 sm:py-8 md:py-10 flex-1 flex flex-col justify-center overflow-x-hidden">
         <div className="w-full px-5 sm:px-8 md:px-12 max-w-5xl mx-auto">
 
           {/* ============================================================== */}
-          {/* SIGNED-OUT HERO STATE: Centered Hero + Google Auth             */}
+          {/* SIGNED-OUT HERO STATE: Left Content + Right Claim Card        */}
           {/* ============================================================== */}
-          <div className="flex flex-col items-center text-center max-w-3xl mx-auto space-y-5">
-            <h1 className="text-3xl sm:text-5xl md:text-6xl font-extrabold tracking-tight text-foreground leading-[1.08]">
-              Your presence has value.<br />
-              Get paid to talk live.
-            </h1>
+          <div className="grid md:grid-cols-12 gap-8 lg:gap-12 items-center">
+              {/* Left Column: Heading, Subtitle, Switcher, Button & Online Count */}
+              <div className="md:col-span-7 min-w-0 space-y-4">
+                <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-surface border border-border text-xs font-semibold text-muted shadow-2xs">
+                  <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
+                  <span>Monetize your time & presence directly</span>
+                </div>
 
-            <p className="text-sm sm:text-base md:text-lg text-muted leading-relaxed max-w-xl mx-auto">
-              Claim your custom link, set your rate per minute or session, and host 1:1 video calls with clients, fans, and peers. Direct browser HD calls, upfront payments, and 24h UPI payouts.
-            </p>
+                <h1 className="text-[26px] sm:text-4xl md:text-5xl font-extrabold tracking-tight text-foreground leading-[1.1]">
+                  Your presence has value.<br />
+                  Get paid to talk live.
+                </h1>
 
-            {/* Primary Google Auth Action */}
-            <div className="w-full max-w-xs pt-2">
-              {!isLoggedIn ? (
-                <button
-                  type="button"
-                  onClick={handleGoogleAuth}
-                  className="w-full flex items-center justify-center gap-2.5 py-3.5 px-6 rounded-2xl bg-surface border border-border text-foreground font-semibold text-sm hover:bg-zinc-50 dark:hover:bg-zinc-800/80 hover:border-foreground/30 active:scale-[0.99] transition-all cursor-pointer shadow-sm"
-                >
-                  <svg className="w-4 h-4 shrink-0" viewBox="0 0 24 24" aria-hidden="true">
-                    <path
-                      d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"
-                      fill="#4285F4"
-                    />
-                    <path
-                      d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"
-                      fill="#34A853"
-                    />
-                    <path
-                      d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l2.85-2.22.81-.62z"
-                      fill="#FBBC05"
-                    />
-                    <path
-                      d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z"
-                      fill="#EA4335"
-                    />
-                  </svg>
-                  <span>Continue with Google</span>
-                </button>
-              ) : (
-                <Link
-                  href="/dashboard"
-                  className="w-full flex items-center justify-center gap-2 py-3.5 px-6 rounded-2xl bg-foreground text-background font-semibold text-sm hover:opacity-90 active:scale-[0.99] transition-all shadow-sm"
-                >
-                  Go to Dashboard
-                </Link>
-              )}
-            </div>
+                <p className="text-sm sm:text-base text-muted leading-relaxed max-w-md">
+                  Claim your custom link, set your rate per minute or session, and host 1:1 video calls with clients, fans, and peers. Direct browser HD calls, upfront payments, and 24h UPI payouts.
+                </p>
 
-            {/* Discovery */}
-            {onlineCount !== null && onlineCount > 0 && (
-              <div className="flex flex-wrap items-center justify-center gap-2 text-xs text-muted pt-1">
-                <span className="flex items-center gap-1.5 font-medium text-emerald-600 dark:text-emerald-400">
-                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
-                  {`${onlineCount.toLocaleString()} live now`}
-                </span>
+                {/* Primary Action Buttons */}
+                <div className="flex flex-col sm:flex-row gap-2.5 max-w-md pt-1">
+                  <button
+                    type="button"
+                    onClick={scrollToClaim}
+                    className="flex-1 flex items-center justify-center gap-2 py-3 px-5 rounded-2xl bg-black dark:bg-white text-white dark:text-black font-bold text-sm hover:opacity-90 active:scale-[0.99] transition-all cursor-pointer shadow-sm"
+                  >
+                    <span>Claim Your Link</span>
+                  </button>
+
+                  <Link
+                    href={supertalksHref}
+                    className="flex items-center justify-center gap-2 py-3 px-4 rounded-2xl bg-surface border border-border text-foreground font-semibold text-xs hover:border-foreground/30 transition-all cursor-pointer shrink-0"
+                  >
+                    <Video className="w-3.5 h-3.5 text-muted" />
+                    <span>Try Free Supertalk</span>
+                  </Link>
+                </div>
+
+                {/* Discovery */}
+                <div className="flex flex-wrap items-center gap-2 text-xs text-muted max-w-sm px-1 pt-0.5">
+                  {onlineCount !== null && onlineCount > 0 && (
+                    <>
+                      <span className="flex items-center gap-1.5 font-medium text-emerald-600 dark:text-emerald-400">
+                        <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
+                        {`${onlineCount.toLocaleString()} live now`}
+                      </span>
+                      <span>·</span>
+                    </>
+                  )}
+                  <Link href="/explore" className="hover:text-foreground underline underline-offset-2 font-medium">
+                    Explore artists
+                  </Link>
+                </div>
               </div>
-            )}
-          </div>
+
+              {/* Right Column: Claim Handle Card */}
+              <div className="md:col-span-5 min-w-0 flex justify-center">
+                <div className="w-full max-w-sm p-5 sm:p-6 rounded-3xl bg-surface border border-border shadow-xs space-y-4">
+                  <div>
+                    <div className="text-xs font-semibold text-muted uppercase tracking-wider mb-1">
+                      Claim your personal link
+                    </div>
+                    <p className="text-xs text-muted leading-relaxed">
+                      Reserve your personal handle for direct paid calls, bookings, and live presence.
+                    </p>
+                  </div>
+
+                  {!isLoggedIn && (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => openSignIn({ forceRedirectUrl: '/dashboard' })}
+                        className="w-full flex items-center justify-center gap-2.5 py-2.5 px-4 rounded-xl bg-background border border-border text-foreground font-semibold text-xs hover:bg-zinc-50 dark:hover:bg-zinc-800/80 hover:border-foreground/30 active:scale-[0.99] transition-all cursor-pointer shadow-2xs"
+                      >
+                        <svg className="w-4 h-4 shrink-0" viewBox="0 0 24 24" aria-hidden="true">
+                          <path
+                            d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"
+                            fill="#4285F4"
+                          />
+                          <path
+                            d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"
+                            fill="#34A853"
+                          />
+                          <path
+                            d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l2.85-2.22.81-.62z"
+                            fill="#FBBC05"
+                          />
+                          <path
+                            d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z"
+                            fill="#EA4335"
+                          />
+                        </svg>
+                        <span>Continue with Google</span>
+                      </button>
+
+                      <div className="relative flex items-center py-0.5">
+                        <div className="flex-grow border-t border-border" />
+                        <span className="shrink-0 mx-3 text-[11px] font-medium text-muted uppercase tracking-wider">or</span>
+                        <div className="flex-grow border-t border-border" />
+                      </div>
+                    </>
+                  )}
+
+                  <form onSubmit={handleSubmit} className="w-full">
+                    <div className="flex items-center bg-background border border-border rounded-xl overflow-hidden focus-within:border-foreground transition-all p-1 shadow-xs">
+                      <span className="text-muted text-[11px] sm:text-xs font-medium pl-2 sm:pl-2.5 select-none shrink-0">supertime.wtf/</span>
+                      <input
+                        ref={claimInputRef}
+                        type="text"
+                        value={username}
+                        onChange={(e) => setUsername(e.target.value.toLowerCase().replace(/[^a-z0-9_]/g, ''))}
+                        placeholder="yourname"
+                        className="flex-1 bg-transparent border-none outline-none text-foreground font-medium text-xs placeholder:text-muted/50 px-1.5 py-2 min-w-0"
+                      />
+                      <button
+                        type="submit"
+                        disabled={!username || loading}
+                        className="bg-black dark:bg-white text-white dark:text-black text-xs font-semibold px-3 py-1.5 rounded-lg hover:opacity-90 disabled:opacity-40 transition-all shrink-0 cursor-pointer"
+                      >
+                        {loading ? '...' : 'Claim'}
+                      </button>
+                    </div>
+                    {error && (
+                      <div className="text-xs font-medium text-red-500 pt-1.5 pl-1">
+                        {error}
+                      </div>
+                    )}
+                  </form>
+                </div>
+              </div>
+            </div>
 
         </div>
       </section>
