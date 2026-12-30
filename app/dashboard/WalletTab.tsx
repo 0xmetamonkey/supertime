@@ -67,7 +67,7 @@ export default function WalletTab({ withdrawable, balance, username = '' }: Wall
             if (verifyData.success) {
               customAlert({
                 title: 'Top Up Success',
-                message: 'Energy Loaded! Your credits are ready.',
+                message: 'Credits loaded! Your balance is ready.',
                 variant: 'success',
               }).then(() => {
                 window.location.reload();

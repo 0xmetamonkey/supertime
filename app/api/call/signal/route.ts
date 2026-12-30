@@ -92,46 +92,7 @@ export async function POST(req: NextRequest) {
 
       console.log(`[Signal API] Push result for ${normalizedTo}:`, pushResult);
 
-      let emailSent = false;
-      if (pushResult.sent === 0 && hasKV) {
-        try {
-          const targetEmail = await kv.get<string>(`owner:${normalizedTo}`);
-          if (targetEmail) {
-            const hostHeader =
-              req.headers.get('x-forwarded-host') || req.headers.get('host') || 'supertime.wtf';
-            const protocol = req.headers.get('x-forwarded-proto') || 'https';
-            const appUrl =
-              hostHeader.includes('localhost') || hostHeader.includes('127.0.0.1')
-                ? `http://${hostHeader}`
-                : `${protocol}://${hostHeader}`;
-            const answerParams = new URLSearchParams({
-              call_channel: channelName,
-              call_type: callType,
-              call_from: String(from || ''),
-              call_from_name: String(fromName || ''),
-              auto_answer: '1',
-            });
-            const answerUrl = `${appUrl}/studio?${answerParams.toString()}`;
-            const callerLabel = fromName || from || 'Someone';
-
-            const emailRes = await sendEmail({
-              to: targetEmail,
-              subject: `Incoming ${callType} call from ${callerLabel} on Supertime`,
-              html: `
-                <div style="font-family:-apple-system,BlinkMacSystemFont,'Inter',sans-serif;max-width:480px;margin:0 auto;padding:32px 24px;background:#0a0a0a;color:#ffffff;border-radius:20px;">
-                  <p style="font-size:12px;letter-spacing:0.1em;text-transform:uppercase;color:#a1a1aa;margin:0 0 12px;">Incoming ${callType.toUpperCase()} Call</p>
-                  <h1 style="font-size:22px;margin:0 0 12px;">${callerLabel} is calling you on Supertime</h1>
-                  <p style="font-size:14px;color:#d4d4d8;margin:0 0 24px;">Tap below to answer immediately, or enable notifications in your Supertime PWA so future calls ring straight on your screen.</p>
-                  <a href="${answerUrl}" style="display:inline-block;background:#22c55e;color:#000000;font-weight:700;text-decoration:none;padding:14px 24px;border-radius:12px;font-size:15px;">Answer Call</a>
-                </div>
-              `,
-            });
-            emailSent = Boolean(emailRes?.success);
-          }
-        } catch (emailErr) {
-          console.warn('[Signal API] Email fallback error:', emailErr);
-        }
-      }
+      const emailSent = false;
 
       void trackPlatformEvent({
         type: 'call_signal',

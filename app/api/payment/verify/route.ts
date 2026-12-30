@@ -75,7 +75,7 @@ export async function POST(req: NextRequest) {
       path: '/wallet',
       actorEmail: normalizedEmail,
       amount: amountInRupees,
-      label: `Wallet +${creditsToAdd} TKN`,
+      label: `Wallet +${creditsToAdd} Credits`,
     });
 
     return NextResponse.json({ success: true, newBalance: creditsToAdd });

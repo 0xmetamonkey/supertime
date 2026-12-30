@@ -40,9 +40,9 @@ export default function HowItWorks({ onClaimClick }: HowItWorksProps) {
       number: '04',
       title: 'Talk Live & Get Paid',
       handle: 'Direct in-browser HD calls',
-      badge: 'Instant Payouts',
+      badge: '24h UPI Payouts',
       icon: Zap,
-      description: 'No Zoom links or app downloads required. When a client books, payment is collected upfront and credited directly to your bank account.',
+      description: 'No Zoom links or app downloads required. When a client books, payment is collected upfront and settled via 24h UPI payouts.',
       color: 'from-amber-500/20 to-orange-500/10 text-amber-500'
     }
   ];
@@ -66,7 +66,7 @@ export default function HowItWorks({ onClaimClick }: HowItWorksProps) {
     {
       feature: 'Platform Take Rate',
       oldWay: '15% to 30% platform cuts + high agency overhead',
-      supertimeWay: 'Direct artist monetization with instant wallet withdrawal'
+      supertimeWay: 'Direct artist monetization with 24h UPI payouts'
     }
   ];
 

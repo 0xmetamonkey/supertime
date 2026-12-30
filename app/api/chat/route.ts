@@ -130,7 +130,7 @@ export async function POST(req: NextRequest) {
                 }
                 return NextResponse.json(
                   {
-                    error: `Direct messages to ${recipientUsername} cost ${dmRate} tokens. Top up your wallet to continue.`,
+                    error: `Direct messages to ${recipientUsername} cost ${dmRate} Credits. Top up your wallet to continue.`,
                     code: 'DM_PAYMENT_REQUIRED',
                     cost: dmRate,
                   },

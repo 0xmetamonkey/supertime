@@ -353,7 +353,12 @@ export default function DashboardClient({ session, username: initialUsername, ro
 
               <div className="space-y-4">
                 <button
-                  onClick={() => { setSelectedRole('creator'); setOnboardingStep(2); }}
+                  onClick={() => {
+                    setSelectedRole('creator');
+                    setClaimInput('');
+                    setClaimError('');
+                    setOnboardingStep(2);
+                  }}
                   className="w-full flex items-center p-4 border border-border rounded-xl hover:border-foreground hover:bg-foreground/5 transition-all text-left group"
                 >
                   <div className="w-12 h-12 bg-surface border border-border rounded-lg flex items-center justify-center group-hover:bg-foreground/10 transition-colors shrink-0 mr-4">
@@ -366,7 +371,12 @@ export default function DashboardClient({ session, username: initialUsername, ro
                 </button>
 
                 <button
-                  onClick={() => { setSelectedRole('fan'); setOnboardingStep(2); }}
+                  onClick={() => {
+                    setSelectedRole('fan');
+                    setClaimInput(`believer_${Math.random().toString(36).slice(2, 8)}`);
+                    setClaimError('');
+                    setOnboardingStep(2);
+                  }}
                   className="w-full flex items-center p-4 border border-border rounded-xl hover:border-foreground hover:bg-foreground/5 transition-all text-left group"
                 >
                   <div className="w-12 h-12 bg-surface border border-border rounded-lg flex items-center justify-center group-hover:bg-foreground/10 transition-colors shrink-0 mr-4">
@@ -386,7 +396,11 @@ export default function DashboardClient({ session, username: initialUsername, ro
           ) : (
             <>
               <h1 className="text-2xl font-bold text-foreground text-center mb-2">Choose your identity</h1>
-              <p className="text-muted text-center mb-8">This is your unique handle on Supertime.</p>
+              <p className="text-muted text-center mb-8">
+                {selectedRole === 'fan'
+                  ? 'We generated a default username for you — customize it or continue right away.'
+                  : 'This is your unique handle on Supertime.'}
+              </p>
 
               <div className="relative mb-6">
                 <span className="absolute left-4 top-1/2 -translate-y-1/2 text-muted font-medium text-lg">@</span>

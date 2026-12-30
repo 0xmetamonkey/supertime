@@ -170,13 +170,14 @@ async function fetchFeaturedCreators() {
     if (validPairs.length === 0) return [];
 
     const featured = await Promise.all(validPairs.map(async ({ username, email }) => {
-      // Execute 5 property queries in a single MGET batch per creator
-      const [profileImage, vRate, bio, role, displayName] = await kv.mget<[string | null, number | null, string | null, string | null, string | null]>(
+      // Execute 6 property queries in a single MGET batch per creator
+      const [profileImage, vRate, bio, role, displayName, isLive] = await kv.mget<[string | null, number | null, string | null, string | null, string | null, boolean | null]>(
         `user:${email}:profileImage`,
         `user:${email}:rate:video`,
         `user:${email}:bio`,
         `user:${email}:role`,
-        `user:${email}:displayName`
+        `user:${email}:displayName`,
+        `user:${email}:isLive`
       );
 
       return {
@@ -187,6 +188,7 @@ async function fetchFeaturedCreators() {
         time: "30 min",
         price: `₹${vRate || 100}`,
         image: profileImage || "",
+        isLive: Boolean(isLive),
         isReal: true
       };
     }));
@@ -223,13 +225,14 @@ async function fetchAllCreators() {
     if (validPairs.length === 0) return [];
 
     const creators = await Promise.all(validPairs.map(async ({ username, email }) => {
-      // Execute 5 property queries in a single MGET batch per creator
-      const [profileImage, vRate, bio, role, displayName] = await kv.mget<[string | null, number | null, string | null, string | null, string | null]>(
+      // Execute 6 property queries in a single MGET batch per creator
+      const [profileImage, vRate, bio, role, displayName, isLive] = await kv.mget<[string | null, number | null, string | null, string | null, string | null, boolean | null]>(
         `user:${email}:profileImage`,
         `user:${email}:rate:video`,
         `user:${email}:bio`,
         `user:${email}:role`,
-        `user:${email}:displayName`
+        `user:${email}:displayName`,
+        `user:${email}:isLive`
       );
 
       return {
@@ -240,6 +243,7 @@ async function fetchAllCreators() {
         time: "30 min",
         price: `₹${vRate || 100}`,
         image: profileImage || "",
+        isLive: Boolean(isLive),
         isReal: true
       };
     }));
@@ -255,7 +259,7 @@ export async function getAllCreators() {
   return unstable_cache(
     async () => fetchAllCreators(),
     ['all-creators'],
-    { revalidate: 300, tags: ['all-creators'] }
+    { revalidate: 10, tags: ['all-creators'] }
   )();
 }
 

@@ -670,10 +670,17 @@ nextjs-portal {
   color: var(--muted) !important;
 }
 
-.cl-modalContent button,
-.cl-modalContent button span,
+.cl-modalContent button:not(.cl-formButtonPrimary),
+.cl-modalContent button:not(.cl-formButtonPrimary) span,
 .cl-modalContent .cl-profileSectionPrimaryButton span {
   color: var(--foreground) !important;
+}
+
+.cl-modalContent .cl-formButtonPrimary,
+.cl-modalContent .cl-formButtonPrimary > span,
+.cl-modalContent .cl-formButtonPrimary span {
+  background-color: var(--foreground) !important;
+  color: var(--background) !important;
 }
 
 .cl-modalContent .cl-badge {

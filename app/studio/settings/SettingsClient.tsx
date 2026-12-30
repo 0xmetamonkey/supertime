@@ -171,7 +171,7 @@ export default function SettingsClient({
     ) {
       customAlert({
         title: 'Invalid Per-Minute Rate',
-        message: 'Video and Audio rates must be between 10 and 1,000,000 tokens per minute.',
+        message: 'Video and Audio rates must be between 10 and 1,000,000 Credits per minute.',
         variant: 'warning',
       });
       return;
@@ -179,7 +179,7 @@ export default function SettingsClient({
     if (!Number.isFinite(dmRateTokens) || dmRateTokens < 1 || dmRateTokens > 100000) {
       customAlert({
         title: 'Invalid DM Rate',
-        message: 'Pay-per-message rate must be between 1 and 100,000 tokens.',
+        message: 'Pay-per-message rate must be between 1 and 100,000 Credits.',
         variant: 'warning',
       });
       return;
@@ -565,7 +565,7 @@ export default function SettingsClient({
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 [&>div]:min-w-0">
                   <div>
                     <label className="text-[11px] font-semibold text-muted block mb-1">
-                      Video Call (TKN / min)
+                      Video Call (Credits / min)
                     </label>
                     <input
                       type="number"
@@ -579,7 +579,7 @@ export default function SettingsClient({
                   </div>
                   <div>
                     <label className="text-[11px] font-semibold text-muted block mb-1">
-                      Audio Call (TKN / min)
+                      Audio Call (Credits / min)
                     </label>
                     <input
                       type="number"

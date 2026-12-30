@@ -221,19 +221,21 @@ export default function Header() {
 
           {/* Right Controls Area */}
           <div className="flex items-center flex-nowrap gap-1.5 sm:gap-3 shrink-0">
-            {/* Corner Search Button */}
-            <Link
-              href="/explore"
-              className="flex items-center gap-2 p-2 sm:px-3.5 sm:py-1.5 rounded-full bg-surface/80 hover:bg-surface border border-border/80 text-xs font-medium text-muted hover:text-foreground transition-all cursor-pointer shadow-2xs group whitespace-nowrap shrink-0"
-              title="Search artists"
-              aria-label="Search artists"
-            >
-              <Search className="w-3.5 h-3.5 text-muted group-hover:text-foreground transition-colors shrink-0" />
-              <span className="hidden sm:inline">Search artists...</span>
-            </Link>
+            {/* Corner Search Button (signed-in users only) */}
+            {isSignedIn && (
+              <Link
+                href="/explore"
+                className="flex items-center gap-2 p-2 sm:px-3.5 sm:py-1.5 rounded-full bg-surface/80 hover:bg-surface border border-border/80 text-xs font-medium text-muted hover:text-foreground transition-all cursor-pointer shadow-2xs group whitespace-nowrap shrink-0"
+                title="Search artists"
+                aria-label="Search artists"
+              >
+                <Search className="w-3.5 h-3.5 text-muted group-hover:text-foreground transition-colors shrink-0" />
+                <span className="hidden sm:inline">Search artists...</span>
+              </Link>
+            )}
 
-            {/* Permanent Wallet & Currency Pill */}
-            <WalletPill />
+            {/* Permanent Wallet & Currency Pill (signed-in users only) */}
+            {isSignedIn && <WalletPill />}
 
             {/* When Logged Out: Join + Burger Menu */}
             {!isSignedIn ? (

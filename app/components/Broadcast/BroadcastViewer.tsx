@@ -248,7 +248,7 @@ export default function BroadcastViewer({
       setMessages(prev => [...prev, {
         id: Math.random().toString(36).slice(2),
         from: 'You',
-        text: `Sent ${tipAmount} TKN tip! 🎉`,
+        text: `Sent ${tipAmount} Credits tip! 🎉`,
         isTip: true,
         tipAmount: tipAmount,
         timestamp: Date.now()
@@ -258,7 +258,7 @@ export default function BroadcastViewer({
 
       // Notify via Ably and Persist
       try {
-        const announcement = `Sent ${tipAmount} TKN tip! 🎉`;
+        const announcement = `Sent ${tipAmount} Credits tip! 🎉`;
         const msg = await sendAblyMessage(announcement, true, tipAmount);
 
         await fetch('/api/broadcast/chat', {
@@ -394,7 +394,7 @@ export default function BroadcastViewer({
         <div className="fixed inset-0 z-[600] bg-black/80 flex items-center justify-center p-6">
           <div className="bg-white border-4 border-black p-6 max-w-sm w-full shadow-[8px_8px_0px_0px_rgba(0,0,0,1)]">
             <h3 className="text-2xl font-black uppercase mb-4">Send Tip</h3>
-            <p className="text-sm text-zinc-600 mb-4">Your balance: {userBalance} TKN</p>
+            <p className="text-sm text-zinc-600 mb-4">Your balance: {userBalance} Credits</p>
 
             <div className="flex gap-2 mb-4">
               {[10, 50, 100, 500].map(amount => (
@@ -427,7 +427,7 @@ export default function BroadcastViewer({
                 disabled={tipAmount <= 0 || tipAmount > userBalance}
                 className="flex-1 py-3 bg-neo-green border-2 border-black font-black disabled:opacity-50"
               >
-                Send {tipAmount} TKN
+                Send {tipAmount} Credits
               </button>
             </div>
           </div>

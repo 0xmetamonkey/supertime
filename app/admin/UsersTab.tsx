@@ -94,7 +94,7 @@ export default function UsersTab({
     if (isNaN(parsed) || parsed <= 0) {
       customAlert({
         title: 'Invalid Amount',
-        message: 'Enter a positive whole number of tokens.',
+        message: 'Enter a positive whole number of Credits.',
         variant: 'warning',
       });
       return;
@@ -202,7 +202,7 @@ export default function UsersTab({
                     </div>
                   </td>
                   <td className="p-4 font-mono text-xs">
-                    <div className="text-emerald-500 font-bold">{u.balance} TKN</div>
+                    <div className="text-emerald-500 font-bold">{u.balance} Credits</div>
                     {u.withdrawable > 0 && (
                       <div className="text-muted">₹{u.withdrawable} earn</div>
                     )}
@@ -316,14 +316,14 @@ export default function UsersTab({
             onClick={() => setGiveTargetEmail(null)}
           />
           <div className="relative bg-surface border border-border rounded-2xl p-6 w-full max-w-sm shadow-2xl space-y-4 z-10">
-            <h3 className="text-lg font-bold text-foreground">Grant Tokens</h3>
+            <h3 className="text-lg font-bold text-foreground">Grant Credits</h3>
             <p className="text-xs text-muted font-mono break-all">{giveTargetEmail}</p>
             <input
               type="number"
               value={giveAmount}
               onChange={(e) => setGiveAmount(e.target.value)}
               className="w-full bg-background border border-border rounded-xl px-4 py-2.5 text-sm font-mono text-foreground focus:outline-none focus:border-neo-pink"
-              placeholder="Amount in TKN"
+              placeholder="Amount in Credits"
               autoFocus
             />
             <div className="flex justify-end gap-2">
@@ -337,7 +337,7 @@ export default function UsersTab({
                 onClick={submitGive}
                 className="px-4 py-2 rounded-xl text-xs font-semibold bg-emerald-500 text-white hover:bg-emerald-600 cursor-pointer"
               >
-                Credit Tokens
+                Send Credits
               </button>
             </div>
           </div>

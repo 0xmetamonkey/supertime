@@ -46,6 +46,39 @@ export const TIER_LIMITS = {
   }
 };
 
+export type QuotaLimitKey = keyof typeof TIER_LIMITS['free'];
+export type TierFeature = 'feed' | 'priorityQueue';
+
+export const TIER_FEATURES: Record<PlanTier, Record<TierFeature, boolean>> = {
+  free: {
+    feed: false,
+    priorityQueue: false,
+  },
+  pro: {
+    feed: true,
+    priorityQueue: true,
+  },
+  pro_plus: {
+    feed: true,
+    priorityQueue: true,
+  },
+  enterprise: {
+    feed: true,
+    priorityQueue: true,
+  },
+};
+
+export interface UserOverrides {
+  features?: Partial<Record<TierFeature, boolean>>;
+  limits?: Partial<Record<QuotaLimitKey, number>>;
+}
+
+export interface UserEntitlements extends PlanStatus {
+  features: Record<TierFeature, boolean>;
+  limits: Record<QuotaLimitKey, number>;
+  overrides: UserOverrides;
+}
+
 const VALID_PAID_TIERS = ['pro', 'pro_plus', 'enterprise'] as const;
 
 export interface PlanStatus {
@@ -125,13 +158,56 @@ export async function setUserPlan(
   }
 }
 
+export async function getUserOverrides(email: string): Promise<UserOverrides> {
+  if (!process.env.KV_URL) return {};
+  const normalized = email.toLowerCase().trim();
+  const raw = await kv.get<UserOverrides>(`user:${normalized}:overrides`);
+  return raw && typeof raw === 'object' ? raw : {};
+}
+
+export async function setUserOverrides(email: string, overrides: UserOverrides): Promise<void> {
+  if (!process.env.KV_URL) return;
+  const normalized = email.toLowerCase().trim();
+  const hasFeatures = overrides.features && Object.keys(overrides.features).length > 0;
+  const hasLimits = overrides.limits && Object.keys(overrides.limits).length > 0;
+  if (!hasFeatures && !hasLimits) {
+    await kv.del(`user:${normalized}:overrides`);
+    return;
+  }
+  await kv.set(`user:${normalized}:overrides`, overrides);
+}
+
+export async function getEntitlements(email: string): Promise<UserEntitlements> {
+  const [status, overrides] = await Promise.all([
+    getPlanStatus(email),
+    getUserOverrides(email),
+  ]);
+  return {
+    ...status,
+    features: {
+      ...TIER_FEATURES[status.plan],
+      ...(overrides.features ?? {}),
+    },
+    limits: {
+      ...TIER_LIMITS[status.plan],
+      ...(overrides.limits ?? {}),
+    },
+    overrides,
+  };
+}
+
+export async function hasFeature(email: string, feature: TierFeature): Promise<boolean> {
+  const entitlements = await getEntitlements(email);
+  return Boolean(entitlements.features[feature]);
+}
+
 /**
  * Checks if a user has exceeded the limit for a specific feature.
  * Returns { allowed: boolean, limit: number, current: number }
  */
-export async function checkQuota(email: string, feature: keyof typeof TIER_LIMITS['free']) {
-  const plan = await getUserPlan(email);
-  const limit = TIER_LIMITS[plan][feature];
+export async function checkQuota(email: string, feature: QuotaLimitKey) {
+  const entitlements = await getEntitlements(email);
+  const limit = entitlements.limits[feature];
 
   if (limit === Infinity) {
     return { allowed: true, limit, current: 0 };

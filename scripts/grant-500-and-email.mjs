@@ -19,8 +19,8 @@ const require = createRequire(import.meta.url);
 const dotenv = require('dotenv');
 const Redis = require('ioredis');
 
-dotenv.config({ path: '.env.vercel.local' });
 dotenv.config({ path: '.env.local' });
+dotenv.config({ path: '.env.vercel.local' });
 
 const args = new Set(process.argv.slice(2));
 const EXECUTE = args.has('--execute');

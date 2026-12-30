@@ -23,6 +23,55 @@ export default function UserInspectorDrawer({
   const [loadedEmail, setLoadedEmail] = useState<string | null>(null);
   const [timeline, setTimeline] = useState<StreamEventRecord[]>([]);
   const [meta, setMeta] = useState<Record<string, unknown> | null>(null);
+  const [selectedPlan, setSelectedPlan] = useState<string>(user?.plan || 'free');
+  const [grantDays, setGrantDays] = useState<string>('');
+  const [feedOverride, setFeedOverride] = useState<'default' | 'on' | 'off'>('default');
+  const [savingTier, setSavingTier] = useState(false);
+  const [tierNotice, setTierNotice] = useState<string | null>(null);
+
+  useEffect(() => {
+    setSelectedPlan(user?.plan || 'free');
+    setGrantDays('');
+    setFeedOverride('default');
+    setTierNotice(null);
+  }, [email, user?.plan]);
+
+  const handleSaveTier = async () => {
+    if (!email) return;
+    setSavingTier(true);
+    setTierNotice(null);
+    try {
+      const daysNum = grantDays.trim() ? Number(grantDays.trim()) : undefined;
+      await fetch('/api/admin/action', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'set_plan',
+          email,
+          plan: selectedPlan,
+          days: Number.isFinite(daysNum) && (daysNum as number) > 0 ? daysNum : undefined,
+        }),
+      });
+      const overrides =
+        feedOverride === 'default'
+          ? {}
+          : { features: { feed: feedOverride === 'on' } };
+      await fetch('/api/admin/action', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'set_overrides',
+          email,
+          overrides,
+        }),
+      });
+      setTierNotice('Saved tier & overrides');
+    } catch {
+      setTierNotice('Failed to save');
+    } finally {
+      setSavingTier(false);
+    }
+  };
 
   useEffect(() => {
     if (!email) return;
@@ -87,7 +136,7 @@ export default function UserInspectorDrawer({
           <div className="bg-background border border-border rounded-xl p-3">
             <div className="text-[10px] uppercase font-semibold text-muted">Wallet Balance</div>
             <div className="text-lg font-bold text-emerald-500 font-mono mt-0.5">
-              {user?.balance ?? 0} TKN
+              {user?.balance ?? 0} Credits
             </div>
           </div>
           <div className="bg-background border border-border rounded-xl p-3">
@@ -113,6 +162,53 @@ export default function UserInspectorDrawer({
         </div>
 
         <div className="flex-1 overflow-y-auto p-6 space-y-4 custom-scrollbar">
+          <div className="rounded-xl border border-border bg-background/60 p-4 space-y-3">
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-semibold uppercase tracking-wider text-muted">
+                Tier &amp; Entitlements
+              </span>
+              {tierNotice && (
+                <span className="text-xs text-emerald-500 font-medium">{tierNotice}</span>
+              )}
+            </div>
+            <div className="grid grid-cols-3 gap-2">
+              <select
+                value={selectedPlan}
+                onChange={(e) => setSelectedPlan(e.target.value)}
+                className="bg-surface border border-border rounded-lg px-2.5 py-1.5 text-xs text-foreground"
+              >
+                <option value="free">Free</option>
+                <option value="pro">Pro</option>
+                <option value="pro_plus">Pro Plus</option>
+                <option value="enterprise">Enterprise</option>
+              </select>
+              <input
+                type="number"
+                min={1}
+                placeholder="Days (optional)"
+                value={grantDays}
+                onChange={(e) => setGrantDays(e.target.value)}
+                className="bg-surface border border-border rounded-lg px-2.5 py-1.5 text-xs text-foreground placeholder:text-muted"
+              />
+              <select
+                value={feedOverride}
+                onChange={(e) => setFeedOverride(e.target.value as 'default' | 'on' | 'off')}
+                className="bg-surface border border-border rounded-lg px-2.5 py-1.5 text-xs text-foreground"
+              >
+                <option value="default">Feed: Tier default</option>
+                <option value="on">Feed: Force ON</option>
+                <option value="off">Feed: Force OFF</option>
+              </select>
+            </div>
+            <button
+              type="button"
+              onClick={handleSaveTier}
+              disabled={savingTier}
+              className="w-full py-1.5 rounded-lg bg-foreground text-background text-xs font-semibold hover:opacity-90 disabled:opacity-50 transition"
+            >
+              {savingTier ? 'Saving…' : 'Save Tier & Overrides'}
+            </button>
+          </div>
           <h4 className="text-xs font-bold uppercase tracking-wider text-muted flex items-center gap-2">
             <Activity className="w-3.5 h-3.5 text-neo-pink" />
             Recent Activity Timeline ({loading ? '...' : timeline.length})

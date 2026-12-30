@@ -395,9 +395,9 @@ export default function ActiveChatWindow({
             <span>
               {source === 'profile' && recipientRates.dmPolicy === 'free'
                 ? 'Free chat from profile'
-                : `DM · ${recipientRates.dmRate} tokens/msg (free for Creator Pass)`}
+                : `DM · ${recipientRates.dmRate} Credits/msg (free for Creator Pass)`}
             </span>
-            <span className="font-mono text-foreground/80">{balance.toLocaleString()} tokens</span>
+            <span className="font-mono text-foreground/80">{balance.toLocaleString()} Credits</span>
           </div>
         )}
 
@@ -495,7 +495,7 @@ export default function ActiveChatWindow({
                   href="/dashboard?tab=wallet"
                   className="px-2.5 py-1 rounded-full bg-foreground text-background text-[11px] font-semibold hover:opacity-90 transition-opacity"
                 >
-                  Add Tokens
+                  Add Credits
                 </Link>
               )}
               <button
@@ -628,7 +628,7 @@ export default function ActiveChatWindow({
               </div>
               <h3 className="text-xl font-bold mb-2 text-foreground">Low Balance</h3>
               <p className="text-sm text-muted mb-6">
-                You need at least <strong className="text-foreground">{requiredRate} tokens</strong> to start this call. Your current balance is {balance} tokens.
+                You need at least <strong className="text-foreground">{requiredRate} Credits</strong> to start this call. Your current balance is {balance} Credits.
               </p>
               <div className="flex gap-3">
                 <button
@@ -641,7 +641,7 @@ export default function ActiveChatWindow({
                   href="/dashboard?tab=wallet"
                   className="flex-1 px-4 py-2.5 rounded-xl font-semibold text-sm bg-foreground text-background hover:opacity-90 transition-opacity flex items-center justify-center"
                 >
-                  Top-up Tokens
+                  Top Up Credits
                 </a>
               </div>
             </motion.div>

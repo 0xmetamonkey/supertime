@@ -520,7 +520,7 @@ export default function BroadcastHost({ channelName, uid, username, onEnd, onCal
                 <div key={msg.id} className="animate-in slide-in-from-bottom-2">
                   {msg.isTip ? (
                     <div className="bg-neo-yellow/10 border border-neo-yellow/20 p-2 rounded-lg mb-2">
-                      <span className="text-neo-yellow text-[10px] font-black uppercase block mb-1">TIP +{msg.tipAmount} TKN</span>
+                      <span className="text-neo-yellow text-[10px] font-black uppercase block mb-1">TIP +{msg.tipAmount} Credits</span>
                       <p className="text-white text-sm leading-tight italic">"{msg.text}"</p>
                     </div>
                   ) : (

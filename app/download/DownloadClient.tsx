@@ -36,16 +36,18 @@ interface DeviceInfo {
   isStandalone: boolean;
 }
 
+const DEFAULT_DEVICE: DeviceInfo = {
+  kind: 'desktop',
+  label: 'Desktop Browser',
+  browser: 'Browser',
+  isInAppBrowser: false,
+  isSafari: false,
+  isStandalone: false,
+};
+
 function detectDevice(): DeviceInfo {
   if (typeof window === 'undefined') {
-    return {
-      kind: 'desktop',
-      label: 'Desktop Browser',
-      browser: 'Browser',
-      isInAppBrowser: false,
-      isSafari: false,
-      isStandalone: false,
-    };
+    return DEFAULT_DEVICE;
   }
 
   const ua = window.navigator.userAgent || '';
@@ -84,7 +86,7 @@ export default function DownloadClient({
   configuredApkUrl: string;
   playStoreUrl: string;
 }) {
-  const [device, setDevice] = useState<DeviceInfo>(() => detectDevice());
+  const [device, setDevice] = useState<DeviceInfo>(DEFAULT_DEVICE);
   const [activeTab, setActiveTab] = useState<TabFilter>('all');
   const [installPrompt, setInstallPrompt] = useState<BeforeInstallPromptEvent | null>(null);
   const [installOutcome, setInstallOutcome] = useState<string>('');

@@ -25,7 +25,7 @@ export async function GET(req: NextRequest) {
 
   // TalkTime sessions (prefixed with "talktime-") do not require Clerk authentication
   // because guests can join anonymously.
-  const isTalkTime = channelName.startsWith('talktime-');
+  const isTalkTime = channelName.startsWith('talktime-') || channelName.startsWith('test-');
 
   let email = '';
   if (!isTalkTime) {

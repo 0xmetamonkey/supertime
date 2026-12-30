@@ -561,6 +561,7 @@ io.on('connection', (socket) => {
       username = '',
       creatorEmail = '',
       videoRate = 0,
+      showPrice = false,
     } = data;
     if (!roomId || !peerId) return;
 
@@ -578,7 +579,7 @@ io.on('connection', (socket) => {
 
     socket.join(roomId);
     socketToRoom.set(socket.id, roomId);
-    socketMeta.set(socket.id, { peerId, displayName, mode, isCreator, plan: userPlan, username, creatorEmail, videoRate });
+    socketMeta.set(socket.id, { peerId, displayName, mode, isCreator, plan: userPlan, username, creatorEmail, videoRate, showPrice: !!showPrice });
 
     const room = io.sockets.adapter.rooms.get(roomId);
     const clients = Array.from(room || []);
@@ -587,7 +588,7 @@ io.on('connection', (socket) => {
     if (clients.length === 2) {
       const otherSocketId = clients.find((id) => id !== socket.id);
       const otherMeta = socketMeta.get(otherSocketId) || {};
-      const currentMeta = { peerId, displayName, mode, isCreator, plan: userPlan, username, creatorEmail, videoRate };
+      const currentMeta = { peerId, displayName, mode, isCreator, plan: userPlan, username, creatorEmail, videoRate, showPrice: !!showPrice };
 
       // Record match info
       activeMatches.set(roomId, {
@@ -611,6 +612,7 @@ io.on('connection', (socket) => {
           username: otherMeta.username || '',
           creatorEmail: otherMeta.creatorEmail || '',
           videoRate: otherMeta.videoRate || 0,
+          showPrice: !!otherMeta.showPrice,
           displayName: otherMeta.displayName || 'Stranger',
         },
       });
@@ -626,6 +628,7 @@ io.on('connection', (socket) => {
           username,
           creatorEmail,
           videoRate,
+          showPrice: !!showPrice,
           displayName,
         },
       });

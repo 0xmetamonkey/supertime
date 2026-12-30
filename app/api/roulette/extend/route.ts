@@ -30,24 +30,35 @@ export async function POST(req: NextRequest) {
 
     const creditAmount = Math.max(1, Math.round(Number(amount) || 10));
 
-    let targetEmail = creatorEmail;
+    let targetEmail = typeof creatorEmail === 'string' && creatorEmail.includes('@') ? creatorEmail.trim().toLowerCase() : '';
     if (!targetEmail && creatorUsername && process.env.KV_URL) {
-      targetEmail = await kv.get(`owner:${creatorUsername.toLowerCase()}`);
+      const handle = String(creatorUsername).trim();
+      const resolved =
+        (await kv.get<string>(`owner:${handle.toLowerCase()}`)) ||
+        (await kv.get<string>(`owner:${handle}`));
+      if (resolved) targetEmail = resolved.trim().toLowerCase();
+    }
+
+    if (targetEmail && targetEmail === normalizedCaller) {
+      return NextResponse.json(
+        { error: 'Cannot transfer credits to your own account' },
+        { status: 400 }
+      );
     }
 
     // Local dev mock store fallback
     if (!process.env.KV_URL) {
       const current = global.mockWalletStore?.get(normalizedCaller) ?? 500;
       if (current < creditAmount) {
-        return NextResponse.json({ error: 'Insufficient tokens in wallet' }, { status: 402 });
+        return NextResponse.json({ error: 'Insufficient credits in wallet' }, { status: 402 });
       }
       const newBal = current - creditAmount;
       if (!global.mockWalletStore) global.mockWalletStore = new Map();
       global.mockWalletStore.set(normalizedCaller, newBal);
 
       if (targetEmail) {
-        const targetBal = global.mockWalletStore.get(targetEmail.toLowerCase()) ?? 0;
-        global.mockWalletStore.set(targetEmail.toLowerCase(), targetBal + Math.floor(creditAmount * 0.8));
+        const targetBal = global.mockWalletStore.get(targetEmail) ?? 0;
+        global.mockWalletStore.set(targetEmail, targetBal + Math.floor(creditAmount * 0.8));
       }
 
       void trackPlatformEvent({
@@ -56,7 +67,7 @@ export async function POST(req: NextRequest) {
         actorEmail: normalizedCaller,
         targetUsername: creatorUsername ? String(creatorUsername).toLowerCase() : undefined,
         amount: creditAmount,
-        label: '+time extension',
+        label: '+time / credit transfer',
       });
 
       return NextResponse.json({
@@ -65,10 +76,11 @@ export async function POST(req: NextRequest) {
         speakerShare: targetEmail ? Math.floor(creditAmount * 0.8) : 0,
         platformShare: targetEmail ? Math.floor(creditAmount * 0.2) : creditAmount,
         newBalance: newBal,
+        recipientCredited: Boolean(targetEmail),
       });
     }
 
-    // Production Vercel KV mutex-protected flow
+    // Production Vercel KV / Valkey mutex-protected flow
     const result = targetEmail
       ? await processSplitPayment(normalizedCaller, targetEmail, creditAmount)
       : await deductPlatformCredits(normalizedCaller, creditAmount);
@@ -79,7 +91,7 @@ export async function POST(req: NextRequest) {
       actorEmail: normalizedCaller,
       targetUsername: creatorUsername ? String(creatorUsername).toLowerCase() : undefined,
       amount: creditAmount,
-      label: '+time extension',
+      label: '+time / credit transfer',
     });
 
     return NextResponse.json({
@@ -88,6 +100,7 @@ export async function POST(req: NextRequest) {
       speakerShare: result.speakerShare,
       platformShare: result.platformShare,
       newBalance: result.balance,
+      recipientCredited: Boolean(targetEmail),
     });
   } catch (error: any) {
     console.error('[Supertalks Extend API Error]:', error?.message || error);

@@ -172,7 +172,7 @@ export async function deductPlatformCredits(fromEmail: string, amount: number) {
   try {
     const currentFullBalance = (await kv.get<number>(`balance:${from}`)) ?? 0;
     if (currentFullBalance < amount) {
-      throw new Error('Insufficient tokens in wallet');
+      throw new Error('Insufficient credits in wallet');
     }
 
     const finalSenderBalance = currentFullBalance - amount;

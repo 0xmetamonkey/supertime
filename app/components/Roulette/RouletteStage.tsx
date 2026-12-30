@@ -209,7 +209,7 @@ export default function RouletteStage({
   const isSkippingRef = useRef<boolean>(false);
 
   // Wallet & Monetization States
-  const [walletBalance, setWalletBalance] = useState<number>(100);
+  const [walletBalance, setWalletBalance] = useState<number>(0);
   const [isProcessingPayment, setIsProcessingPayment] = useState<boolean>(false);
   const [lowBalanceAlert, setLowBalanceAlert] = useState<boolean>(false);
   const [extensionMessage, setExtensionMessage] = useState<string>('+30s Added!');
@@ -479,17 +479,23 @@ export default function RouletteStage({
     showAudioToast(res.label);
   }, [audioOutputRoute, showAudioToast]);
 
-  // Fetch current user wallet balance on mount
-  useEffect(() => {
+  // Fetch & sync user wallet balance cleanly
+  const refreshWalletBalance = useCallback(() => {
     fetch('/api/wallet')
-      .then((res) => res.json())
+      .then((res) => (res.ok ? res.json() : null))
       .then((data) => {
-        if (typeof data.balance === 'number') {
+        if (data && typeof data.balance === 'number') {
           setWalletBalance(data.balance);
         }
       })
       .catch(() => {});
   }, []);
+
+  useEffect(() => {
+    refreshWalletBalance();
+    window.addEventListener('supertime:wallet-updated', refreshWalletBalance);
+    return () => window.removeEventListener('supertime:wallet-updated', refreshWalletBalance);
+  }, [refreshWalletBalance]);
 
   // Stable references for async callbacks
   const roomIdRef = useRef<string | null>(null);
@@ -621,6 +627,16 @@ export default function RouletteStage({
           const active = Boolean(signal.data?.active);
           setIsPartnerScreenSharing(active);
           if (active) setIsScreenSpotlight(true);
+        } else if (signal.type === 'credit_transfer') {
+          const received = Number(signal.data?.speakerShare) || Number(signal.data?.amount) || 0;
+          if (received > 0) {
+            setExtensionMessage(`+${received} Credits received`);
+            setShowExtensionAlert(true);
+            playTimeExtendedSound();
+            setTimeout(() => setShowExtensionAlert(false), 3000);
+          }
+          refreshWalletBalance();
+          window.dispatchEvent(new Event('supertime:wallet-updated'));
         }
       } catch (err) {
         console.error('[Roulette Stage] Error handling signal:', signal.type, err);
@@ -673,7 +689,8 @@ export default function RouletteStage({
 
       if (cost > 0) {
         if (payload.isPayer) {
-          // Settle payment from the requester's wallet cleanly once extension is accepted
+          // Settle payment atomically on the server and ONLY update balances when verified
+          setIsProcessingPayment(true);
           fetch('/api/roulette/extend', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
@@ -683,22 +700,40 @@ export default function RouletteStage({
               amount: cost,
             }),
           })
-            .then((r) => r.json())
-            .then((data) => {
-              if (data?.success && typeof data.newBalance === 'number') {
-                setWalletBalance(data.newBalance);
+            .then(async (r) => ({ ok: r.ok, data: await r.json().catch(() => ({})) }))
+            .then(({ ok, data }) => {
+              if (ok && data?.success) {
+                if (typeof data.newBalance === 'number') {
+                  setWalletBalance(data.newBalance);
+                } else {
+                  refreshWalletBalance();
+                }
+                window.dispatchEvent(new Event('supertime:wallet-updated'));
+                setExtensionMessage(`${label} added · -${cost} Credits`);
+                setShowExtensionAlert(true);
+                setTimeout(() => setShowExtensionAlert(false), 2600);
+                if (roomIdRef.current && data.recipientCredited) {
+                  socketSendSignal(roomIdRef.current, 'credit_transfer', {
+                    amount: cost,
+                    speakerShare: data.speakerShare,
+                    kind: 'extend',
+                  });
+                }
               } else {
-                setWalletBalance((prev) => Math.max(0, prev - cost));
+                setExtensionMessage(data?.error || 'Credit transfer failed');
+                setShowExtensionAlert(true);
+                setTimeout(() => setShowExtensionAlert(false), 2800);
+                refreshWalletBalance();
               }
             })
             .catch(() => {
-              setWalletBalance((prev) => Math.max(0, prev - cost));
-            });
-          setExtensionMessage(`${label} added · -${cost} tokens`);
-        } else if (initialUserMeta?.isCreator) {
-          const earned = Math.floor(cost * 0.8);
-          setWalletBalance((prev) => prev + earned);
-          setExtensionMessage(`${label} added · +${earned} tokens earned`);
+              setExtensionMessage('Network error during credit transfer');
+              setShowExtensionAlert(true);
+              setTimeout(() => setShowExtensionAlert(false), 2800);
+              refreshWalletBalance();
+            })
+            .finally(() => setIsProcessingPayment(false));
+          setExtensionMessage(`${label} added · Settling ${cost} Credits...`);
         } else {
           setExtensionMessage(unlimited ? 'Open mode (∞) enabled' : `${label} added`);
         }
@@ -1592,6 +1627,75 @@ export default function RouletteStage({
     ]
   );
 
+  // Instant peer-to-peer Credit transfer mid-call (independent of +Time / Show Price)
+  const handleSendDirectCredits = useCallback(
+    async (rawAmount: number) => {
+      const amount = Math.floor(Number(rawAmount) || 0);
+      if (!roomId || amount <= 0 || isProcessingPayment) return;
+      const recipientEmail = partnerMetaRef.current?.creatorEmail?.trim();
+      const recipientUsername = partnerMetaRef.current?.username?.trim();
+      if (!recipientEmail && !recipientUsername) {
+        setExtensionMessage('Partner account cannot receive Credits yet');
+        setShowExtensionAlert(true);
+        setTimeout(() => setShowExtensionAlert(false), 2600);
+        return;
+      }
+      if (walletBalance < amount) {
+        setShowDurationMenu(false);
+        setLowBalanceRequiredCost(amount);
+        setLowBalanceAlert(true);
+        setTimeout(() => setLowBalanceAlert(false), 4000);
+        return;
+      }
+
+      setShowDurationMenu(false);
+      setIsProcessingPayment(true);
+      try {
+        const res = await fetch('/api/roulette/extend', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            creatorEmail: recipientEmail,
+            creatorUsername: recipientUsername,
+            amount,
+          }),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (res.ok && data?.success) {
+          if (typeof data.newBalance === 'number') {
+            setWalletBalance(data.newBalance);
+          } else {
+            refreshWalletBalance();
+          }
+          window.dispatchEvent(new Event('supertime:wallet-updated'));
+          setExtensionMessage(`Sent ${amount} Credits`);
+          setShowExtensionAlert(true);
+          playTimeExtendedSound();
+          setTimeout(() => setShowExtensionAlert(false), 2600);
+          if (roomIdRef.current && data.recipientCredited) {
+            socketSendSignal(roomIdRef.current, 'credit_transfer', {
+              amount,
+              speakerShare: data.speakerShare,
+              kind: 'direct',
+            });
+          }
+        } else {
+          setExtensionMessage(data?.error || 'Could not send Credits');
+          setShowExtensionAlert(true);
+          setTimeout(() => setShowExtensionAlert(false), 2800);
+          refreshWalletBalance();
+        }
+      } catch {
+        setExtensionMessage('Network error sending Credits');
+        setShowExtensionAlert(true);
+        setTimeout(() => setShowExtensionAlert(false), 2800);
+      } finally {
+        setIsProcessingPayment(false);
+      }
+    },
+    [roomId, isProcessingPayment, walletBalance, refreshWalletBalance, socketSendSignal]
+  );
+
   const handleSelectActivity = useCallback(
     (nextActivity: string, saveAsCustom = false) => {
       const cleaned = nextActivity.trim().slice(0, 28);
@@ -1963,7 +2067,7 @@ export default function RouletteStage({
                 : isUntimed
                 ? 'Timer'
                 : isPriceVisible
-                ? `30s · ${currentCost}t`
+                ? `30s · ${currentCost} Cr`
                 : '30s'}
             </span>
           </button>
@@ -2010,7 +2114,7 @@ export default function RouletteStage({
                     >
                       <span className="font-semibold tabular-nums">{tier.label}</span>
                       {isPriceVisible && tierCost > 0 && (
-                        <span className="text-[10px] opacity-75 tabular-nums">{tierCost}t</span>
+                        <span className="text-[10px] opacity-75 tabular-nums">{tierCost} Cr</span>
                       )}
                     </button>
                   );
@@ -2056,6 +2160,29 @@ export default function RouletteStage({
                 </span>
                 <span className="text-[10px] opacity-75">Until Next</span>
               </button>
+
+              {/* Send Credits Directly Mid-Call */}
+              {(partnerMeta?.creatorEmail || partnerMeta?.username) && (
+                <div className="mt-2 pt-2 border-t border-white/10">
+                  <div className="px-1.5 pb-1.5 flex items-center justify-between text-[10px] font-medium uppercase tracking-wider text-neutral-400">
+                    <span>Send Credits</span>
+                    <span className="tabular-nums text-neutral-300">{walletBalance} Credits</span>
+                  </div>
+                  <div className="grid grid-cols-4 gap-1">
+                    {[10, 25, 50, 100].map((amt) => (
+                      <button
+                        key={amt}
+                        type="button"
+                        disabled={isProcessingPayment}
+                        onClick={() => handleSendDirectCredits(amt)}
+                        className="py-1.5 rounded-lg text-[11px] font-semibold bg-white/5 hover:bg-white hover:text-black text-white transition-colors cursor-pointer disabled:opacity-40"
+                      >
+                        {amt}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
 
               {/* Creator Optional Price Display Toggle */}
               {initialUserMeta?.isCreator && (
@@ -2511,7 +2638,7 @@ export default function RouletteStage({
                 <div className="flex items-center gap-1.5 min-w-0">
                   {showPrice && walletBalance > 0 && (
                     <span className="text-[10px] text-neutral-400 tabular-nums shrink-0 leading-tight">
-                      {walletBalance}t
+                      {walletBalance} Credits
                     </span>
                   )}
                   <span className="text-[11px] 2xl:text-xs text-neutral-300 truncate leading-tight">
@@ -2764,9 +2891,9 @@ export default function RouletteStage({
             >
               <div className="p-5 rounded-2xl bg-neutral-950 border border-white/15 shadow-2xl max-w-xs w-full text-center">
                 <Coins className="w-7 h-7 text-white mx-auto mb-2.5" />
-                <h3 className="font-semibold text-sm text-white">Insufficient Tokens</h3>
+                <h3 className="font-semibold text-sm text-white">Insufficient Credits</h3>
                 <p className="text-xs text-neutral-400 mt-1 mb-4">
-                  Needs {lowBalanceRequiredCost} tokens. Balance: {walletBalance} tokens.
+                  Needs {lowBalanceRequiredCost} Credits. Balance: {walletBalance} Credits.
                 </p>
                 <div className="flex gap-2">
                   <button

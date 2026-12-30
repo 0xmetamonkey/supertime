@@ -300,7 +300,7 @@ export default function EarningsCalculator({ onClaimClick }: EarningsCalculatorP
               </li>
               <li className="flex items-center gap-2">
                 <span className="w-1.5 h-1.5 rounded-full bg-neutral-400 shrink-0" />
-                <span>Instant bank & UPI payouts via Razorpay.</span>
+                <span>24h bank & UPI payouts via Razorpay.</span>
               </li>
             </ul>
           </div>

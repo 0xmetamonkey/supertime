@@ -59,22 +59,25 @@ export async function GET(req: NextRequest) {
   let isCreator = false;
   let role: string | null = null;
   let profileImage = '';
+  let videoRate = 100;
 
   if (process.env.KV_URL) {
-    const [b, w, username, storedRole, storedImage] = await kv.mget<
-      [number | null, number | null, string | null, string | null, string | null]
+    const [b, w, username, storedRole, storedImage, storedVideoRate] = await kv.mget<
+      [number | null, number | null, string | null, string | null, string | null, number | null]
     >(
       `balance:${normalizedEmail}`,
       `withdrawable:${normalizedEmail}`,
       `user:${normalizedEmail}:username`,
       `user:${normalizedEmail}:role`,
-      `user:${normalizedEmail}:profileImage`
+      `user:${normalizedEmail}:profileImage`,
+      `user:${normalizedEmail}:rate:video`
     );
     balance = b ?? 0;
     withdrawable = w ?? 0;
     role = storedRole ?? (username ? 'creator' : null);
     isCreator = role === 'creator';
     profileImage = storedImage || '';
+    videoRate = typeof storedVideoRate === 'number' && storedVideoRate > 0 ? storedVideoRate : 100;
   } else {
     balance = global.mockWalletStore.get(normalizedEmail) ?? 0;
   }
@@ -88,6 +91,7 @@ export async function GET(req: NextRequest) {
     isCreator,
     role,
     profileImage,
+    videoRate,
     plan: planStatus.plan,
     isPro: planStatus.isPro,
     planExpiresAt: planStatus.expiresAt
@@ -189,7 +193,7 @@ export async function POST(req: NextRequest) {
     // Add 5000 tokens
     current += 5000;
     await setBalance(senderEmail, current);
-    return NextResponse.json({ balance: current, message: "Dev Faucet Used: +5000 TKN" });
+    return NextResponse.json({ balance: current, message: "Dev Faucet Used: +5000 Credits" });
   }
 
   return NextResponse.json({ error: 'Invalid action' }, { status: 400 });

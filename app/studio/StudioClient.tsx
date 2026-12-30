@@ -501,7 +501,7 @@ export default function StudioClient({ username, session, initialSettings }: { u
 
           <div className="flex flex-col gap-6">
             <div className="bg-surface border border-border p-8 rounded-2xl shadow-sm">
-              <h3 className="text-sm font-medium text-muted mb-2">Energy Wallet</h3>
+              <h3 className="text-sm font-medium text-muted mb-2">Credits Wallet</h3>
               <p className="font-semibold text-4xl mb-4 text-foreground tracking-tight">{balance ?? '0'} <span className="text-sm font-medium text-muted">Credits</span></p>
               <div className="flex items-center gap-2 text-xs font-medium text-muted">
                 <Sparkles className="w-4 h-4 text-yellow-500" />
@@ -966,7 +966,7 @@ export default function StudioClient({ username, session, initialSettings }: { u
               <div className="grid md:grid-cols-3 gap-6">
                 <div className="bg-surface border border-border p-6 rounded-2xl shadow-sm text-foreground relative overflow-hidden group">
                   <div className="absolute -right-4 -top-4 w-24 h-24 bg-yellow-500/10 rounded-full blur-xl group-hover:bg-yellow-500/20 transition-all" />
-                  <h3 className="text-sm font-medium text-muted mb-1 relative z-10">Energy Wallet</h3>
+                  <h3 className="text-sm font-medium text-muted mb-1 relative z-10">Credits Wallet</h3>
                   <p className="font-bold text-4xl mb-4 tracking-tight tabular-nums relative z-10">{balance ?? '0'} <span className="text-lg font-medium text-muted">Credits</span></p>
                   <div className="relative z-10">
                     <WalletManager 

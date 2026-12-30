@@ -223,6 +223,19 @@ export default function CreatorClient({
     }
   }, [searchParams]);
 
+  // Auto-start instant call when navigated from /explore?call=true
+  const autoCallTriggeredRef = useRef(false);
+  useEffect(() => {
+    if (
+      searchParams.get('call') === 'true' &&
+      !autoCallTriggeredRef.current &&
+      _ablySignaling?.isConnected
+    ) {
+      autoCallTriggeredRef.current = true;
+      handleStartCall('video');
+    }
+  }, [searchParams, _ablySignaling?.isConnected]);
+
   // Real credits for the signed-in visitor. Guests get null and are treated as
   // "unknown" below, which matches how the server behaves: /api/wallet is
   // identity-bound and the 402 still comes from there, not from this number.

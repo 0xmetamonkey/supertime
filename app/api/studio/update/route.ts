@@ -28,14 +28,14 @@ export async function POST(req: NextRequest) {
       if (videoRate !== undefined) {
         const parsedVideo = Math.round(Number(videoRate));
         if (!Number.isFinite(parsedVideo) || parsedVideo < 10 || parsedVideo > 1000000) {
-          return NextResponse.json({ error: 'Video rate must be between 10 and 1,000,000 tokens/min' }, { status: 400 });
+          return NextResponse.json({ error: 'Video rate must be between 10 and 1,000,000 Credits/min' }, { status: 400 });
         }
         await kv.set(`user:${email}:rate:video`, parsedVideo);
       }
       if (audioRate !== undefined) {
         const parsedAudio = Math.round(Number(audioRate));
         if (!Number.isFinite(parsedAudio) || parsedAudio < 10 || parsedAudio > 1000000) {
-          return NextResponse.json({ error: 'Audio rate must be between 10 and 1,000,000 tokens/min' }, { status: 400 });
+          return NextResponse.json({ error: 'Audio rate must be between 10 and 1,000,000 Credits/min' }, { status: 400 });
         }
         await kv.set(`user:${email}:rate:audio`, parsedAudio);
       }
@@ -100,7 +100,7 @@ export async function POST(req: NextRequest) {
       if (dmRate !== undefined) {
         const parsedDm = Math.round(Number(dmRate));
         if (!Number.isFinite(parsedDm) || parsedDm < 1 || parsedDm > 100000) {
-          return NextResponse.json({ error: 'DM rate must be between 1 and 100,000 tokens per message' }, { status: 400 });
+          return NextResponse.json({ error: 'DM rate must be between 1 and 100,000 Credits per message' }, { status: 400 });
         }
         await kv.set(`user:${email}:dmRate`, parsedDm);
       }

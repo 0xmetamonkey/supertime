@@ -3,7 +3,7 @@ import { currentUser } from '@clerk/nextjs/server';
 import { kv } from '@/app/lib/kv';
 import { ADMIN_EMAILS } from '../../../config';
 import { WithdrawalRequest } from '@/app/lib/economics';
-import { setUserPlan, type PlanTier } from '@/app/lib/quotas';
+import { setUserPlan, setUserOverrides, type PlanTier, type UserOverrides } from '@/app/lib/quotas';
 
 export async function POST(req: NextRequest) {
   const user = await currentUser();
@@ -15,7 +15,7 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 403 });
   }
 
-  const { action, email, amount, withdrawalId, plan } = await req.json();
+  const { action, email, amount, withdrawalId, plan, days, overrides } = await req.json();
 
   if (!action) {
     return NextResponse.json({ error: 'Invalid arguments' }, { status: 400 });
@@ -81,8 +81,11 @@ export async function POST(req: NextRequest) {
         await kv.del(`user:${email.toLowerCase()}:plan`);
         await kv.del(`user:${email.toLowerCase()}:plan:expires_at`);
       } else {
-        await setUserPlan(email.toLowerCase(), normalizedPlan as PlanTier);
+        const grantDays = typeof days === 'number' && days > 0 ? days : undefined;
+        await setUserPlan(email.toLowerCase(), normalizedPlan as PlanTier, { days: grantDays });
       }
+    } else if (action === 'set_overrides') {
+      await setUserOverrides(email.toLowerCase(), (overrides || {}) as UserOverrides);
     } else if (action === 'delete') {
       const username = await kv.get<string>(`user:${email}:username`);
       if (username) {

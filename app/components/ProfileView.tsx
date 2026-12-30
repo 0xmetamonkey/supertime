@@ -361,7 +361,7 @@ export default function ProfileView({
                         <p className="text-xs text-[#6B6B6B] leading-relaxed line-clamp-2">{tpl.description || 'Instant 1:1 access for high-value consulting.'}</p>
                       </div>
                       <div className="mt-6 pt-4 border-t border-[#F1F1F1] flex justify-between items-center">
-                        <span className="font-semibold text-[#111111]">{tpl.price} TKN</span>
+                        <span className="font-semibold text-[#111111]">{tpl.price} Credits</span>
                         <span className="text-xs font-semibold text-[#111111] underline underline-offset-4 cursor-pointer">Call Now</span>
                       </div>
                     </div>
