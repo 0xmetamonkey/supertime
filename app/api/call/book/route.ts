@@ -276,7 +276,7 @@ export async function createBooking({
       notifyUser({
         to: [creatorUsername, String(creatorEmail)],
         type: 'booking',
-        title: `New ${displayDuration} booking`,
+        title: `New ${duration}m booking`,
         body: `${visitorLabel} booked a session for ${date} at ${time}`,
         url: '/dashboard?tab=bookings',
         from: visitorLabel,
@@ -288,7 +288,7 @@ export async function createBooking({
             to: visitorEmail,
             type: 'booking',
             title: `Session confirmed with @${creatorUsername}`,
-            body: `${displayDuration} · ${date} at ${time}`,
+            body: `${duration}m · ${date} at ${time}`,
             url: '/dashboard?tab=bookings',
             from: creatorUsername,
             messageId: `booking-visitor-${bookingId}`,
