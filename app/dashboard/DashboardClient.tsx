@@ -279,6 +279,7 @@ export default function DashboardClient({ session, username: initialUsername, ro
       setSelectedInboxUser(null);
     }
     setActiveTab(tab);
+    router.replace(`/dashboard?tab=${tab}`, { scroll: false });
   };
 
   const handleDeleteSelectedInboxChat = async () => {

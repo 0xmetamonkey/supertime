@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useCallback, useEffect, useState, useRef } from 'react';
+import { useSearchParams } from 'next/navigation';
 import AgoraRTC, {
   IAgoraRTCClient,
   ICameraVideoTrack,
@@ -32,6 +33,7 @@ import { CameraFilterPopover } from '../CameraFilterStrip';
 import CameraMicSettingsButton from '../CameraMicSettingsButton';
 import HeroRecorderBar, { type HeroRecorderHandle } from '../landing/HeroRecorderBar';
 import RecordingConsentModal, { type RecordingConsentState } from '../RecordingConsentModal';
+import WebRTCCallStage from './WebRTCCallStage';
 
 interface CallStageProps {
   channelName: string;
@@ -39,13 +41,25 @@ interface CallStageProps {
   type: string | null;
   creatorEmail?: string;
   isCreator?: boolean;
+  transport?: 'agora' | 'webrtc';
   onDisconnect: () => void;
   onSaveArtifact?: (url: string) => void;
   onPeerJoined?: () => void;
   onPeerLeft?: () => void;
 }
 
-export default function CallStage({
+export default function CallStage(props: CallStageProps) {
+  const searchParams = useSearchParams();
+  const activeTransport = props.transport ?? searchParams?.get('transport') ?? 'webrtc';
+
+  if (activeTransport !== 'agora') {
+    return <WebRTCCallStage {...props} />;
+  }
+
+  return <AgoraCallStage {...props} />;
+}
+
+function AgoraCallStage({
   channelName, uid: passedUid, type, isCreator, creatorEmail, onDisconnect, onSaveArtifact, onPeerJoined, onPeerLeft
 }: CallStageProps) {
   const [client, setClient] = useState<IAgoraRTCClient | null>(null);
@@ -566,7 +580,7 @@ export default function CallStage({
       const data = await res.json();
       if (data.success) {
         setUserBalance(data.balance);
-        sendMessage(`Tipped ${amount} TKN!`, true, amount);
+        sendMessage(`Sent ${amount} Credits!`, true, amount);
         setShowTipModal(false);
       }
     } catch (e) {

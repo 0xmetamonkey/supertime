@@ -29,6 +29,7 @@ interface CameraMicSettingsButtonProps {
   palmRecordStatus?: 'idle' | 'loading' | 'ready' | 'error';
   onTogglePalmRecord?: () => void;
   buttonSizeClass?: string;
+  menuPlacement?: 'top' | 'bottom';
 }
 
 const EFFECT_TOGGLE_OPTIONS: ReadonlyArray<{
@@ -46,6 +47,7 @@ const EFFECT_TOGGLE_OPTIONS: ReadonlyArray<{
  * and optional gesture/filter toggles. Shared across Landing hero and active calls.
  */
 export default function CameraMicSettingsButton({
+  menuPlacement = 'bottom',
   mode,
   videoDevices,
   audioDevices,
@@ -131,7 +133,7 @@ export default function CameraMicSettingsButton({
       </button>
 
       {isOpen && (
-        <div className="absolute right-0 top-12 w-[min(18rem,calc(100vw-1.5rem))] max-h-[calc(100dvh-7.5rem)] overflow-y-auto overscroll-contain p-3 rounded-2xl bg-neutral-950/95 backdrop-blur-2xl border border-white/15 shadow-2xl text-white space-y-2.5 z-50">
+        <div className={`absolute right-0 ${menuPlacement === 'top' ? 'bottom-12' : 'top-12'} w-[min(18rem,calc(100vw-1.5rem))] max-h-[calc(100dvh-7.5rem)] overflow-y-auto overscroll-contain p-3 rounded-2xl bg-neutral-950/95 backdrop-blur-2xl border border-white/15 shadow-2xl text-white space-y-2.5 z-50`}>
           <div className="flex items-center justify-between">
             <span className="text-[11px] font-semibold uppercase tracking-wider text-neutral-400">
               Camera &amp; Mic
