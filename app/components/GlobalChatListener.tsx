@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import Ably from 'ably';
 import { useRouter, usePathname } from 'next/navigation';
-import { MessageSquare, Zap, X, Volume2, Heart } from 'lucide-react';
+import { MessageSquare, Zap, X, Volume2, Heart, CalendarCheck, ShoppingBag, Megaphone } from 'lucide-react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { IncomingCallRing } from './IncomingCallRing';
 import {
@@ -16,14 +16,20 @@ import {
 interface NotificationPopup {
   id: string;
   from: string;
+  title?: string;
   text?: string;
   message?: string;
   type?: string;
+  url?: string;
+  actionLabel?: string;
   pingType?: string;
   duration?: number;
   believersCount?: number;
   isPing?: boolean;
   isBeliever?: boolean;
+  isBooking?: boolean;
+  isPurchase?: boolean;
+  isAnnouncement?: boolean;
   soundBlocked?: boolean;
 }
 
@@ -254,9 +260,84 @@ export default function GlobalChatListener({ username }: { username: string }) {
       }, 5500);
     };
 
+    const handleGenericNotification = (rawData: Record<string, unknown>) => {
+      const type =
+        rawData.type === 'booking' || rawData.type === 'purchase' || rawData.type === 'announcement'
+          ? rawData.type
+          : null;
+      if (!type) return;
+
+      const notifId =
+        (typeof rawData.id === 'string' && rawData.id) ||
+        (typeof rawData.messageId === 'string' && rawData.messageId) ||
+        `${type}:${rawData.timestamp || Date.now()}`;
+      if (seenPingIdsRef.current.has(notifId)) return;
+      seenPingIdsRef.current.add(notifId);
+
+      const title =
+        (typeof rawData.title === 'string' && rawData.title.trim()) ||
+        (type === 'booking' ? 'Booking Update' : type === 'purchase' ? 'New Purchase' : 'Supertime');
+      const body =
+        (typeof rawData.body === 'string' && rawData.body.trim()) ||
+        (typeof rawData.text === 'string' && rawData.text.trim()) ||
+        '';
+      const url = (typeof rawData.url === 'string' && rawData.url.trim()) || '/dashboard';
+      const from = (typeof rawData.from === 'string' && rawData.from.trim()) || 'Supertime';
+      const actionLabel =
+        typeof rawData.actionLabel === 'string' && rawData.actionLabel.trim()
+          ? rawData.actionLabel.trim()
+          : undefined;
+
+      playTimeRequestSound();
+
+      setPopups((prev) => [
+        ...prev,
+        {
+          id: notifId,
+          from,
+          title,
+          text: body,
+          type,
+          url,
+          actionLabel,
+          isBooking: type === 'booking',
+          isPurchase: type === 'purchase',
+          isAnnouncement: type === 'announcement',
+        },
+      ]);
+
+      if (typeof window !== 'undefined' && 'Notification' in window && Notification.permission === 'granted') {
+        const systemNotif = new Notification(title, {
+          body,
+          icon: '/icon-192.png',
+          tag: `${type}:${notifId}`,
+        });
+        systemNotif.onclick = () => {
+          window.focus();
+          if (/^https?:\/\//i.test(url) && !url.startsWith(window.location.origin)) {
+            window.open(url, '_blank', 'noopener,noreferrer');
+          } else {
+            router.push(url);
+          }
+          systemNotif.close();
+        };
+      }
+
+      setTimeout(() => {
+        setPopups((prev) => prev.filter((p) => p.id !== notifId));
+      }, type === 'announcement' ? 8000 : 6500);
+    };
+
     channel.subscribe('notification', (message) => {
       const data = message.data;
-      if (!data?.from) return;
+      if (!data) return;
+
+      if (data.type === 'booking' || data.type === 'purchase' || data.type === 'announcement') {
+        handleGenericNotification(data);
+        return;
+      }
+
+      if (!data.from) return;
 
       const isSelf = data.from.toLowerCase() === username.toLowerCase();
       if (isSelf) return;
@@ -349,14 +430,20 @@ export default function GlobalChatListener({ username }: { username: string }) {
       const detail = (event as CustomEvent<Record<string, unknown>>).detail;
       if (detail) handleIncomingBeliever(detail);
     };
+    const onGenericNotificationEvent = (event: Event) => {
+      const detail = (event as CustomEvent<Record<string, unknown>>).detail;
+      if (detail) handleGenericNotification(detail);
+    };
     window.addEventListener('supertime:incoming-ping', onIncomingPingEvent);
     window.addEventListener('supertime:incoming-believer', onIncomingBelieverEvent);
+    window.addEventListener('supertime:notification', onGenericNotificationEvent);
 
     ablyRef.current = client;
 
     return () => {
       window.removeEventListener('supertime:incoming-ping', onIncomingPingEvent);
       window.removeEventListener('supertime:incoming-believer', onIncomingBelieverEvent);
+      window.removeEventListener('supertime:notification', onGenericNotificationEvent);
       channel.unsubscribe();
       client.close();
     };
@@ -529,7 +616,14 @@ export default function GlobalChatListener({ username }: { username: string }) {
               exit={{ opacity: 0, scale: 0.94, transition: { duration: 0.15 } }}
               onClick={() => {
                 setPopups((prev) => prev.filter((p) => p.id !== popup.id));
-                if (popup.isBeliever) {
+                if (popup.isBooking || popup.isPurchase || popup.isAnnouncement) {
+                  const target = popup.url || '/dashboard';
+                  if (/^https?:\/\//i.test(target) && !target.startsWith(window.location.origin)) {
+                    window.open(target, '_blank', 'noopener,noreferrer');
+                  } else {
+                    router.push(target);
+                  }
+                } else if (popup.isBeliever) {
                   router.push(`/${encodeURIComponent(popup.from)}`);
                 } else {
                   router.push(`/dashboard?tab=inbox&to=${encodeURIComponent(popup.from)}`);
@@ -540,7 +634,11 @@ export default function GlobalChatListener({ username }: { username: string }) {
                   ? 'bg-surface/95 border-[#FACC15]/60 shadow-[0_12px_36px_rgba(250,204,21,0.25)]'
                   : popup.isBeliever
                     ? 'bg-surface/95 border-rose-500/35 shadow-2xl hover:bg-background'
-                    : 'bg-surface/95 border-border shadow-2xl hover:bg-background'
+                    : popup.isBooking || popup.isPurchase
+                      ? 'bg-surface/95 border-emerald-500/40 shadow-2xl hover:bg-background'
+                      : popup.isAnnouncement
+                        ? 'bg-surface/95 border-blue-500/40 shadow-2xl hover:bg-background'
+                        : 'bg-surface/95 border-border shadow-2xl hover:bg-background'
               }`}
             >
               <div
@@ -549,13 +647,23 @@ export default function GlobalChatListener({ username }: { username: string }) {
                     ? 'bg-[#FACC15] text-zinc-950 shadow-sm'
                     : popup.isBeliever
                       ? 'bg-rose-500/10 text-rose-500 border border-rose-500/20'
-                      : 'bg-blue-500/10 text-blue-500'
+                      : popup.isBooking || popup.isPurchase
+                        ? 'bg-emerald-500/15 text-emerald-500 border border-emerald-500/30'
+                        : popup.isAnnouncement
+                          ? 'bg-blue-500/15 text-blue-500 border border-blue-500/30'
+                          : 'bg-blue-500/10 text-blue-500'
                 }`}
               >
                 {popup.isPing ? (
                   <Zap className="w-5 h-5 fill-zinc-950" />
                 ) : popup.isBeliever ? (
                   <Heart className="w-4.5 h-4.5 fill-rose-500 text-rose-500" />
+                ) : popup.isBooking ? (
+                  <CalendarCheck className="w-4 h-4" />
+                ) : popup.isPurchase ? (
+                  <ShoppingBag className="w-4 h-4" />
+                ) : popup.isAnnouncement ? (
+                  <Megaphone className="w-4 h-4" />
                 ) : (
                   <MessageSquare className="w-4 h-4" />
                 )}
@@ -563,7 +671,7 @@ export default function GlobalChatListener({ username }: { username: string }) {
               <div className="flex-1 min-w-0">
                 <div className="flex items-center justify-between gap-2">
                   <p className="font-semibold text-sm text-foreground flex items-center gap-1.5 min-w-0 truncate">
-                    <span className="truncate">@{popup.from}</span>
+                    <span className="truncate">{popup.title || `@${popup.from}`}</span>
                     {popup.isPing && (
                       <span className="text-[10px] font-semibold uppercase tracking-wide px-2 py-0.5 rounded-full bg-[#FACC15]/20 text-amber-600 dark:text-[#FACC15] shrink-0">
                         {popup.pingType === 'paid' ? 'Buzz · Paid' : 'Buzz · Free'}
@@ -572,6 +680,21 @@ export default function GlobalChatListener({ username }: { username: string }) {
                     {popup.isBeliever && (
                       <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-rose-500/10 text-rose-500 border border-rose-500/20 shrink-0">
                         Believer
+                      </span>
+                    )}
+                    {popup.isBooking && (
+                      <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-600 dark:text-emerald-300 border border-emerald-500/25 shrink-0">
+                        Booking
+                      </span>
+                    )}
+                    {popup.isPurchase && (
+                      <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-600 dark:text-emerald-300 border border-emerald-500/25 shrink-0">
+                        Order
+                      </span>
+                    )}
+                    {popup.isAnnouncement && (
+                      <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-blue-500/15 text-blue-600 dark:text-blue-300 border border-blue-500/25 shrink-0">
+                        Update
                       </span>
                     )}
                   </p>

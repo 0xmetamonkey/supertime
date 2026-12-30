@@ -558,7 +558,7 @@ export default function AdminClient() {
                 onInspectUser={(em) => setInspectEmail(em)}
               />
             )}
-            {activeTab === 'marketing' && <MarketingTab />}
+            {activeTab === 'marketing' && <MarketingTab users={users} />}
           </div>
         </div>
       </main>

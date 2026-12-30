@@ -29,6 +29,45 @@ export default function ServiceWorkerRegistrar() {
 
     register();
 
+    const getPwaDeviceId = () => {
+      try {
+        const key = 'supertime_pwa_device_id';
+        let id = localStorage.getItem(key);
+        if (!id) {
+          id = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+          localStorage.setItem(key, id);
+        }
+        return id;
+      } catch {
+        return '';
+      }
+    };
+
+    const trackPwaEvent = (event: 'installed' | 'standalone_open') => {
+      const deviceId = getPwaDeviceId();
+      void fetch('/api/pwa/track', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ event, deviceId }),
+      }).catch(() => {});
+    };
+
+    // Track standalone PWA opens once per browser session
+    const isStandalone =
+      window.matchMedia('(display-mode: standalone)').matches ||
+      (window.navigator as Navigator & { standalone?: boolean }).standalone === true;
+    if (isStandalone) {
+      try {
+        const sessionKey = 'supertime_pwa_open_tracked';
+        if (!sessionStorage.getItem(sessionKey)) {
+          sessionStorage.setItem(sessionKey, '1');
+          trackPwaEvent('standalone_open');
+        }
+      } catch {
+        trackPwaEvent('standalone_open');
+      }
+    }
+
     // Expose the Chrome install prompt so the UI can trigger it on demand.
     // Fires once, when the browser decides the app is installable.
     const onBeforeInstallPrompt = (event: Event) => {
@@ -37,6 +76,7 @@ export default function ServiceWorkerRegistrar() {
     };
     const onInstalled = () => {
       window.dispatchEvent(new CustomEvent('supertime:installed'));
+      trackPwaEvent('installed');
     };
 
     window.addEventListener('beforeinstallprompt', onBeforeInstallPrompt);

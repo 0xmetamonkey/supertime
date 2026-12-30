@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { kv } from '@/app/lib/kv';
 import { currentUser } from "@clerk/nextjs/server";
 import { sendEmail } from '@/app/lib/email';
+import { notifyUser } from '@/app/lib/push';
 import { google } from 'googleapis';
 
 export async function POST(req: NextRequest) {
@@ -268,6 +269,33 @@ export async function createBooking({
         metadata: { bookingId, date, time, meetingMethodUsed },
       });
     } catch {}
+
+    // Send in-app + FCM push notifications (creator + visitor)
+    const visitorLabel = visitorEmail ? visitorEmail.split('@')[0] : 'Someone';
+    await Promise.allSettled([
+      notifyUser({
+        to: [creatorUsername, String(creatorEmail)],
+        type: 'booking',
+        title: `New ${displayDuration} booking`,
+        body: `${visitorLabel} booked a session for ${date} at ${time}`,
+        url: '/dashboard?tab=bookings',
+        from: visitorLabel,
+        messageId: `booking-creator-${bookingId}`,
+        actionLabel: 'View Booking',
+      }),
+      visitorEmail
+        ? notifyUser({
+            to: visitorEmail,
+            type: 'booking',
+            title: `Session confirmed with @${creatorUsername}`,
+            body: `${displayDuration} · ${date} at ${time}`,
+            url: '/dashboard?tab=bookings',
+            from: creatorUsername,
+            messageId: `booking-visitor-${bookingId}`,
+            actionLabel: 'View Booking',
+          })
+        : Promise.resolve(),
+    ]);
 
     // Send email notifications
     try {

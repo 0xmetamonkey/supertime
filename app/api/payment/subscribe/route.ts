@@ -3,6 +3,7 @@ import Razorpay from 'razorpay';
 import { kv } from '@/app/lib/kv';
 import { currentUser } from "@clerk/nextjs/server";
 import { sendEmail } from '@/app/lib/email';
+import { notifyUser } from '@/app/lib/push';
 import { getPublicKeyId, verifyRazorpayPayment } from '@/app/lib/razorpay';
 import { paymentRatelimit, checkRateLimitStrict } from '@/app/lib/ratelimit';
 import { recordCreatedOrder, markOrderFulfilled } from '@/app/lib/paymentFulfilment';
@@ -140,6 +141,34 @@ export async function POST(req: NextRequest) {
         amount: verifiedAmount,
         label: 'Inner Circle (30d)',
       });
+
+      // ─── SEND IN-APP & FCM PUSH NOTIFICATIONS ───
+      await Promise.allSettled([
+        creatorEmail || creatorUsername
+          ? notifyUser({
+              to: [creatorUsername, creatorEmail],
+              type: 'purchase',
+              title: 'New Believer Circle member',
+              body: `${buyerName || 'Someone'} joined your Believer Circle (₹${verifiedAmount})`,
+              url: '/dashboard?tab=wallet',
+              from: buyerName || 'Supertime',
+              messageId: `sub-creator-${razorpay_payment_id}`,
+              actionLabel: 'View Earnings',
+            })
+          : Promise.resolve(),
+        buyerEmail
+          ? notifyUser({
+              to: buyerEmail,
+              type: 'purchase',
+              title: `Welcome to @${creatorUsername}'s Circle`,
+              body: `You now have 30 days of exclusive access`,
+              url: creatorUsername ? `/${creatorUsername.toLowerCase()}` : '/dashboard',
+              from: creatorUsername || 'Supertime',
+              messageId: `sub-buyer-${razorpay_payment_id}`,
+              actionLabel: 'View Profile',
+            })
+          : Promise.resolve(),
+      ]);
 
       await markOrderFulfilled(razorpay_order_id, razorpay_payment_id);
 

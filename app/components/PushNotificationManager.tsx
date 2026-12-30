@@ -288,6 +288,24 @@ export function PushNotificationManager({ userId }: PushNotificationManagerProps
             },
           })
         );
+        return;
+      }
+
+      if (data.type === 'booking' || data.type === 'purchase' || data.type === 'announcement') {
+        window.dispatchEvent(
+          new CustomEvent('supertime:notification', {
+            detail: {
+              id: data.messageId || data.id,
+              type: data.type,
+              from: data.caller || data.from || 'Supertime',
+              title: data.title || 'Supertime',
+              body: data.body || '',
+              text: data.body || '',
+              url: data.url || '/dashboard',
+              actionLabel: data.actionLabel || '',
+            },
+          })
+        );
       }
     });
 
