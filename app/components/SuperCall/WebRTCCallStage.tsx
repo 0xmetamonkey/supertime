@@ -106,12 +106,12 @@ export default function WebRTCCallStage({
 
   // Play caller ringback tone while waiting for peer
   useEffect(() => {
-    if (isConnected) return;
+    if (isConnected || remoteStream) return;
     const tone = startRingbackTone();
     return () => {
       tone.stop();
     };
-  }, [isConnected]);
+  }, [isConnected, remoteStream]);
 
   // Attach local stream to preview video
   useEffect(() => {
@@ -564,18 +564,20 @@ export default function WebRTCCallStage({
             <WifiOff className="w-4 h-4 flex-shrink-0" />
             <span>{errorMessage}</span>
           </div>
-          <button
-            type="button"
-            onClick={() => {
-              setErrorMessage(null);
-              initLocalStream().catch((err: any) =>
-                setErrorMessage(err?.message || 'Camera/microphone permission denied.')
-              );
-            }}
-            className="px-3 py-1 rounded-full bg-white text-black font-semibold text-xs hover:bg-white/90 transition"
-          >
-            Allow Camera &amp; Mic
-          </button>
+          {(errorMessage.toLowerCase().includes('camera') || errorMessage.toLowerCase().includes('permission')) && (
+            <button
+              type="button"
+              onClick={() => {
+                setErrorMessage(null);
+                initLocalStream().catch((err: any) =>
+                  setErrorMessage(err?.message || 'Camera/microphone permission denied.')
+                );
+              }}
+              className="px-3 py-1 rounded-full bg-white text-black font-semibold text-xs hover:bg-white/90 transition"
+            >
+              Allow Camera &amp; Mic
+            </button>
+          )}
         </div>
       )}
 
