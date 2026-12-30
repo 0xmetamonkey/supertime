@@ -5,6 +5,7 @@ import { currentUser } from "@clerk/nextjs/server";
 import { revalidatePath, revalidateTag } from 'next/cache';
 import { paymentRatelimit, checkRateLimitStrict } from '@/app/lib/ratelimit';
 import { sendEmail } from '@/app/lib/email';
+import { notifyUser } from '@/app/lib/push';
 import { getPublicKeyId, verifyRazorpayPayment } from '@/app/lib/razorpay';
 import { recordCreatedOrder, markOrderFailed, markOrderFulfilled } from '@/app/lib/paymentFulfilment';
 import { escapeHtml, getCanonicalBaseUrl } from '@/app/lib/sanitize';
@@ -340,6 +341,41 @@ export async function POST(req: NextRequest) {
         }
       } else {
         console.log('[Purchase API] ⚠️ RESEND_API_KEY not set — skipping all emails');
+      }
+
+      // ─── SEND IN-APP & FCM PUSH NOTIFICATIONS ───
+      if (productType !== 'booking') {
+        const displayBuyer = buyerName || (buyerEmail ? buyerEmail.split('@')[0] : 'Someone');
+        const displayAmount = amount ? `₹${amount}` : '';
+        const itemLabel = productName || (isMove ? 'MoveMe Support' : 'Tip');
+        await Promise.allSettled([
+          creatorEmail || creatorUsername
+            ? notifyUser({
+                to: [creatorUsername, creatorEmail],
+                type: 'purchase',
+                title: isMove
+                  ? `New MoveMe support${displayAmount ? ` · ${displayAmount}` : ''}`
+                  : `New order${displayAmount ? ` · ${displayAmount}` : ''}`,
+                body: `${displayBuyer} purchased ${itemLabel}`,
+                url: '/dashboard?tab=wallet',
+                from: displayBuyer,
+                messageId: `purchase-creator-${razorpay_payment_id}`,
+                actionLabel: 'View Earnings',
+              })
+            : Promise.resolve(),
+          buyerEmail
+            ? notifyUser({
+                to: buyerEmail,
+                type: 'purchase',
+                title: `Payment confirmed${displayAmount ? ` · ${displayAmount}` : ''}`,
+                body: `Your order for ${itemLabel} from @${creatorUsername || 'creator'} is confirmed`,
+                url: creatorUsername ? `/${creatorUsername.toLowerCase()}` : '/dashboard',
+                from: creatorUsername || 'Supertime',
+                messageId: `purchase-buyer-${razorpay_payment_id}`,
+                actionLabel: 'View Order',
+              })
+            : Promise.resolve(),
+        ]);
       }
 
       await markOrderFulfilled(razorpay_order_id, razorpay_payment_id);

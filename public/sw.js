@@ -239,11 +239,14 @@ async function eventDispatchPush(data) {
   const isChat = data.type === 'chat-message';
   const isPing = data.type === 'ping';
   const isBeliever = data.type === 'believer';
+  const isBooking = data.type === 'booking';
+  const isPurchase = data.type === 'purchase';
+  const isAnnouncement = data.type === 'announcement';
 
   // If the app is focused and visible, the in-app Ably/FCM listener handles
-  // the message/buzz/believer popup. When closed or behind another app, fire the OS pop-up.
+  // the popup. When closed or behind another app, fire the OS pop-up.
   // Calls skip this check on purpose so a ringing call is never missed.
-  if (isChat || isPing || isBeliever) {
+  if (isChat || isPing || isBeliever || isBooking || isPurchase || isAnnouncement) {
     const windowClients = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
     if (windowClients.some((client) => client.focused && client.visibilityState === 'visible')) {
       return;
@@ -256,7 +259,7 @@ async function eventDispatchPush(data) {
     badge: '/icon-192.png',
     data,
     // A tag is always required so renotify works and related alerts replace
-    // each other. Chats, pings, and believer alerts are tagged per sender.
+    // each other.
     tag: isCall
       ? 'incoming-call'
       : isChat
@@ -265,7 +268,13 @@ async function eventDispatchPush(data) {
           ? `ping:${sender || 'unknown'}`
           : isBeliever
             ? `believer:${sender || 'unknown'}`
-            : 'supertime-notification',
+            : isBooking
+              ? `booking:${data.messageId || sender || 'unknown'}`
+              : isPurchase
+                ? `purchase:${data.messageId || sender || 'unknown'}`
+                : isAnnouncement
+                  ? `announcement:${data.messageId || 'broadcast'}`
+                  : 'supertime-notification',
     renotify: true,
     requireInteraction: isCall || isPing,
   };
@@ -288,6 +297,18 @@ async function eventDispatchPush(data) {
   } else if (isChat) {
     notificationOptions.actions = [
       { action: 'reply', title: 'Reply' },
+    ];
+  } else if (isBooking) {
+    notificationOptions.actions = [
+      { action: 'open-url', title: data.actionLabel || 'View Booking' },
+    ];
+  } else if (isPurchase) {
+    notificationOptions.actions = [
+      { action: 'open-url', title: data.actionLabel || 'View Details' },
+    ];
+  } else if (isAnnouncement) {
+    notificationOptions.actions = [
+      { action: 'open-url', title: data.actionLabel || 'Open' },
     ];
   }
 
@@ -348,6 +369,23 @@ self.addEventListener('notificationclick', (event) => {
     const profilePath = data.url || (sender ? `/${encodeURIComponent(sender)}` : '/dashboard');
     const urlToOpen = new URL(profilePath, self.location.origin).href;
     event.waitUntil(openOrFocus(urlToOpen));
+    return;
+  }
+
+  if (
+    data.type === 'booking' ||
+    data.type === 'purchase' ||
+    data.type === 'announcement' ||
+    event.action === 'open-url'
+  ) {
+    const target = data.url || '/dashboard';
+    const isExternal = /^https?:\/\//i.test(target) && !target.startsWith(self.location.origin);
+    if (isExternal) {
+      event.waitUntil(self.clients.openWindow(target));
+    } else {
+      const urlToOpen = new URL(target, self.location.origin).href;
+      event.waitUntil(openOrFocus(urlToOpen));
+    }
     return;
   }
 
