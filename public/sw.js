@@ -16,7 +16,7 @@
 /* Cache plumbing                                                      */
 /* ------------------------------------------------------------------ */
 
-const VERSION = 'v1';
+const VERSION = 'v2';
 const STATIC_CACHE = `supertime-static-${VERSION}`;
 const PAGE_CACHE = `supertime-pages-${VERSION}`;
 
@@ -107,18 +107,31 @@ async function cacheFirst(request) {
   return response;
 }
 
-async function networkFirstPage(request) {
+async function staleWhileRevalidatePage(request, event) {
   const cache = await caches.open(PAGE_CACHE);
+  const cached = await cache.match(request);
+
+  const networkPromise = fetch(request)
+    .then((response) => {
+      if (isCacheable(response)) {
+        cache.put(request, response.clone());
+      }
+      return response;
+    })
+    .catch((err) => {
+      if (cached) return cached;
+      throw err;
+    });
+
+  if (cached) {
+    // Serve the cached shell immediately for an instant open, refresh in background.
+    event.waitUntil(networkPromise.catch(() => {}));
+    return cached;
+  }
+
   try {
-    const response = await fetch(request);
-    if (isCacheable(response)) {
-      cache.put(request, response.clone());
-    }
-    return response;
+    return await networkPromise;
   } catch (err) {
-    const cached = await cache.match(request);
-    if (cached) return cached;
-    // Offline and nothing cached for this route: fall back to the shell.
     const shell = await cache.match('/');
     if (shell) return shell;
     const staticShell = await caches.open(STATIC_CACHE).then((c) => c.match('/'));
@@ -134,7 +147,7 @@ self.addEventListener('fetch', (event) => {
   if (isBypassed(url, request)) return; // default browser handling
 
   if (request.mode === 'navigate') {
-    event.respondWith(networkFirstPage(request));
+    event.respondWith(staleWhileRevalidatePage(request, event));
     return;
   }
 
