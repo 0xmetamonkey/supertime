@@ -103,7 +103,7 @@ export default function App() {
     (async () => {
       try {
         if (Platform.OS === 'android') {
-          const perms: Array<
+          const candidates: Array<
             (typeof PermissionsAndroid.PERMISSIONS)[keyof typeof PermissionsAndroid.PERMISSIONS]
           > = [
             PermissionsAndroid.PERMISSIONS.CAMERA,
@@ -111,15 +111,25 @@ export default function App() {
           ];
           const apiLevel = typeof Platform.Version === 'number' ? Platform.Version : 33;
           if (apiLevel >= 31 && PermissionsAndroid.PERMISSIONS.BLUETOOTH_CONNECT) {
-            perms.push(PermissionsAndroid.PERMISSIONS.BLUETOOTH_CONNECT);
+            candidates.push(PermissionsAndroid.PERMISSIONS.BLUETOOTH_CONNECT);
           }
           if (apiLevel >= 33 && PermissionsAndroid.PERMISSIONS.POST_NOTIFICATIONS) {
-            perms.push(PermissionsAndroid.PERMISSIONS.POST_NOTIFICATIONS);
+            candidates.push(PermissionsAndroid.PERMISSIONS.POST_NOTIFICATIONS);
           }
-          await PermissionsAndroid.requestMultiple(perms);
+          const checks = await Promise.all(
+            candidates.map(async (perm) => ({ perm, granted: await PermissionsAndroid.check(perm) }))
+          );
+          const missing = checks.filter((c) => !c.granted).map((c) => c.perm);
+          if (missing.length > 0) {
+            await PermissionsAndroid.requestMultiple(missing);
+          }
         } else if (active) {
-          await Camera.requestCameraPermissionsAsync().catch(() => {});
-          await Camera.requestMicrophonePermissionsAsync().catch(() => {});
+          const [cam, mic] = await Promise.all([
+            Camera.getCameraPermissionsAsync().catch(() => ({ granted: false })),
+            Camera.getMicrophonePermissionsAsync().catch(() => ({ granted: false })),
+          ]);
+          if (!cam.granted) await Camera.requestCameraPermissionsAsync().catch(() => {});
+          if (!mic.granted) await Camera.requestMicrophonePermissionsAsync().catch(() => {});
         }
       } catch (err) {
         console.warn('[SupertimeShell] Permission request error:', err);
