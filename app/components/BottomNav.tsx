@@ -45,9 +45,6 @@ function BottomNavContent() {
   const pathname = usePathname();
   const searchParams = useSearchParams();
   const { isSignedIn } = useAuth();
-<<<<<<< HEAD
-=======
-  const { activeCall } = useGlobalCall();
   const [isChatOpen, setIsChatOpen] = useState(
     () => typeof document !== 'undefined' && document.body.dataset.chatOpen === '1'
   );
@@ -59,7 +56,6 @@ function BottomNavContent() {
     window.addEventListener('supertime:chat-open', onChatOpen);
     return () => window.removeEventListener('supertime:chat-open', onChatOpen);
   }, []);
->>>>>>> 3c881d2f6 (fix(nav,chat): hide BottomNav whenever an active chat thread is open)
 
   useEffect(() => {
     router.prefetch('/');
