@@ -298,6 +298,13 @@ export async function GET(req: NextRequest) {
         .sort((a, b) => b.lastSeenAt - a.lastSeenAt);
     }
 
+    const activeSessionEmails = new Set(
+      liveSessions.map((s) => s.email?.toLowerCase().trim()).filter((e): e is string => Boolean(e))
+    );
+    const activeSessionUsernames = new Set(
+      liveSessions.map((s) => s.username?.toLowerCase().trim()).filter((u): u is string => Boolean(u))
+    );
+
     const liveBroadcasts: Array<{ email: string; username?: string }> = [];
     if (liveFlagKeys.length > 0) {
       const liveValues = await kv.mget<boolean[]>(...liveFlagKeys);
@@ -309,9 +316,21 @@ export async function GET(req: NextRequest) {
         const usernames = await kv.mget<(string | null)[]>(
           ...liveEmails.map((em) => `user:${em}:username`)
         );
+        const staleKeys: string[] = [];
         liveEmails.forEach((em, i) => {
-          liveBroadcasts.push({ email: em, username: usernames[i] || undefined });
+          const uname = usernames[i] || undefined;
+          const isActuallyOnline =
+            activeSessionEmails.has(em.toLowerCase()) ||
+            Boolean(uname && activeSessionUsernames.has(uname.toLowerCase()));
+          if (isActuallyOnline) {
+            liveBroadcasts.push({ email: em, username: uname });
+          } else {
+            staleKeys.push(`user:${em}:isLive`);
+          }
         });
+        if (staleKeys.length > 0) {
+          void Promise.allSettled(staleKeys.map((k) => kv.del(k)));
+        }
       }
     }
 
