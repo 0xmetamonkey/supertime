@@ -80,7 +80,7 @@ function BottomNavContent() {
     pathname?.startsWith('/studio/room') ||
     pathname?.startsWith('/chat') ||
     isProfileRoute ||
-    (pathname === '/dashboard' && (currentTab === 'inbox' || Boolean(chatTo)));
+    (pathname === '/dashboard' && Boolean(chatTo));
 
   if (isImmersiveMode) {
     return null;
