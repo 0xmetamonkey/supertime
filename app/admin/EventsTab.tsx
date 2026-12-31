@@ -131,8 +131,12 @@ export default function EventsTab({ events, onInspectUser }: EventsTabProps) {
                           {ev.actorUsername ? `@${ev.actorUsername}` : ev.actorEmail}
                         </button>
                       ) : (
-                        <span className="text-muted">
-                          {ev.actorUsername ? `@${ev.actorUsername}` : 'Anonymous'}
+                        <span className="text-muted font-mono text-xs">
+                          {ev.actorUsername
+                            ? `@${ev.actorUsername}`
+                            : ev.sessionId
+                              ? `Guest (${ev.sessionId.slice(-6)})`
+                              : 'Anonymous'}
                         </span>
                       )}
                     </td>
@@ -144,9 +148,16 @@ export default function EventsTab({ events, onInspectUser }: EventsTabProps) {
                         <span className="text-foreground font-medium mr-2">→ @{ev.targetUsername}</span>
                       )}
                       {ev.label && <span>{ev.label}</span>}
+                      {ev.referrer && (
+                        <span className="ml-2 text-[10px] font-mono text-muted/80">
+                          via {ev.referrer}
+                        </span>
+                      )}
                     </td>
                     <td className="p-4 font-mono text-muted whitespace-nowrap">
-                      {[ev.device, ev.country].filter(Boolean).join(' · ') || '—'}
+                      {[ev.device, ev.browser || ev.os, ev.city || ev.country]
+                        .filter(Boolean)
+                        .join(' · ') || '—'}
                     </td>
                   </tr>
                 ))

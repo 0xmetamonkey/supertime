@@ -80,7 +80,11 @@ export interface StreamEventRecord {
   targetUsername?: string;
   amount?: number;
   device?: string;
+  browser?: string;
+  os?: string;
   country?: string;
+  city?: string;
+  referrer?: string;
   sessionId?: string;
   metadata?: Record<string, unknown>;
 }
@@ -260,7 +264,11 @@ export async function trackPlatformEvent(input: PlatformEventInput): Promise<voi
         ...(targetUsername ? { targetUsername } : {}),
         ...(amount > 0 ? { amount } : {}),
         ...(device !== "unknown" ? { device } : {}),
+        ...(input.browser ? { browser: input.browser } : {}),
+        ...(input.os ? { os: input.os } : {}),
         ...(country !== "Unknown" ? { country } : {}),
+        ...(input.city ? { city: input.city } : {}),
+        ...(refHost ? { referrer: refHost } : {}),
         ...(input.sessionId ? { sessionId: input.sessionId } : {}),
         ...(input.metadata && Object.keys(input.metadata).length > 0 ? { metadata: input.metadata } : {}),
       };

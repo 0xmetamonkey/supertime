@@ -30,7 +30,11 @@ export interface StreamEventRecord {
   targetUsername?: string;
   amount?: number;
   device?: string;
+  browser?: string;
+  os?: string;
   country?: string;
+  city?: string;
+  referrer?: string;
   sessionId?: string;
   metadata?: Record<string, unknown>;
 }
