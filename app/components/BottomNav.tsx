@@ -1,6 +1,6 @@
 'use client';
 
-import React, { Suspense, useEffect } from 'react';
+import React, { Suspense, useEffect, useState } from 'react';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { motion } from 'framer-motion';
 import { Home, Rss, MessageSquare, LayoutDashboard, Plus } from 'lucide-react';
@@ -45,6 +45,21 @@ function BottomNavContent() {
   const pathname = usePathname();
   const searchParams = useSearchParams();
   const { isSignedIn } = useAuth();
+<<<<<<< HEAD
+=======
+  const { activeCall } = useGlobalCall();
+  const [isChatOpen, setIsChatOpen] = useState(
+    () => typeof document !== 'undefined' && document.body.dataset.chatOpen === '1'
+  );
+
+  useEffect(() => {
+    const onChatOpen = (e: Event) => {
+      setIsChatOpen(Boolean((e as CustomEvent<boolean>).detail));
+    };
+    window.addEventListener('supertime:chat-open', onChatOpen);
+    return () => window.removeEventListener('supertime:chat-open', onChatOpen);
+  }, []);
+>>>>>>> 3c881d2f6 (fix(nav,chat): hide BottomNav whenever an active chat thread is open)
 
   useEffect(() => {
     router.prefetch('/');
@@ -60,6 +75,7 @@ function BottomNavContent() {
 
   // Hide bottom nav on immersive screens, active chat threads, and public profile pages
   const isImmersiveMode =
+    isChatOpen ||
     pathname?.startsWith('/admin') ||
     pathname?.startsWith('/roulette') ||
     pathname?.startsWith('/hourglass') ||
@@ -68,7 +84,7 @@ function BottomNavContent() {
     pathname?.startsWith('/studio/room') ||
     pathname?.startsWith('/chat') ||
     isProfileRoute ||
-    (pathname === '/dashboard' && currentTab === 'inbox' && Boolean(chatTo));
+    (pathname === '/dashboard' && (currentTab === 'inbox' || Boolean(chatTo)));
 
   if (isImmersiveMode) {
     return null;

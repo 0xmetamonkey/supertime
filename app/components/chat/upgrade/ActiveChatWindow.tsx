@@ -351,6 +351,16 @@ export default function ActiveChatWindow({ user, recipient, balance = 0, onBack,
     }
   }, [chat.messages, chat.loading, user.username]);
 
+  // Signal BottomNav to hide whenever a chat thread is open (regardless of URL params)
+  useEffect(() => {
+    document.body.dataset.chatOpen = '1';
+    window.dispatchEvent(new CustomEvent('supertime:chat-open', { detail: true }));
+    return () => {
+      delete document.body.dataset.chatOpen;
+      window.dispatchEvent(new CustomEvent('supertime:chat-open', { detail: false }));
+    };
+  }, []);
+
   const SuperCallComponent = SuperCallRef.current;
 
   return (
